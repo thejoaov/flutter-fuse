@@ -1,4 +1,10 @@
-# Fuse
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="assets/logo-light.svg">
+    <img alt="Fuse" src="assets/logo-light.svg" height="48">
+  </picture>
+</p>
 
 Generate the Android and iOS folders for your Flutter app from configuration and Dart plugins.
 

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" fill="none">
+  <defs>
+    <linearGradient id="purpleGradDark" x1="273" y1="129" x2="756" y2="706" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#A99AFF"/>
+      <stop offset="100%" stop-color="#836EF9"/>
+    </linearGradient>
+  </defs>
+  <g id="dobra-fuse-dark">
+    <path id="white-pennant" d="M346 402 H756 L346 895 Z" fill="#FFFFFF"/>
+    <path id="fold-shadow" d="M514 402 H656 L346 774.5 V601 Z" fill="#C9BDFF"/>
+    <path id="purple-pennant" d="M273 129 H787 L273 738 Z" fill="url(#purpleGradDark)"/>
+  </g>
+</svg>

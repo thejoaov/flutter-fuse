@@ -1,3 +1,7 @@
+<p>
+  <img alt="Fuse" src="https://raw.githubusercontent.com/thejoaov/flutter-fuse/main/assets/icon.png" width="64" height="64">
+</p>
+
 # Fuse CLI
 
 Generate Flutter native projects from app configuration and Dart plugins.

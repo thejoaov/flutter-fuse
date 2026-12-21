@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="288" height="104" viewBox="20 8 288 104" fill="none">
+  <defs>
+    <linearGradient id="monoPurpleLight" x1="36" y1="19" x2="87" y2="80" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#9E8DFF"/>
+      <stop offset="100%" stop-color="#7B64F7"/>
+    </linearGradient>
+  </defs>
+  <g id="monogram-light">
+    <g id="mark" transform="translate(0,6) scale(0.105)">
+      <path id="white-border" d="M346 402 H756 L346 895 Z" fill="none" stroke="#CDC5FB" stroke-width="24" stroke-linejoin="miter" stroke-miterlimit="10"/>
+      <path id="white-pennant" d="M346 402 H756 L346 895 Z" fill="#FFFFFF"/>
+      <path id="fold-shadow" d="M514 402 H656 L346 774.5 V601 Z" fill="#D5CCFF"/>
+      <path id="purple-pennant" d="M273 129 H787 L273 738 Z" fill="url(#monoPurpleLight)"/>
+    </g>
+    <g id="wordmark" transform="translate(31,18)" fill="#181529">
+      <path id="glyph-u" d="M64 34 L77.5 23 V54 C77.5 65.5 83.5 71 92 71 C101.5 71 108 64.5 108 52.5 V34 L121.5 23 V82 H109 V73.5 C104.5 79.8 97.2 83.8 87.8 83.8 C72.8 83.8 64 74 64 57.2 Z"/>
+      <path id="glyph-s" d="M163.5 21.4 C177.2 21.4 186.2 26.2 190.4 33 L177 40.5 C174.5 35.8 170 33.2 163.3 33.2 C157.2 33.2 152.8 35.8 152.8 39.8 C152.8 43.4 155.9 45.4 162.5 46.8 L171 48.6 C184 51.3 190.8 56.6 190.8 66.2 C190.8 77.3 180.4 83.8 164.8 83.8 C149.2 83.8 139.6 78.2 135 70 L148.5 62.6 C151.4 68.5 156.6 72 164.8 72 C172.2 72 177 69.5 177 65.4 C177 61.6 173.8 59.7 167 58.3 L158.5 56.5 C146.2 53.9 139.3 48.4 139.3 39.4 C139.3 28.6 149 21.4 163.5 21.4 Z"/>
+      <path id="glyph-e" d="M234.5 21.4 C252.8 21.4 265 34 265 52.8 V57 H217.5 C218.8 66.5 225.5 72 236.2 72 C244 72 250 69.2 253.8 64.5 L264.2 68.2 L255.2 77 C249.6 81.4 243 83.8 235.4 83.8 C216.4 83.8 203.8 71.4 203.8 52.6 C203.8 34 216.2 21.4 234.5 21.4 Z M217.8 46.5 H251.2 C250.2 38 243.8 32.8 234.6 32.8 C225.5 32.8 219.2 38 217.8 46.5 Z"/>
+    </g>
+  </g>
+</svg>

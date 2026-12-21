@@ -1,3 +1,13 @@
+<p>
+  <a href="../README.md">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="../assets/monogram-dark.svg">
+      <source media="(prefers-color-scheme: light)" srcset="../assets/monogram-light.svg">
+      <img alt="Fuse" src="../assets/monogram-light.svg" height="32">
+    </picture>
+  </a>
+</p>
+
 # Configuration reference
 
 Put the configuration files next to the app's `pubspec.yaml`. The following rules describe the Fuse 0.0.1.

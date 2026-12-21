@@ -1,3 +1,13 @@
+<p>
+  <a href="../README.md">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="../assets/monogram-dark.svg">
+      <source media="(prefers-color-scheme: light)" srcset="../assets/monogram-light.svg">
+      <img alt="Fuse" src="../assets/monogram-light.svg" height="32">
+    </picture>
+  </a>
+</p>
+
 # Adopt Fuse in an existing app
 
 Before your first prebuild, commit or back up the current native projects. Inventory changes that your app depends on, such as build flavors, signing settings, native SDK setup, entitlements and code in `AppDelegate` or `MainActivity`. Keep a copy of generated folders that Git already ignores.

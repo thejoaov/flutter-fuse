@@ -1,3 +1,13 @@
+<p>
+  <a href="../README.md">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="../assets/monogram-dark.svg">
+      <source media="(prefers-color-scheme: light)" srcset="../assets/monogram-light.svg">
+      <img alt="Fuse" src="../assets/monogram-light.svg" height="32">
+    </picture>
+  </a>
+</p>
+
 # Writing Dart config plugins
 
 A config plugin receives the app configuration, registers native mods and returns a `FuseConfig`. Mods do the file-specific work when Fuse generates the selected platform. Use the public types from `package:fuse_cli/config.dart` for a plugin stored in an app. Use `package:fuse_plugin_sdk/fuse_plugin_sdk.dart` for a plugin shipped with a Pub package.

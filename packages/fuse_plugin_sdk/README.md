@@ -1,3 +1,7 @@
+<p>
+  <img alt="Fuse" src="https://raw.githubusercontent.com/thejoaov/flutter-fuse/main/assets/icon.png" width="64" height="64">
+</p>
+
 # Fuse plugin SDK
 
 Use this package to build config plugins for Fuse. Export `createPlugin()` from `lib/fuse_plugin.dart`. Return a config transform that registers native mods and returns the resulting config.
