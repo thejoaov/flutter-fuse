@@ -1,9 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.0.2
 
-- Add named native providers, custom providers, ordered middleware and introspection results.
-- Expose structured Xcode edits and the Gradle, Android resource, AppDelegate and Podfile providers.
+- Add Fuse brand icon to the package README.
+- Release in lockstep with `fuse_cli` 0.0.2.
 
 ## 0.0.1
 

@@ -10,7 +10,7 @@
 
 # Configuration reference
 
-Put the configuration files next to the app's `pubspec.yaml`. The following rules describe the Fuse 0.0.1.
+Put the configuration files next to the app's `pubspec.yaml`. The following rules describe the Fuse 0.0.2.
 
 ## File selection and defaults
 
