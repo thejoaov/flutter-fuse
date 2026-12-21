@@ -38,10 +38,6 @@ FuseConfig readStaticConfig(Directory root, {void Function(String)? warn}) {
   final file = staticConfigFile(root);
   final pubspec = readPubspec(root);
   final appName = stringValue(pubspec['name'], 'pubspec name');
-  final version = stringValue(
-    pubspec['version'],
-    'pubspec version',
-  )?.split('+');
   final source = file?.readAsStringSync();
   final Object? raw = switch (p.extension(file?.path ?? '')) {
     '.json' => jsonDecode(source!),
@@ -145,8 +141,6 @@ FuseConfig readStaticConfig(Directory root, {void Function(String)? warn}) {
       'android.versionCode must be a positive integer.',
     );
   }
-  final defaultBuild =
-      version != null && version.length > 1 ? version.last : '1';
   final platforms = listValue(map['platforms'], 'platforms');
   return FuseConfig(
     icon: stringValue(map['icon'], 'icon'),
@@ -159,8 +153,7 @@ FuseConfig readStaticConfig(Directory root, {void Function(String)? warn}) {
     splash: readSplash(map['splash'], 'splash'),
     locales: objectMap(map['locales'], 'locales'),
     name: stringValue(map['name'], 'name') ?? appName,
-    version:
-        stringValue(map['version'], 'version') ?? version?.first ?? '1.0.0',
+    version: stringValue(map['version'], 'version'),
     schemes: schemeValues(map['scheme'], 'scheme'),
     orientation: switch (map['orientation']) {
       null => null,
@@ -211,7 +204,7 @@ FuseConfig readStaticConfig(Directory root, {void Function(String)? warn}) {
         android['roundIconResource'],
         'android.roundIconResource',
       ),
-      versionCode: versionCode as int? ?? int.tryParse(defaultBuild) ?? 1,
+      versionCode: versionCode as int?,
       permissions:
           listValue(android['permissions'], 'android.permissions')
               .map(
@@ -266,8 +259,7 @@ FuseConfig readStaticConfig(Directory root, {void Function(String)? warn}) {
         'ios.bundleIdentifier',
       ),
       appleTeamId: stringValue(ios['appleTeamId'], 'ios.appleTeamId'),
-      buildNumber:
-          stringValue(ios['buildNumber'], 'ios.buildNumber') ?? defaultBuild,
+      buildNumber: stringValue(ios['buildNumber'], 'ios.buildNumber'),
       infoPlist: objectMap(ios['infoPlist'], 'ios.infoPlist'),
       iconSet: stringValue(ios['iconSet'], 'ios.iconSet'),
     ),

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.2
+
+- Preserve Flutter's native version and build number placeholders (`flutter.versionName`, `flutter.versionCode`, `$(FLUTTER_BUILD_NAME)`, `$(FLUTTER_BUILD_NUMBER)`) when `version`, `ios.version`, `android.versionCode` and `ios.buildNumber` are omitted from Fuse config, so `pubspec.yaml` and `--build-name` / `--build-number` continue to work in CI, EAS Build and Fastlane.
+- Document omitted vs explicit version and build number behavior in `README.md` and `docs/configuration.md`.
+- Add Fuse brand icons, wordmark and monogram assets to the repository and package READMEs.
+
 ## 0.0.1
 
 - Generate Android and iOS projects from the selected Flutter SDK.

@@ -289,9 +289,10 @@ ios:
       final config = readStaticConfig(root);
       expect(config.name, 'Demo');
       expect(config.android.package, 'dev.fuse.camera');
-      expect(config.android.versionCode, 5);
-      expect(config.ios.buildNumber, '5');
-      expect(config.version, '2.1.0');
+      expect(config.android.versionCode, isNull);
+      expect(config.ios.buildNumber, isNull);
+      expect(config.version, isNull);
+      expect(config.ios.version, isNull);
       expect(config.plugins.single.reference, 'camera');
       expect(config.plugins.single.options, {'enabled': true});
       file.deleteSync();
@@ -299,12 +300,185 @@ ios:
   });
 
   test('static precedence and dynamic copy retain settings', () {
-    File('${root.path}/fuse.yaml').writeAsStringSync('name: YAML');
+    File('${root.path}/fuse.yaml').writeAsStringSync(
+      'name: YAML\nversion: 2.1.0\nandroid:\n  versionCode: 5\nios:\n  buildNumber: "5"\n',
+    );
     File('${root.path}/fuse.json').writeAsStringSync('{"name":"JSON"}');
     final config = readStaticConfig(root);
     expect(config.name, 'YAML');
-    expect(config.copyWith(name: 'Dart').version, config.version);
+    expect(config.version, '2.1.0');
+    expect(config.android.versionCode, 5);
+    expect(config.ios.buildNumber, '5');
+    expect(config.copyWith(name: 'Dart').version, '2.1.0');
   });
+
+  test(
+    'prebuild preserves Flutter version placeholders unless explicitly overridden',
+    () async {
+      File('${root.path}/pubspec.yaml').writeAsStringSync(
+        'name: camera\nversion: 2.1.0+5\ndependencies:\n  flutter:\n    sdk: flutter\n',
+      );
+      const gradleTemplate = '''
+android {
+    namespace = "com.example.old"
+    defaultConfig {
+        applicationId = "com.example.old"
+        versionCode = flutter.versionCode
+        versionName = flutter.versionName
+    }
+}
+''';
+      const manifestTemplate = '''
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <application />
+</manifest>
+''';
+      const pbxprojTemplate = '''
+// !\$*UTF8*\$!
+{
+\tarchiveVersion = 1;
+\tobjects = {
+\t\tROOT01 = {
+\t\t\tisa = PBXProject;
+\t\t\tmainGroup = MAIN01;
+\t\t\ttargets = (
+\t\t\t\tRUN01 /* Runner */,
+\t\t\t);
+\t\t};
+\t\tMAIN01 = {
+\t\t\tisa = PBXGroup;
+\t\t\tchildren = (
+\t\t\t);
+\t\t};
+\t\tRUN01 = {
+\t\t\tisa = PBXNativeTarget;
+\t\t\tname = Runner;
+\t\t\tproductType = "com.apple.product-type.application";
+\t\t\tbuildConfigurationList = CFGLIST01;
+\t\t\tbuildPhases = (
+\t\t\t\tRES01 /* Resources */,
+\t\t\t);
+\t\t};
+\t\tRES01 = {
+\t\t\tisa = PBXResourcesBuildPhase;
+\t\t\tfiles = (
+\t\t\t);
+\t\t};
+\t\tCFGLIST01 = {
+\t\t\tisa = XCConfigurationList;
+\t\t\tbuildConfigurations = (
+\t\t\t\tDBG01 /* Debug */,
+\t\t\t);
+\t\t};
+\t\tDBG01 = {
+\t\t\tisa = XCBuildConfiguration;
+\t\t\tbuildSettings = {
+\t\t\t\tINFOPLIST_FILE = Runner/Info.plist;
+\t\t\t\tPRODUCT_BUNDLE_IDENTIFIER = com.example.old;
+\t\t\t};
+\t\t};
+\t};
+\trootObject = ROOT01;
+}
+''';
+      final plistTemplate = encodePlist({
+        'CFBundleShortVersionString': r'$(FLUTTER_BUILD_NAME)',
+        'CFBundleVersion': r'$(FLUTTER_BUILD_NUMBER)',
+      });
+      final archive =
+          Archive()
+            ..addFile(
+              ArchiveFile.string(
+                'android/app/build.gradle.kts',
+                gradleTemplate,
+              ),
+            )
+            ..addFile(
+              ArchiveFile.string(
+                'android/app/src/main/AndroidManifest.xml',
+                manifestTemplate,
+              ),
+            )
+            ..addFile(
+              ArchiveFile.string(
+                'ios/Runner.xcodeproj/project.pbxproj',
+                pbxprojTemplate,
+              ),
+            )
+            ..addFile(
+              ArchiveFile.string('ios/Runner/Info.plist', plistTemplate),
+            );
+      final template = File('${root.path}/template.tar.gz')
+        ..writeAsBytesSync(GZipEncoder().encode(TarEncoder().encode(archive)));
+
+      Future<void> runPrebuild(FuseConfig config) =>
+          executeCommand(root, config, ModRegistry(), {
+            'command': 'prebuild',
+            'platform': 'all',
+            'template': template.path,
+            'install': false,
+            'initialGitClean': true,
+          });
+
+      // Without explicit overrides, Flutter placeholders must remain intact.
+      File('${root.path}/fuse.yaml').writeAsStringSync('''
+android:
+  package: dev.fuse.camera
+ios:
+  bundleIdentifier: dev.fuse.camera
+''');
+      await runPrebuild(readStaticConfig(root));
+      var gradle =
+          File('${root.path}/android/app/build.gradle.kts').readAsStringSync();
+      var plist = decodePlist(
+        File('${root.path}/ios/Runner/Info.plist').readAsStringSync(),
+      );
+      expect(gradle, contains('versionCode = flutter.versionCode'));
+      expect(gradle, contains('versionName = flutter.versionName'));
+      expect(plist['CFBundleShortVersionString'], r'$(FLUTTER_BUILD_NAME)');
+      expect(plist['CFBundleVersion'], r'$(FLUTTER_BUILD_NUMBER)');
+
+      // With explicit overrides, configured values must be written.
+      File('${root.path}/fuse.yaml').writeAsStringSync('''
+version: 2.4.0
+android:
+  package: dev.fuse.camera
+  versionCode: 187
+ios:
+  bundleIdentifier: dev.fuse.camera
+  buildNumber: "189"
+''');
+      await runPrebuild(readStaticConfig(root));
+      gradle =
+          File('${root.path}/android/app/build.gradle.kts').readAsStringSync();
+      plist = decodePlist(
+        File('${root.path}/ios/Runner/Info.plist').readAsStringSync(),
+      );
+      expect(gradle, contains('versionCode = 187'));
+      expect(gradle, contains('versionName = "2.4.0"'));
+      expect(plist['CFBundleShortVersionString'], '2.4.0');
+      expect(plist['CFBundleVersion'], '189');
+
+      // An ios.version override applies only to iOS.
+      File('${root.path}/fuse.yaml').writeAsStringSync('''
+android:
+  package: dev.fuse.camera
+ios:
+  bundleIdentifier: dev.fuse.camera
+  version: 2.5.0
+''');
+      await runPrebuild(readStaticConfig(root));
+      gradle =
+          File('${root.path}/android/app/build.gradle.kts').readAsStringSync();
+      plist = decodePlist(
+        File('${root.path}/ios/Runner/Info.plist').readAsStringSync(),
+      );
+      expect(gradle, contains('versionCode = flutter.versionCode'));
+      expect(gradle, contains('versionName = flutter.versionName'));
+      expect(plist['CFBundleShortVersionString'], '2.5.0');
+      expect(plist['CFBundleVersion'], r'$(FLUTTER_BUILD_NUMBER)');
+    },
+  );
 
   test('run-once uses the first options within each evaluation', () {
     var config = const FuseConfig();

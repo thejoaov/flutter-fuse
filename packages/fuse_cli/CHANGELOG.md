@@ -1,10 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.0.2
 
-- Generate native icon and splash artwork, App Links, Universal Links, localized resources, privacy manifests and Google Services integration.
-- Apply iOS settings to the application target and configure entitlements for each of its build configurations.
-- Merge custom template runtime dependencies and prepare native iOS dependencies with Flutter.
+- Preserve Flutter's native version and build number placeholders (`flutter.versionName`, `flutter.versionCode`, `$(FLUTTER_BUILD_NAME)`, `$(FLUTTER_BUILD_NUMBER)`) when `version`, `ios.version`, `android.versionCode` and `ios.buildNumber` are omitted, instead of falling back to `pubspec.yaml` or literal defaults.
+- Add Fuse brand icon to the package README.
 
 ## 0.0.1
 

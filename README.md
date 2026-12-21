@@ -15,7 +15,7 @@ Fuse was inspired by Expo Prebuild and aims to match its SDK 58 features whereve
 In a Flutter app, add [fuse_cli](https://pub.dev/packages/fuse_cli) as a development dependency and create the configuration.
 
 ```sh
-flutter pub add 'dev:fuse_cli@^0.0.1'
+flutter pub add 'dev:fuse_cli@^0.0.2'
 dart run fuse_cli init
 ```
 
@@ -82,6 +82,8 @@ Other configuration fields include the following.
 | Build properties | `buildProperties.android` supports SDK levels, build tools, minification, resource shrinking, ProGuard rules and additional Maven URLs. `buildProperties.ios` supports deployment target, extra pods and framework linkage.                                                                                                                                                                          |
 
 In an interactive terminal, prebuild prompts for any missing app identifier. Set `android.package` and `ios.bundleIdentifier` for the platforms used in CI. `init` supplies identifiers based on the Pub package name.
+
+When `version`, `ios.version`, `android.versionCode` and `ios.buildNumber` are omitted, Fuse preserves Flutter's native placeholders (`flutter.versionName`, `flutter.versionCode`, `$(FLUTTER_BUILD_NAME)` and `$(FLUTTER_BUILD_NUMBER)`) so `pubspec.yaml` and `--build-name` / `--build-number` continue to work in CI, EAS Build and Fastlane. Setting them explicitly writes literal values to the native files.
 
 Static configs accept plugin references by name, relative Dart path or package URI. Supply options as `[reference, options]` in JSON or YAML, or use a record with `name` or `path` and `options` in any format. A package can export `createPlugin()` from `lib/fuse_plugin.dart` or its main library. A Dart config can pass a plugin function directly. See the [camera example](examples/camera).
 
