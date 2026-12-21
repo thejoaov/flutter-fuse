@@ -421,7 +421,7 @@ void applyAndroidLinksAndOrientation(
       .findElements(element)
       .any(
         (entry) =>
-            entry.getAttribute('name', namespace: _androidNamespace) == name,
+            namespacedAttribute(entry, 'name', _androidNamespace) == name,
       );
 
   final activity = androidLauncher(application);
@@ -447,7 +447,7 @@ void applyAndroidLinksAndOrientation(
         data
             .map(
               (entry) =>
-                  entry.getAttribute('scheme', namespace: _androidNamespace),
+                  namespacedAttribute(entry, 'scheme', _androidNamespace),
             )
             .toList();
     if (data.every((entry) => entry.attributes.length == 1) &&
@@ -654,14 +654,12 @@ void ensureAndroidPermission(XmlDocument manifest, String permission) {
       .findElements('uses-permission')
       .any(
         (element) =>
-            element.getAttribute('name', namespace: _androidNamespace) ==
+            namespacedAttribute(element, 'name', _androidNamespace) ==
             permission,
       )) {
     return;
   }
-  final element = XmlElement(XmlName('uses-permission'), [
-    XmlAttribute(XmlName('name', 'android'), permission),
-  ]);
+  final element = usesPermissionElement(permission);
   final index = root.children.indexWhere(
     (node) => node is XmlElement && node.name.local == 'application',
   );

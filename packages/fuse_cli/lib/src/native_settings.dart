@@ -17,13 +17,57 @@ String androidPermission(String value) =>
 
 const _toolsNamespace = 'http://schemas.android.com/tools';
 
+String? namespacedAttribute(
+  XmlElement element,
+  String local,
+  String namespaceUri,
+) {
+  String? resolvePrefix(XmlElement node, String prefix) {
+    final attr = 'xmlns:$prefix';
+    for (XmlNode? current = node; current != null; current = current.parent) {
+      if (current is XmlElement) {
+        for (final attribute in current.attributes) {
+          if (attribute.name.qualified == attr) return attribute.value;
+        }
+      }
+    }
+    return null;
+  }
+
+  for (final attribute in element.attributes) {
+    if (attribute.name.local != local) continue;
+    final prefix = attribute.name.prefix;
+    final uri =
+        attribute.namespaceUri ??
+        (prefix == null ? null : resolvePrefix(element, prefix));
+    if (uri == namespaceUri) return attribute.value;
+  }
+  return null;
+}
+
+XmlElement usesPermissionElement(
+  String permission, {
+  String? toolsNode,
+  String toolsPrefix = 'tools',
+}) {
+  final builder = XmlBuilder();
+  builder.element(
+    'uses-permission',
+    attributes: {
+      'android:name': permission,
+      if (toolsNode != null) '$toolsPrefix:node': toolsNode,
+    },
+  );
+  return builder.buildFragment().childElements.single.copy();
+}
+
 XmlElement? androidLauncher(XmlElement application) {
   for (final activity in application.findElements('activity')) {
     for (final filter in activity.findElements('intent-filter')) {
       final actions = filter.findElements('action');
       final categories = filter.findElements('category');
       String? name(XmlElement node) =>
-          node.getAttribute('name', namespace: androidNamespace);
+          namespacedAttribute(node, 'name', androidNamespace);
       if (actions.any((node) => name(node) == 'android.intent.action.MAIN') &&
           categories.any(
             (node) => name(node) == 'android.intent.category.LAUNCHER',
@@ -64,15 +108,15 @@ void applyAndroidSettings(XmlDocument manifest, AndroidConfig config) {
         (node) =>
             node is XmlElement &&
             node.name.local.startsWith('uses-permission') &&
-            node.getAttribute('name', namespace: androidNamespace) ==
-                permission,
+            namespacedAttribute(node, 'name', androidNamespace) == permission,
       );
       root.children.insert(
         root.children.indexOf(application),
-        XmlElement(XmlName('uses-permission'), [
-          XmlAttribute(XmlName('name', 'android'), permission),
-          XmlAttribute(XmlName('node', tools), 'remove'),
-        ]),
+        usesPermissionElement(
+          permission,
+          toolsNode: 'remove',
+          toolsPrefix: tools,
+        ),
       );
     }
   }

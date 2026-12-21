@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.3
+
+- Add `example/main.dart` to both `fuse_cli` and `fuse_plugin_sdk` packages.
+- Widen dependency constraints to support latest stable `package_config` (`3.x`), `toml` (`0.18.x`) and `xml` (`7.x`) while remaining compatible with older Dart SDKs (`>=3.7.0`).
+- Replace `xml` deprecated/removed namespace helpers with cross-version `namespacedAttribute` and `usesPermissionElement` helpers backed by `XmlBuilder`.
+
 ## 0.0.2
 
 - Preserve Flutter's native version and build number placeholders (`flutter.versionName`, `flutter.versionCode`, `$(FLUTTER_BUILD_NAME)`, `$(FLUTTER_BUILD_NUMBER)`) when `version`, `ios.version`, `android.versionCode` and `ios.buildNumber` are omitted from Fuse config, so `pubspec.yaml` and `--build-name` / `--build-number` continue to work in CI, EAS Build and Fastlane.

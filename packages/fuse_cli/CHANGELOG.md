@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.3
+
+- Add `example/main.dart` demonstrating a typed `fuse.config.dart` plugin configuration.
+- Support latest stable `package_config` (`>=2.2.0 <4.0.0`), `toml` (`>=0.16.0 <0.19.0`) and `xml` (`>=6.5.0 <8.0.0`).
+- Use cross-version XML namespace lookup and `XmlBuilder` for `<uses-permission>` elements so both `xml 6.x` and `7.x` work without deprecation warnings.
+
 ## 0.0.2
 
 - Preserve Flutter's native version and build number placeholders (`flutter.versionName`, `flutter.versionCode`, `$(FLUTTER_BUILD_NAME)`, `$(FLUTTER_BUILD_NUMBER)`) when `version`, `ios.version`, `android.versionCode` and `ios.buildNumber` are omitted, instead of falling back to `pubspec.yaml` or literal defaults.

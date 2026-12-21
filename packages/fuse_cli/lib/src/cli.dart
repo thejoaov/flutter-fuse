@@ -14,7 +14,7 @@ import 'prebuild.dart';
 import 'runner.dart';
 import 'template.dart';
 
-const fuseVersion = '0.0.2';
+const fuseVersion = '0.0.3';
 
 Future<int> runCli(List<String> args) async {
   final parser =
