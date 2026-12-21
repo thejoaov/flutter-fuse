@@ -19,9 +19,10 @@ Fuse looks for `fuse.yaml`, `fuse.yml`, `fuse.toml`, and `fuse.json` in that ord
 | Setting | Default when omitted |
 | --- | --- |
 | `name` | The Pub package name in `pubspec.yaml`. |
-| `version` | The part of the Pub version before `+`, or `1.0.0`. |
-| `android.versionCode` | The Pub build suffix as an integer, or `1`. Set an explicit positive integer to override it. |
-| `ios.buildNumber` | The Pub build suffix as a string, or `"1"`. |
+| `version` | Preserves Flutter's native placeholders (`flutter.versionName` on Android and `$(FLUTTER_BUILD_NAME)` on iOS) so `pubspec.yaml` and `--build-name` keep working. Set an explicit version string to write a literal value to both platforms. |
+| `ios.version` | Falls back to `version` when set; otherwise preserves `$(FLUTTER_BUILD_NAME)` in `Info.plist`. |
+| `android.versionCode` | Preserves `flutter.versionCode` in Gradle so `pubspec.yaml` and `--build-number` keep working. Set an explicit positive integer to override it. |
+| `ios.buildNumber` | Preserves `$(FLUTTER_BUILD_NUMBER)` in `Info.plist` so `pubspec.yaml` and `--build-number` keep working. Set an explicit string to override it. |
 | `platforms` | Android and iOS. The `--platform` option selects a platform for an invocation. |
 | `orientation` | The native project's settings. Set `default`, `portrait` or `landscape` explicitly to configure it. |
 | `android.package` and `ios.bundleIdentifier` | `init` writes suggested IDs. Supply explicit IDs for the platforms you generate in CI. An interactive prebuild prompts for missing IDs. |

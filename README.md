@@ -83,6 +83,8 @@ Other configuration fields include the following.
 
 In an interactive terminal, prebuild prompts for any missing app identifier. Set `android.package` and `ios.bundleIdentifier` for the platforms used in CI. `init` supplies identifiers based on the Pub package name.
 
+When `version`, `ios.version`, `android.versionCode` and `ios.buildNumber` are omitted, Fuse preserves Flutter's native placeholders (`flutter.versionName`, `flutter.versionCode`, `$(FLUTTER_BUILD_NAME)` and `$(FLUTTER_BUILD_NUMBER)`) so `pubspec.yaml` and `--build-name` / `--build-number` continue to work in CI, EAS Build and Fastlane. Setting them explicitly writes literal values to the native files.
+
 Static configs accept plugin references by name, relative Dart path or package URI. Supply options as `[reference, options]` in JSON or YAML, or use a record with `name` or `path` and `options` in any format. A package can export `createPlugin()` from `lib/fuse_plugin.dart` or its main library. A Dart config can pass a plugin function directly. See the [camera example](examples/camera).
 
 Fuse discovers `lib/fuse_plugin.dart` in resolved native Pub dependencies that support a selected platform. An explicit registration for the same package takes precedence. To disable discovery for a package, list its name under `autolinking.exclude`. Android permissions can use short names such as `CAMERA` or fully qualified names.

@@ -347,22 +347,18 @@ before, marker, after = contents.partition(line)
 assert marker and line in after
 path.write_text(before + marker + after.replace(line, ''))
 PYTHON
-python3 - <<'PYTHON'
-from pathlib import Path
-path = Path('android/app/build.gradle.kts')
-contents = path.read_text()
-assert 'versionCode = 1' in contents
-contents = contents.replace('versionCode = 1', 'versionCode = flutter.versionCode.toInt()', 1)
-contents = contents.replace('versionName = "1.0.0"', 'versionName = providers.gradleProperty("missing").get()', 1)
-assert 'versionName = providers.gradleProperty' in contents
-path.write_text(contents)
-PYTHON
+grep -q 'versionCode = flutter.versionCode$' android/app/build.gradle.kts
+grep -q 'versionName = flutter.versionName$' android/app/build.gradle.kts
+grep -q '<string>\$(FLUTTER_BUILD_NAME)</string>' ios/Runner/Info.plist
+grep -q '<string>\$(FLUTTER_BUILD_NUMBER)</string>' ios/Runner/Info.plist
 "$dart" run fuse_cli prebuild --no-clean --no-install
 test "$(grep -c 'CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;' ios/Runner.xcodeproj/project.pbxproj)" -eq 3
 test "$(grep -c 'PrivacyInfo.xcprivacy in Resources \*/ =' ios/Runner.xcodeproj/project.pbxproj)" -eq 1
 test "$(grep -c 'android:autoVerify=' android/app/src/main/AndroidManifest.xml)" -eq 1
-grep -q 'versionCode = 1$' android/app/build.gradle.kts
-grep -q 'versionName = "1.0.0"$' android/app/build.gradle.kts
+grep -q 'versionCode = flutter.versionCode$' android/app/build.gradle.kts
+grep -q 'versionName = flutter.versionName$' android/app/build.gradle.kts
+grep -q '<string>\$(FLUTTER_BUILD_NAME)</string>' ios/Runner/Info.plist
+grep -q '<string>\$(FLUTTER_BUILD_NUMBER)</string>' ios/Runner/Info.plist
 printf 'PASS named mods, artwork, links, localization and entitlements survive a repeated prebuild\n'
 
 if [ "${FUSE_SMOKE_BUILD:-0}" = 1 ]; then
