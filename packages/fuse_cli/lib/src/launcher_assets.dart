@@ -58,7 +58,7 @@ int importAndroidIcons(
           );
           for (final node in nodes) {
             final values = XmlDocument([
-              XmlElement(XmlName('resources'), [], [node.copy()]),
+              XmlElement.tag('resources', children: [node.copy()]),
             ]);
             final target = File(
               p.join(output.path, qualifier, 'fuse_launcher_${type}_$name.xml'),

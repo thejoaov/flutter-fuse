@@ -296,13 +296,13 @@ void setAndroidString(XmlDocument document, String name, String text) {
       .replaceAll(r'\', r'\\')
       .replaceAll('"', r'\"')
       .replaceAll('\n', r'\n');
-  root.children.add(
-    XmlElement(
-      XmlName('string'),
-      [XmlAttribute(XmlName('name'), name)],
-      [XmlText('"$escaped"')],
-    ),
-  );
+  root.children.add(_namedElement('string', name, '"$escaped"'));
+}
+
+XmlElement _namedElement(String type, String name, String value) {
+  final builder = XmlBuilder();
+  builder.element(type, attributes: {'name': name}, nest: value);
+  return builder.buildFragment().childElements.single.copy();
 }
 
 void _setResource(XmlElement parent, String type, String name, String value) {
@@ -314,12 +314,6 @@ void _setResource(XmlElement parent, String type, String name, String value) {
   if (existing != null) {
     existing.innerText = value;
   } else {
-    parent.children.add(
-      XmlElement(
-        XmlName(type),
-        [XmlAttribute(XmlName('name'), name)],
-        [XmlText(value)],
-      ),
-    );
+    parent.children.add(_namedElement(type, name, value));
   }
 }

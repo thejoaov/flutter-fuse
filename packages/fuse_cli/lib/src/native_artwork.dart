@@ -289,9 +289,11 @@ Future<void> writeAndroidSplash(
     final xml =
         existing ??
         XmlDocument([
-          XmlElement(
-            XmlName('resources'),
-            common!.rootElement.attributes.map((attribute) => attribute.copy()),
+          XmlElement.tag(
+            'resources',
+            attributes: common!.rootElement.attributes.map(
+              (attribute) => attribute.copy(),
+            ),
           ),
         ]);
     final launchTheme =
@@ -311,12 +313,14 @@ Future<void> writeAndroidSplash(
           properties.containsKey(node.getAttribute('name')),
     );
     for (final entry in properties.entries) {
+      final builder = XmlBuilder();
+      builder.element(
+        'item',
+        attributes: {'name': entry.key},
+        nest: entry.value,
+      );
       launchTheme.children.add(
-        XmlElement(
-          XmlName('item'),
-          [XmlAttribute(XmlName('name'), entry.key)],
-          [XmlText(entry.value)],
-        ),
+        builder.buildFragment().childElements.single.copy(),
       );
     }
     _text(
@@ -513,25 +517,25 @@ Future<void> writeIosArtwork(
         node is XmlElement &&
         node.getAttribute('name') == 'FuseSplashBackground',
   );
-  resources.children.add(
-    XmlElement(
-      XmlName('namedColor'),
-      [XmlAttribute(XmlName('name'), 'FuseSplashBackground')],
-      [
-        XmlElement(XmlName('color'), [
-          for (final (key, value) in ([
-            ('red', '1'),
-            ('green', '1'),
-            ('blue', '1'),
-            ('alpha', '1'),
-            ('colorSpace', 'custom'),
-            ('customColorSpace', 'sRGB'),
-          ]))
-            XmlAttribute(XmlName(key), value),
-        ]),
-      ],
-    ),
+  final builder = XmlBuilder();
+  builder.element(
+    'namedColor',
+    attributes: {'name': 'FuseSplashBackground'},
+    nest: () {
+      builder.element(
+        'color',
+        attributes: {
+          'red': '1',
+          'green': '1',
+          'blue': '1',
+          'alpha': '1',
+          'colorSpace': 'custom',
+          'customColorSpace': 'sRGB',
+        },
+      );
+    },
   );
+  resources.children.add(builder.buildFragment().childElements.single.copy());
   storyboard.writeAsStringSync('${xml.toXmlString(pretty: true)}\n');
 }
 
@@ -560,7 +564,7 @@ void _configureIosImageView(
   );
   image.setAttribute('clipsSubviews', 'YES');
   final constraints =
-      parent.getElement('constraints') ?? XmlElement(XmlName('constraints'));
+      parent.getElement('constraints') ?? XmlElement.tag('constraints');
   if (constraints.parent == null) parent.children.add(constraints);
   constraints.children.removeWhere(
     (node) =>
@@ -575,15 +579,20 @@ void _configureIosImageView(
           : ['centerX', 'centerY', 'width', 'height'];
   for (final attribute in attributes) {
     final fixed = attribute == 'width' || attribute == 'height';
+    final builder = XmlBuilder();
+    builder.element(
+      'constraint',
+      attributes: {
+        'firstItem': id,
+        'firstAttribute': attribute,
+        if (fixed) 'constant': '$width',
+        if (!fixed) 'secondItem': container,
+        if (!fixed) 'secondAttribute': attribute,
+        'id': 'fuse-splash-$attribute',
+      },
+    );
     constraints.children.add(
-      XmlElement(XmlName('constraint'), [
-        XmlAttribute(XmlName('firstItem'), id),
-        XmlAttribute(XmlName('firstAttribute'), attribute),
-        if (fixed) XmlAttribute(XmlName('constant'), '$width'),
-        if (!fixed) XmlAttribute(XmlName('secondItem'), container),
-        if (!fixed) XmlAttribute(XmlName('secondAttribute'), attribute),
-        XmlAttribute(XmlName('id'), 'fuse-splash-$attribute'),
-      ]),
+      builder.buildFragment().childElements.single.copy(),
     );
   }
   final resource =

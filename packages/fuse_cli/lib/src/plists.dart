@@ -56,14 +56,17 @@ String encodePlist(Map<String, Object?> values) {
 }
 
 XmlElement _encode(Object? value) => switch (value) {
-  Map<String, Object?>() => XmlElement(XmlName('dict'), [], [
-    for (final entry in value.entries) ...[
-      _scalar('key', entry.key),
-      _encode(entry.value),
+  Map<String, Object?>() => XmlElement.tag(
+    'dict',
+    children: [
+      for (final entry in value.entries) ...[
+        _scalar('key', entry.key),
+        _encode(entry.value),
+      ],
     ],
-  ]),
-  List<Object?>() => XmlElement(XmlName('array'), [], value.map(_encode)),
-  bool() => XmlElement(XmlName(value ? 'true' : 'false'), [], [], true),
+  ),
+  List<Object?>() => XmlElement.tag('array', children: value.map(_encode)),
+  bool() => XmlElement.tag(value ? 'true' : 'false'),
   int() => _scalar('integer', '$value'),
   double() => _scalar('real', '$value'),
   String() => _scalar('string', value),
@@ -72,4 +75,4 @@ XmlElement _encode(Object? value) => switch (value) {
 };
 
 XmlElement _scalar(String name, String text) =>
-    XmlElement(XmlName(name), [], [XmlText(text)]);
+    XmlElement.tag(name, children: [XmlText(text)]);
