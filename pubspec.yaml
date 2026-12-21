@@ -1,0 +1,9 @@
+name: flutter_fuse_workspace
+publish_to: none
+environment:
+  sdk: ^3.7.0
+workspace:
+  - packages/fuse_plugin_sdk
+  - packages/fuse_cli
+dev_dependencies:
+  lints: ^5.1.1

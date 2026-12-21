@@ -1,0 +1,24 @@
+name: fuse_cli
+description: Generate Flutter native projects from app configuration and Dart plugins.
+version: 0.0.1
+topics:
+  - flutter
+  - prebuild
+environment:
+  sdk: ^3.7.0
+resolution: workspace
+executables:
+  fuse: fuse_cli
+dependencies:
+  image: ^4.8.0
+  yaml_edit: ^2.2.2
+  args: ^2.7.0
+  archive: ^4.0.7
+  fuse_plugin_sdk: ^0.0.1
+  package_config: ^2.2.0
+  path: ^1.9.1
+  toml: ^0.16.0
+  xml: ^6.5.0
+  yaml: ^3.1.3
+dev_dependencies:
+  test: ^1.25.15

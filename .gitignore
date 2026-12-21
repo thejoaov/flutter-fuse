@@ -1,0 +1,12 @@
+# Local development artifacts
+.100x/
+verify/
+adr/
+GLOSSARY.md
+RELEASING.md
+
+.dart_tool/
+coverage/
+build/
+.packages
+.DS_Store

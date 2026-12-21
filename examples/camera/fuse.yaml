@@ -1,0 +1,13 @@
+name: Fuse Camera
+scheme: fusecamera
+orientation: portrait
+android:
+  package: dev.fuse.camera
+  permissions:
+    - android.permission.CAMERA
+ios:
+  bundleIdentifier: dev.fuse.camera
+plugins:
+  - path: ./plugins/camera.dart
+    options:
+      message: Take a profile photo.
