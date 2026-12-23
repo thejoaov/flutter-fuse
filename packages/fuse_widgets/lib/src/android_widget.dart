@@ -9,6 +9,7 @@ import 'widget_options.dart';
 const _begin = '// fuse_widgets begin';
 const _end = '// fuse_widgets end';
 const _library = 'com.thejoaov.fuse_widgets';
+const _previewSuffix = '_preview';
 const _glance = 'androidx.glance:glance-appwidget:1.2.0';
 
 /// Declares the receiver of every widget with an Android source.
@@ -63,6 +64,7 @@ void attachAndroidReceivers(XmlDocument manifest, List<WidgetSource> widgets) {
           ('sizes', widget.options.sizes.map((size) => size.name).join(',')),
           if (widget.options.placeholder case final text?)
             ('placeholder', text),
+          if (widget.previews.isNotEmpty) ('preview', 'true'),
         ]) {
           builder.element(
             'meta-data',
@@ -178,6 +180,8 @@ void writeAndroidSupportFiles(Directory native, List<WidgetSource> widgets) {
     if (directory.existsSync()) directory.deleteSync(recursive: true);
   }
 
+  _deletePreviews(Directory(p.join(main, 'res')));
+
   final descriptions = <String, String>{};
   for (final widget in widgets) {
     if (widget.android.isEmpty) continue;
@@ -232,6 +236,29 @@ public final class ${widget.target} extends $_library.FuseWidgetProvider {}
             : glance
             ? 'glance_default_loading_layout'
             : 'fuse_widgets_loading';
+    // Android has one gallery entry per widget, whatever its sizes.
+    final sample = sizes.map((size) => widget.previews[size]).nonNulls;
+    if (sample.firstOrNull case (:final light, :final dark)?) {
+      final preview = '$info$_previewSuffix';
+      for (final (folder, file) in [
+        ('drawable-nodpi', light),
+        if (dark != null) ('drawable-night-nodpi', dark),
+      ]) {
+        final copy = File(p.join(main, 'res', folder, '$preview.png'));
+        copy.parent.createSync(recursive: true);
+        file.copySync(copy.path);
+      }
+      write('res/layout/$preview.xml', '''
+<?xml version="1.0" encoding="utf-8"?>
+<ImageView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:importantForAccessibility="no"
+    android:scaleType="centerCrop"
+    android:src="@drawable/$preview" />
+''');
+    }
     write(
       'res/xml/$info.xml',
       '''
@@ -248,6 +275,7 @@ public final class ${widget.target} extends $_library.FuseWidgetProvider {}
     android:updatePeriodMillis="0"
 '''
           '${widget.options.description == null ? '' : '    android:description="@string/$info"\n'}'
+          '${sample.isEmpty ? '' : '    android:previewImage="@drawable/$info$_previewSuffix"\n    android:previewLayout="@layout/$info$_previewSuffix"\n'}'
           '    android:widgetCategory="home_screen" />\n',
     );
   }
@@ -263,6 +291,21 @@ public final class ${widget.target} extends $_library.FuseWidgetProvider {}
     );
   } else if (strings.existsSync()) {
     strings.deleteSync();
+  }
+}
+
+/// Removes the samples of the last prebuild, in case the config dropped them.
+void _deletePreviews(Directory resources) {
+  if (!resources.existsSync()) return;
+  for (final folder in ['drawable-nodpi', 'drawable-night-nodpi', 'layout']) {
+    final directory = Directory(p.join(resources.path, folder));
+    if (!directory.existsSync()) continue;
+    for (final file in directory.listSync().whereType<File>()) {
+      final name = p.basenameWithoutExtension(file.path);
+      if (name.startsWith('fuse_widgets_') && name.endsWith(_previewSuffix)) {
+        file.deleteSync();
+      }
+    }
   }
 }
 

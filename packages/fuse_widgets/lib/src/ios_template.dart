@@ -57,7 +57,14 @@ private struct FuseProvider: TimelineProvider {
   func placeholder(in context: Context) -> FuseEntry { FuseEntry(date: Date()) }
 
   func getSnapshot(in context: Context, completion: @escaping (FuseEntry) -> Void) {
-    completion(entries(in: context)[0])
+    var entry = entries(in: context)[0]
+    // Only the gallery shows the sample, so nobody takes it for their own data.
+    if context.isPreview, entry.light == nil, entry.dark == nil {
+      let size = name(of: context.family)
+      entry.light = sample(size, "light", fitting: context.displaySize)
+      entry.dark = sample(size, "dark", fitting: context.displaySize) ?? entry.light
+    }
+    completion(entry)
   }
 
   func getTimeline(in context: Context, completion: @escaping (Timeline<FuseEntry>) -> Void) {
@@ -90,6 +97,24 @@ private struct FuseProvider: TimelineProvider {
   private func image(_ path: String?) -> UIImage? {
     guard let folder = folder, let path = path else { return nil }
     return UIImage(contentsOfFile: folder.appendingPathComponent(path).path)
+  }
+
+  /// The `preview` image of the Fuse config, cropped to the widget. WidgetKit
+  /// refuses images much larger than that.
+  private func sample(_ size: String, _ scheme: String, fitting extent: CGSize) -> UIImage? {
+    guard extent.width > 0, extent.height > 0,
+      let path = Bundle.main.path(forResource: "preview_\\(size)_\\(scheme)", ofType: "png"),
+      let image = UIImage(contentsOfFile: path)
+    else { return nil }
+    let scale = max(extent.width / image.size.width, extent.height / image.size.height)
+    let width = image.size.width * scale
+    let height = image.size.height * scale
+    return UIGraphicsImageRenderer(size: extent).image { _ in
+      image.draw(
+        in: CGRect(
+          x: (extent.width - width) / 2, y: (extent.height - height) / 2,
+          width: width, height: height))
+    }
   }
 
   private func name(of family: WidgetFamily) -> String {

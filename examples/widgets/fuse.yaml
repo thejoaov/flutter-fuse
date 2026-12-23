@@ -14,6 +14,14 @@ plugins:
         - name: Streak
           description: Days in a row.
           placeholder: Open the app to start a streak.
+          # What the widget gallery shows before the app draws the widget.
+          preview:
+            small:
+              light: assets/streak_small.png
+              dark: assets/streak_small_dark.png
+            medium:
+              light: assets/streak_medium.png
+              dark: assets/streak_medium_dark.png
           ios: lib/streak/streak_widget.dart
           android: lib/streak/streak_widget.dart
 

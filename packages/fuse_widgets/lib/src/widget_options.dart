@@ -83,6 +83,7 @@ final class WidgetOptions {
     this.displayName,
     this.description,
     this.placeholder,
+    this.previews = const {},
     this.ios,
     this.android,
   });
@@ -99,6 +100,7 @@ final class WidgetOptions {
       'displayName',
       'description',
       'placeholder',
+      'preview',
       'sizes',
       'ios',
       'android',
@@ -120,15 +122,25 @@ final class WidgetOptions {
         'fuse_widgets: $name needs an ios or an android source.',
       );
     }
+    if (map['preview'] != null &&
+        android == null &&
+        p.extension('${ios?['source']}') != '.dart') {
+      throw FormatException(
+        'fuse_widgets: preview in $name has no use. A Swift widget draws its '
+        'own sample in getSnapshot.',
+      );
+    }
     final buildSettings = ios?['buildSettings'] ?? const <String, Object?>{};
     if (buildSettings is! Map<Object?, Object?>) {
       throw const FormatException(
         'fuse_widgets: ios.buildSettings must be a map.',
       );
     }
+    final sizes = _sizes(map['sizes'], name);
     return WidgetOptions._(
       name: name,
-      sizes: _sizes(map['sizes'], name),
+      sizes: sizes,
+      previews: _previews(map['preview'], sizes, name),
       displayName: _string(map, 'displayName', name),
       description: _string(map, 'description', name),
       placeholder: _string(map, 'placeholder', name),
@@ -164,6 +176,9 @@ final class WidgetOptions {
   /// What a Flutter widget shows before the app draws it.
   final String? placeholder;
 
+  /// The sample images of the widget gallery, by size.
+  final Map<WidgetSize, PreviewOptions> previews;
+
   /// The sizes to offer. Android adds the widget in the first one.
   final List<WidgetSize> sizes;
 
@@ -183,6 +198,9 @@ final class WidgetOptions {
   /// The Xcode target name and the suffix of its bundle identifier.
   String get target => name.endsWith('Widget') ? name : '${name}Widget';
 }
+
+/// App-relative PNG files with a sample of the widget.
+typedef PreviewOptions = ({String light, String? dark});
 
 /// Where a widget is written for one platform.
 sealed class PlatformOptions {
@@ -235,7 +253,15 @@ final class WidgetSource {
       resources =
           _locate(root, [
             if (options.android?.resources case final path?) path,
-          ]).map((entity) => Directory(entity.path)).firstOrNull {
+          ]).map((entity) => Directory(entity.path)).firstOrNull,
+      previews = {
+        for (final MapEntry(key: size, value: (:light, :dark))
+            in options.previews.entries)
+          size: (
+            light: _image(root, light),
+            dark: dark == null ? null : _image(root, dark),
+          ),
+      } {
     for (final (platform, files) in [
       (options.ios, ios),
       (options.android, android),
@@ -262,6 +288,9 @@ final class WidgetSource {
   final List<FileSystemEntity> android;
 
   final Directory? resources;
+
+  /// The sample images of the widget gallery, by size.
+  final Map<WidgetSize, ({File light, File? dark})> previews;
 
   String get name => options.name;
   String get target => options.target;
@@ -300,6 +329,11 @@ List<FileSystemEntity> _locate(Directory root, List<String>? paths) => [
           _ => throw FormatException('fuse_widgets: $path does not exist.'),
         },
 ];
+
+File _image(Directory root, String path) => switch (_locate(root, [path])) {
+  [final File file] => file,
+  _ => throw FormatException('fuse_widgets: preview $path must be a file.'),
+};
 
 const _ios = {'.swift', '.m', '.mm'};
 const _android = {'.kt', '.java'};
@@ -360,6 +394,44 @@ List<WidgetSize> _sizes(Object? value, String owner) {
     );
   }
   return [for (final size in value.toSet()) names[size]!];
+}
+
+/// Reads `preview`: one image for the first size, or a map with one per size.
+Map<WidgetSize, PreviewOptions> _previews(
+  Object? value,
+  List<WidgetSize> sizes,
+  String owner,
+) {
+  if (value == null) return const {};
+  if (value is! Map<Object?, Object?> || value.containsKey('light')) {
+    return {sizes.first: _preview(value, '$owner.preview')};
+  }
+  final map = value.cast<String, Object?>();
+  _knownKeys(map, '$owner.preview', {for (final size in sizes) size.name});
+  return {
+    for (final size in sizes)
+      if (map.containsKey(size.name))
+        size: _preview(map[size.name], '$owner.preview.${size.name}'),
+  };
+}
+
+/// Reads a path, or a map with `light` and an optional `dark` path.
+PreviewOptions _preview(Object? value, String owner) {
+  final map =
+      value is Map<Object?, Object?>
+          ? value.cast<String, Object?>()
+          : {'light': value};
+  _knownKeys(map, owner, {'light', 'dark'});
+  final light = _string(map, 'light', owner);
+  final dark = _string(map, 'dark', owner);
+  if (light == null ||
+      [
+        light,
+        dark,
+      ].nonNulls.any((path) => p.extension(path).toLowerCase() != '.png')) {
+    throw FormatException('fuse_widgets: $owner needs the path of a PNG file.');
+  }
+  return (light: light, dark: dark);
 }
 
 String? _string(Map<String, Object?> map, String key, String owner) {

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.5
+
+- Show a sample of each widget in the widget gallery with the `preview` option, on iOS and Android.
+- On Android 15 and later, a widget with a `preview` shows its last drawing in the widget picker. `clear` brings the sample back.
+
 ## 0.0.4
 
 - Draw home screen widgets in Flutter with `FuseWidget`. The app renders them as images for each size, in light and dark.

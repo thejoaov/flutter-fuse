@@ -16,6 +16,9 @@ final class WidgetInfo {
   final CharSequence title;
   final String placeholder;
 
+  /** Whether the Fuse config has a sample for the widget picker. */
+  final boolean hasPreview;
+
   private WidgetInfo(Context context, ActivityInfo info) {
     Bundle data = info.metaData;
     receiver = new ComponentName(context, info.name);
@@ -24,6 +27,7 @@ final class WidgetInfo {
     title = info.loadLabel(context.getPackageManager());
     placeholder =
         data.getString("fuse_widgets.placeholder", "Open the app to see this widget.");
+    hasPreview = data.getBoolean("fuse_widgets.preview");
   }
 
   /** Returns the widget called {@code name}, or null when Android has none. */
