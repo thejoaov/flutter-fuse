@@ -78,6 +78,9 @@ void writeIosSupportFiles(
         sources.generatedSwift,
         flutterWidgetSwift(sources.widget.options, appGroup: appGroup!),
       );
+      for (final MapEntry(:key, :value) in sources.previews.entries) {
+        value.copySync(p.join(native.path, key));
+      }
     }
   }
 }
@@ -102,6 +105,7 @@ final class _IosSources {
   _IosSources(this.widget) {
     if (isFlutter) {
       compiled.add(generatedSwift);
+      resources.addAll(previews.keys);
       return;
     }
     widget.ios.forEach(_collect);
@@ -123,6 +127,15 @@ final class _IosSources {
   String get generatedInfoPlist => '$name/Info.plist';
   String get generatedEntitlements => '$name/$name.entitlements';
   String get generatedSwift => '$name/$name.swift';
+
+  /// The sample images by the path the extension target has them at.
+  late final previews = {
+    for (final MapEntry(key: size, value: (:light, :dark))
+        in widget.previews.entries) ...{
+      '$name/preview_${size.name}_light.png': light,
+      if (dark != null) '$name/preview_${size.name}_dark.png': dark,
+    },
+  };
 
   void _collect(FileSystemEntity entry) {
     final name = p.basename(entry.path);

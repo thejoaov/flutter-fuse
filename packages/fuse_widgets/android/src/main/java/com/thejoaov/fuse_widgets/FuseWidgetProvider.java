@@ -4,16 +4,19 @@ import android.app.AlarmManager;
 import android.app.PendingIntent;
 import android.appwidget.AppWidgetManager;
 import android.appwidget.AppWidgetProvider;
+import android.appwidget.AppWidgetProviderInfo;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.res.Configuration;
 import android.graphics.BitmapFactory;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.util.SizeF;
 import android.view.View;
 import android.widget.RemoteViews;
+import androidx.annotation.RequiresApi;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
@@ -33,6 +36,33 @@ public abstract class FuseWidgetProvider extends AppWidgetProvider {
   static void redraw(Context context, ComponentName receiver) {
     AppWidgetManager manager = AppWidgetManager.getInstance(context);
     draw(context, manager, receiver, manager.getAppWidgetIds(receiver));
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+      preview(context, manager, receiver);
+    }
+  }
+
+  /**
+   * Shows the drawing in the widget picker instead of the sample of the Fuse config. Without a
+   * drawing the sample comes back, so no data is left there after a sign-out.
+   */
+  @RequiresApi(Build.VERSION_CODES.VANILLA_ICE_CREAM)
+  private static void preview(Context context, AppWidgetManager manager, ComponentName receiver) {
+    WidgetInfo widget = WidgetInfo.of(context, receiver);
+    File folder = widget.folder(context);
+    JSONObject manifest = read(new File(folder, "manifest.json"));
+    if (manifest == null || !widget.hasPreview) {
+      manager.removeWidgetPreview(receiver, AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN);
+      return;
+    }
+    RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.fuse_widget);
+    try {
+      JSONObject entry = current(manifest.getJSONArray("entries"));
+      show(views, manifest, folder, entry, named(entry.getJSONArray("images"), widget.sizes[0]));
+    } catch (JSONException error) {
+      throw new IllegalStateException(error);
+    }
+    // Android takes about two previews an hour and returns false for the rest. The last one stays.
+    manager.setWidgetPreview(receiver, AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN, views);
   }
 
   @Override
@@ -88,7 +118,9 @@ public abstract class FuseWidgetProvider extends AppWidgetProvider {
       if (manifest != null) {
         url = manifest.isNull("url") ? null : manifest.optString("url");
         try {
-          show(views, manifest, folder, size(context, manager, id));
+          JSONObject entry = current(manifest.getJSONArray("entries"));
+          SizeF size = size(context, manager, id);
+          show(views, manifest, folder, entry, closest(entry.getJSONArray("images"), size));
         } catch (JSONException error) {
           throw new IllegalStateException(error);
         }
@@ -116,10 +148,9 @@ public abstract class FuseWidgetProvider extends AppWidgetProvider {
     }
   }
 
-  private static void show(RemoteViews views, JSONObject manifest, File folder, SizeF size)
+  private static void show(
+      RemoteViews views, JSONObject manifest, File folder, JSONObject entry, JSONObject image)
       throws JSONException {
-    JSONObject entry = current(manifest.getJSONArray("entries"));
-    JSONObject image = closest(entry.getJSONArray("images"), size);
     JSONObject background = manifest.getJSONObject("background");
     String label = entry.isNull("label") ? null : entry.getString("label");
     views.setViewVisibility(R.id.fuse_widget_placeholder, View.GONE);
@@ -145,6 +176,13 @@ public abstract class FuseWidgetProvider extends AppWidgetProvider {
       if (entry.getLong("from") <= System.currentTimeMillis()) current = entry;
     }
     return current;
+  }
+
+  private static JSONObject named(JSONArray images, String size) throws JSONException {
+    for (int i = 0; i < images.length(); i++) {
+      if (size.equals(images.getJSONObject(i).getString("size"))) return images.getJSONObject(i);
+    }
+    return images.getJSONObject(0);
   }
 
   private static JSONObject closest(JSONArray images, SizeF size) throws JSONException {

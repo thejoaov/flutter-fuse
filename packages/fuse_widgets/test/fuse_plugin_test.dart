@@ -126,6 +126,32 @@ void main() {
       ),
       ('an empty list', {'name': 'Streak', 'ios': <String>[]}),
       (
+        'a preview that is not a PNG',
+        {'name': 'Streak', 'ios': _dart, 'preview': 'assets/streak.jpg'},
+      ),
+      (
+        'a preview for a size the widget does not have',
+        {
+          'name': 'Streak',
+          'ios': _dart,
+          'preview': {'large': 'assets/streak.png'},
+        },
+      ),
+      (
+        'a dark preview without a light one',
+        {
+          'name': 'Streak',
+          'ios': _dart,
+          'preview': {
+            'small': {'dark': 'assets/streak.png'},
+          },
+        },
+      ),
+      (
+        'a preview nothing can use',
+        {'name': 'Streak', 'ios': _swift, 'preview': 'assets/streak.png'},
+      ),
+      (
         'an unknown size',
         {
           'name': 'Streak',
@@ -161,6 +187,46 @@ void main() {
           reason: path,
         );
       }
+    });
+
+    test('read one preview or one per size', () {
+      const image = (light: 'a.png', dark: null);
+      const pair = (light: 'a.png', dark: 'b.png');
+      for (final (value, expected) in [
+        ('a.png', {WidgetSize.medium: image}),
+        ({'light': 'a.png', 'dark': 'b.png'}, {WidgetSize.medium: pair}),
+        (
+          {
+            'small': 'a.png',
+            'medium': {'light': 'a.png', 'dark': 'b.png'},
+          },
+          {WidgetSize.medium: pair, WidgetSize.small: image},
+        ),
+      ]) {
+        final widget =
+            parse([
+              {
+                'name': 'Streak',
+                'ios': _dart,
+                'sizes': ['medium', 'small'],
+                'preview': value,
+              },
+            ]).widgets.single;
+        expect(widget.previews, expected);
+      }
+    });
+
+    test('name the preview file that is missing', () {
+      expect(
+        () => resolve({'android': _dart, 'preview': 'assets/none.png'}),
+        throwsA(
+          isA<FormatException>().having(
+            (error) => error.message,
+            'message',
+            contains('assets/none.png does not exist'),
+          ),
+        ),
+      );
     });
 
     test('reject a Dart file without the widget', () {
@@ -298,6 +364,34 @@ void main() {
         swift,
         contains('.supportedFamilies([.systemLarge, .systemSmall])'),
       );
+    });
+
+    test('bundles the previews with the extension', () {
+      write('assets/small.png', 'small');
+      write('assets/dark/small.png', 'dark');
+      write('assets/medium.png', 'medium');
+      final widgets = resolve({
+        'ios': _dart,
+        'preview': {
+          'small': {
+            'light': 'assets/small.png',
+            'dark': 'assets/dark/small.png',
+          },
+          'medium': 'assets/medium.png',
+        },
+      });
+      final project = attach(_project, widgets);
+      writeSupport(widgets);
+      for (final (name, content) in [
+        ('small_light', 'small'),
+        ('small_dark', 'dark'),
+        ('medium_light', 'medium'),
+      ]) {
+        final path = 'StreakWidget/preview_$name.png';
+        expect(project, contains('path = $path;'));
+        expect(read('ios/$path'), content);
+      }
+      expect(project, isNot(contains('medium_dark')));
     });
 
     test('tells the app only about Flutter widgets', () {
@@ -501,6 +595,50 @@ public class Streak extends AppWidgetProvider {}
         read('$main/java/fuse_widgets/StreakWidget.java'),
         contains('extends com.thejoaov.fuse_widgets.FuseWidgetProvider'),
       );
+    });
+
+    test('shows the preview of the first size in the picker', () {
+      write('assets/small.png', 'small');
+      write('assets/medium.png', 'medium');
+      write('assets/night.png', 'night');
+      final widgets = resolve({
+        'android': _dart,
+        'sizes': ['medium', 'small'],
+        'preview': {
+          'small': 'assets/small.png',
+          'medium': {'light': 'assets/medium.png', 'dark': 'assets/night.png'},
+        },
+      });
+      expect(attach(widgets).toXmlString(), contains('fuse_widgets.preview'));
+      writeAndroidSupportFiles(native, widgets);
+      const name = 'fuse_widgets_streak_preview';
+      expect(read('$main/res/drawable-nodpi/$name.png'), 'medium');
+      expect(read('$main/res/drawable-night-nodpi/$name.png'), 'night');
+      expect(read('$main/res/layout/$name.xml'), contains('@drawable/$name'));
+      final info = read('$main/res/xml/fuse_widgets_streak.xml');
+      expect(info, contains('android:previewImage="@drawable/$name"'));
+      expect(info, contains('android:previewLayout="@layout/$name"'));
+    });
+
+    test('drops the preview when the config does', () {
+      write('assets/streak.png');
+      writeAndroidSupportFiles(
+        native,
+        resolve({'android': _dart, 'preview': 'assets/streak.png'}),
+      );
+      final plain = resolve({'android': _dart});
+      writeAndroidSupportFiles(native, plain);
+      expect(
+        Directory(p.join(root.path, main, 'res'))
+            .listSync(recursive: true)
+            .where((file) => file.path.contains('preview')),
+        isEmpty,
+      );
+      expect(
+        read('$main/res/xml/fuse_widgets_streak.xml'),
+        isNot(contains('preview')),
+      );
+      expect(attach(plain).toXmlString(), isNot(contains('preview')));
     });
 
     test('ignores widgets of the other platform', () {

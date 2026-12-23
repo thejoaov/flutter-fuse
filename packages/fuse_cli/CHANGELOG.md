@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.5
+
+- Release in lockstep with `fuse_widgets` 0.0.5.
+
 ## 0.0.4
 
 - Release in lockstep with `fuse_widgets` 0.0.4.

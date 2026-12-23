@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.5
+
+- Show a sample of each widget in the widget gallery with the `preview` option of `fuse_widgets`. See the [package changelog](packages/fuse_widgets/CHANGELOG.md).
+
 ## 0.0.4
 
 - Draw home screen widgets in Flutter with `fuse_widgets`, or point at a Swift or Kotlin file, per platform. This breaks the 0.0.3 widget format. See the [package changelog](packages/fuse_widgets/CHANGELOG.md).

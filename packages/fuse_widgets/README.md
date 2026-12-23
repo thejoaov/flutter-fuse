@@ -103,6 +103,34 @@ Android can delay a `later` drawing to save battery.
 
 `update` needs a running Flutter engine with a view, so call it from the app and not from a background isolate.
 
+## Widget gallery
+
+`preview` sets the sample people see before they add the widget. Give it one PNG per size, with an optional dark version:
+
+```yaml
+- name: Streak
+  sizes: [medium, small]
+  preview:
+    medium:
+      light: assets/widgets/streak_medium.png
+      dark: assets/widgets/streak_medium_dark.png
+    small: assets/widgets/streak_small.png
+  ios: lib/features/streak/streak_widget.dart
+  android: lib/features/streak/streak_widget.dart
+```
+
+`preview: assets/widgets/streak.png` is short for the first size. Draw the whole widget, background included, with square corners and made-up data. The system rounds the corners, and crops an image with other proportions. Three pixels per point is enough: about 1050 by 510 for medium and 510 by 510 for small.
+
+| | Before the app draws the widget, or after `clear` | After the app draws it |
+| --- | --- | --- |
+| iOS | The sample of each size | The last drawing |
+| Android 15 and later | The sample of the first size | The last drawing |
+| Android 14 and earlier | The sample of the first size | The same sample |
+
+The sample never appears on the home screen, where an empty widget shows its `placeholder`. Android accepts about two new drawings an hour in the picker, so that one can be older than the widget. iOS keeps the picture of its gallery for about two minutes, also after `clear`.
+
+Swift widgets draw their own sample in `getSnapshot`. A native Android widget uses `preview` unless it brings its own `appwidget-provider` XML.
+
 ## Native widgets
 
 Keep the files next to the feature they belong to. Xcode and Android Studio open them in place, so edits land in your sources and a clean prebuild keeps them.
@@ -129,6 +157,7 @@ The plugin does not send data to native widgets. Use [`home_widget`](https://pub
 | `description` | The text in the widget gallery. |
 | `sizes` | `small`, `medium` and `large`. Defaults to small and medium. Android starts with the first one. |
 | `placeholder` | What a Flutter widget shows before the first `update`. |
+| `preview` | The sample in the [widget gallery](#widget-gallery): a PNG path, a map with `light` and `dark`, or either of them per size. |
 | `ios.deploymentTarget` | Defaults to the app's `ios.deploymentTarget`. |
 | `ios.buildSettings` | Extra Xcode build settings for the extension. |
 | `android.resources` | A `res` folder for native sources. |
