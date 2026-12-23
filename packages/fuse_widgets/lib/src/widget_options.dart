@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
+import 'package:yaml/yaml.dart';
 
 /// The options accepted by the plugin registration.
 final class WidgetsOptions {
@@ -22,21 +23,25 @@ final class WidgetsOptions {
       for (final entry in entries as List<Object?>? ?? const [])
         WidgetOptions._parse(entry),
     ];
-    final schema = _string(options, 'schema', 'options');
-    if (widgets.isEmpty && schema == null) {
-      throw const FormatException(
-        'fuse_widgets: list at least one folder under widgets, or set schema.',
-      );
-    }
-    final names = <String>{};
+    final targets = <String>{};
     for (final widget in widgets) {
-      if (!names.add(widget.name.toLowerCase())) {
+      if (!targets.add(widget.target.toLowerCase())) {
         throw FormatException(
-          'fuse_widgets: two widgets are named ${widget.name}. Set name on one of them.',
+          'fuse_widgets: two widgets are named ${widget.name}.',
+        );
+      }
+      if (appGroup == null && (widget.ios?.isFlutter ?? false)) {
+        throw FormatException(
+          'fuse_widgets: ${widget.name} is drawn in Flutter on iOS. '
+          'Set appGroup so the app can share it with the widget.',
         );
       }
     }
-    return WidgetsOptions(appGroup: appGroup, schema: schema, widgets: widgets);
+    return WidgetsOptions(
+      appGroup: appGroup,
+      schema: _string(options, 'schema', 'options'),
+      widgets: widgets,
+    );
   }
 
   /// The App Group shared by the app and its widget extensions.
@@ -47,123 +52,219 @@ final class WidgetsOptions {
 
   final List<WidgetOptions> widgets;
 
-  /// Locates the native sources of every widget.
-  List<WidgetSource> resolve(Directory root) => [
-    for (final widget in widgets) WidgetSource(root, widget),
-  ];
+  /// Locates and checks the sources of every widget.
+  List<WidgetSource> resolve(Directory root) {
+    if (widgets.any((widget) => widget.usesFlutter)) _checkDependency(root);
+    return [for (final widget in widgets) WidgetSource(root, widget)];
+  }
+}
+
+/// A home screen size, with its iOS family and Android grid cells.
+enum WidgetSize {
+  small('systemSmall', columns: 2, rows: 2),
+  medium('systemMedium', columns: 4, rows: 2),
+  large('systemLarge', columns: 4, rows: 4);
+
+  const WidgetSize(this.family, {required this.columns, required this.rows});
+
+  final String family;
+  final int columns;
+  final int rows;
+
+  int get minWidth => 70 * columns - 30;
+  int get minHeight => 70 * rows - 30;
 }
 
 /// One entry of the `widgets` list.
 final class WidgetOptions {
   const WidgetOptions._({
-    required this.path,
     required this.name,
+    required this.sizes,
     this.displayName,
-    this.deploymentTarget,
-    this.buildSettings = const {},
-    this.receiver,
-    this.info,
+    this.description,
+    this.placeholder,
+    this.ios,
+    this.android,
   });
 
   factory WidgetOptions._parse(Object? entry) {
-    final map = switch (entry) {
-      final String path => <String, Object?>{'path': path},
-      final Map<Object?, Object?> map => map.cast<String, Object?>(),
-      _ =>
-        throw const FormatException(
-          'fuse_widgets: each widget must be a folder path or a map with path.',
-        ),
-    };
+    if (entry is! Map<Object?, Object?>) {
+      throw const FormatException(
+        'fuse_widgets: each widget must be a map with name and ios or android.',
+      );
+    }
+    final map = entry.cast<String, Object?>();
     _knownKeys(map, 'widgets', {
-      'path',
       'name',
       'displayName',
+      'description',
+      'placeholder',
+      'sizes',
       'ios',
       'android',
     });
-    final path = _string(map, 'path', 'widgets');
-    if (path == null) {
-      throw const FormatException('fuse_widgets: a widget has no path.');
-    }
-    final name = _string(map, 'name', path) ?? _defaultName(path);
-    if (!RegExp(r'^[A-Za-z][A-Za-z0-9]*$').hasMatch(name)) {
+    final name = _string(map, 'name', 'widgets');
+    if (name == null || !RegExp(r'^[A-Za-z][A-Za-z0-9]*$').hasMatch(name)) {
       throw FormatException(
-        'fuse_widgets: "$name" is not a valid widget name. Use letters and digits.',
+        'fuse_widgets: a widget needs a name with letters and digits, found "$name".',
       );
     }
-    final ios = _section(map, 'ios', {'deploymentTarget', 'buildSettings'});
-    final android = _section(map, 'android', {'receiver', 'info'});
-    final buildSettings = ios['buildSettings'] ?? const <String, Object?>{};
+    final ios = _platform(map, 'ios', {'deploymentTarget', 'buildSettings'});
+    final android = _platform(map, 'android', {
+      'resources',
+      'receiver',
+      'info',
+    });
+    if (ios == null && android == null) {
+      throw FormatException(
+        'fuse_widgets: $name needs an ios or an android source.',
+      );
+    }
+    final buildSettings = ios?['buildSettings'] ?? const <String, Object?>{};
     if (buildSettings is! Map<Object?, Object?>) {
       throw const FormatException(
         'fuse_widgets: ios.buildSettings must be a map.',
       );
     }
     return WidgetOptions._(
-      path: path,
       name: name,
-      displayName: _string(map, 'displayName', path),
-      deploymentTarget: ios['deploymentTarget']?.toString(),
-      buildSettings: {
-        for (final entry in buildSettings.entries)
-          '${entry.key}': '${entry.value}',
-      },
-      receiver: _string(android, 'receiver', 'android'),
-      info: _string(android, 'info', 'android'),
+      sizes: _sizes(map['sizes'], name),
+      displayName: _string(map, 'displayName', name),
+      description: _string(map, 'description', name),
+      placeholder: _string(map, 'placeholder', name),
+      ios:
+          ios == null
+              ? null
+              : IosOptions._(
+                _sources(ios, '$name.ios', native: '.swift', other: _android),
+                deploymentTarget: ios['deploymentTarget']?.toString(),
+                buildSettings: {
+                  for (final entry in buildSettings.entries)
+                    '${entry.key}': '${entry.value}',
+                },
+              ),
+      android:
+          android == null
+              ? null
+              : AndroidOptions._(
+                _sources(android, '$name.android', native: '.kt', other: _ios),
+                resources: _string(android, 'resources', '$name.android'),
+                receiver: _string(android, 'receiver', '$name.android'),
+                info: _string(android, 'info', '$name.android'),
+              ),
     );
   }
 
-  /// The app-relative widget folder.
-  final String path;
+  final String name;
+  final String? displayName;
+
+  /// The text of the widget gallery.
+  final String? description;
+
+  /// What a Flutter widget shows before the app draws it.
+  final String? placeholder;
+
+  /// The sizes to offer. Android adds the widget in the first one.
+  final List<WidgetSize> sizes;
+
+  /// Null when the widget does not exist on iOS.
+  final IosOptions? ios;
+
+  /// Null when the widget does not exist on Android.
+  final AndroidOptions? android;
+
+  /// Whether the app draws the widget on any platform.
+  bool get usesFlutter =>
+      (ios?.isFlutter ?? false) || (android?.isFlutter ?? false);
+
+  /// The name the system shows for the widget.
+  String get title => displayName ?? name;
 
   /// The Xcode target name and the suffix of its bundle identifier.
-  final String name;
+  String get target => name.endsWith('Widget') ? name : '${name}Widget';
+}
 
-  /// The name iOS shows for the extension.
-  final String? displayName;
+/// Where a widget is written for one platform.
+sealed class PlatformOptions {
+  const PlatformOptions(this.sources);
+
+  /// App-relative files and folders.
+  final List<String> sources;
+
+  /// Whether the widget is a Dart file instead of native code.
+  bool get isFlutter => p.extension(sources.first) == '.dart';
+}
+
+final class IosOptions extends PlatformOptions {
+  const IosOptions._(
+    super.sources, {
+    this.deploymentTarget,
+    this.buildSettings = const {},
+  });
 
   /// Minimum iOS version of the extension.
   final String? deploymentTarget;
 
   /// Extra Xcode build settings for the extension target.
   final Map<String, String> buildSettings;
+}
 
-  /// The qualified Android receiver class.
+final class AndroidOptions extends PlatformOptions {
+  const AndroidOptions._(
+    super.sources, {
+    this.resources,
+    this.receiver,
+    this.info,
+  });
+
+  /// An Android `res` folder for native sources.
+  final String? resources;
+
+  /// The qualified receiver class.
   final String? receiver;
 
   /// The name of the `appwidget-provider` XML resource.
   final String? info;
 }
 
-/// The native sources found in a widget folder.
+/// A widget whose files were found in the app.
 final class WidgetSource {
   WidgetSource(this.root, this.options)
-    : directory = Directory(p.normalize(p.join(root.path, options.path))) {
-    if (!p.isWithin(root.path, directory.path)) {
-      throw FormatException(
-        'fuse_widgets: ${options.path} must be a folder inside the app.',
-      );
-    }
-    if (!directory.existsSync()) {
-      throw FormatException(
-        'fuse_widgets: widget folder ${options.path} does not exist.',
-      );
-    }
-    if (ios == null && android == null) {
-      throw FormatException(
-        'fuse_widgets: ${options.path} needs an ios/ or an android/ folder.',
-      );
+    : ios = _locate(root, options.ios?.sources),
+      android = _locate(root, options.android?.sources),
+      resources =
+          _locate(root, [
+            if (options.android?.resources case final path?) path,
+          ]).map((entity) => Directory(entity.path)).firstOrNull {
+    for (final (platform, files) in [
+      (options.ios, ios),
+      (options.android, android),
+    ]) {
+      if (platform == null || !platform.isFlutter) continue;
+      final source = (files.single as File).readAsStringSync();
+      if (!RegExp(
+        '\\bFuseWidget\\b[^;]*?\\bname:\\s*[\'"]${options.name}[\'"]',
+      ).hasMatch(source)) {
+        throw FormatException(
+          "fuse_widgets: ${platform.sources.single} has no FuseWidget with name: '${options.name}'.",
+        );
+      }
     }
   }
 
   final Directory root;
   final WidgetOptions options;
-  final Directory directory;
+
+  /// The iOS sources, or an empty list when iOS has no widget.
+  final List<FileSystemEntity> ios;
+
+  /// The Android sources, or an empty list when Android has no widget.
+  final List<FileSystemEntity> android;
+
+  final Directory? resources;
 
   String get name => options.name;
-
-  Directory? get ios => _child(directory, 'ios');
-  Directory? get android => _child(directory, 'android');
+  String get target => options.target;
 
   /// The path of [entity] as seen from a native project folder nested [depth]
   /// levels below the app.
@@ -173,34 +274,92 @@ final class WidgetSource {
   ]);
 }
 
-Directory? _child(Directory parent, String name) {
-  final child = Directory(p.join(parent.path, name));
-  return child.existsSync() ? child : null;
+/// Flutter leaves the native code of dev dependencies out of release builds.
+void _checkDependency(Directory root) {
+  final file = File(p.join(root.path, 'pubspec.yaml'));
+  if (!file.existsSync()) return;
+  if (loadYaml(file.readAsStringSync()) case {
+    'dev_dependencies': {'fuse_widgets': _},
+  }) {
+    throw const FormatException(
+      'fuse_widgets: widgets drawn in Flutter need the package at run time. '
+      'Move fuse_widgets from dev_dependencies to dependencies.',
+    );
+  }
 }
 
-String _defaultName(String path) {
-  final words = p.basename(p.normalize(path)).split(RegExp('[^A-Za-z0-9]+'));
-  final name =
-      words
-          .where((word) => word.isNotEmpty)
-          .map((word) => word[0].toUpperCase() + word.substring(1))
-          .join();
-  return name.endsWith('Widget') ? name : '${name}Widget';
-}
+List<FileSystemEntity> _locate(Directory root, List<String>? paths) => [
+  for (final path in paths ?? const <String>[])
+    if (p.normalize(p.join(root.path, path)) case final absolute)
+      if (!p.isWithin(root.path, absolute))
+        throw FormatException('fuse_widgets: $path must be inside the app.')
+      else
+        switch (FileSystemEntity.typeSync(absolute)) {
+          FileSystemEntityType.file => File(absolute),
+          FileSystemEntityType.directory => Directory(absolute),
+          _ => throw FormatException('fuse_widgets: $path does not exist.'),
+        },
+];
 
-Map<String, Object?> _section(
+const _ios = {'.swift', '.m', '.mm'};
+const _android = {'.kt', '.java'};
+
+/// Reads `ios` or `android`: a path, a list of paths, or a map with `source`.
+Map<String, Object?>? _platform(
   Map<String, Object?> map,
   String key,
   Set<String> known,
 ) {
   final value = map[key];
-  if (value == null) return const {};
-  if (value is! Map<Object?, Object?>) {
-    throw FormatException('fuse_widgets: $key must be a map.');
-  }
+  if (value == null) return null;
+  if (value is! Map<Object?, Object?>) return {'source': value};
   final section = value.cast<String, Object?>();
-  _knownKeys(section, key, known);
+  _knownKeys(section, key, {'source', ...known});
   return section;
+}
+
+List<String> _sources(
+  Map<String, Object?> section,
+  String owner, {
+  required String native,
+  required Set<String> other,
+}) {
+  final value = section['source'];
+  final paths = value is List<Object?> ? value : [value];
+  if (paths.isEmpty ||
+      paths.any((path) => path is! String || path.trim().isEmpty)) {
+    throw FormatException(
+      'fuse_widgets: $owner needs the path of a .dart or $native file.',
+    );
+  }
+  final sources = paths.cast<String>();
+  for (final source in sources) {
+    final extension = p.extension(source);
+    if (other.contains(extension)) {
+      throw FormatException(
+        'fuse_widgets: $owner cannot use $source. Use a .dart or $native file.',
+      );
+    }
+    if (extension == '.dart' && sources.length > 1) {
+      throw FormatException(
+        'fuse_widgets: $owner must be one .dart file or native files, not both.',
+      );
+    }
+  }
+  return sources;
+}
+
+List<WidgetSize> _sizes(Object? value, String owner) {
+  if (value == null) return const [WidgetSize.small, WidgetSize.medium];
+  final names = WidgetSize.values.asNameMap();
+  if (value is! List<Object?> ||
+      value.isEmpty ||
+      value.any((size) => !names.containsKey(size))) {
+    throw FormatException(
+      'fuse_widgets: sizes in $owner must list ${names.keys.join(', ')}.',
+    );
+  }
+  return [for (final size in value.toSet()) names[size]!];
 }
 
 String? _string(Map<String, Object?> map, String key, String owner) {

@@ -8,5 +8,8 @@ RELEASING.md
 .dart_tool/
 coverage/
 build/
+.swiftpm/
 .packages
 .DS_Store
+.flutter-plugins
+.flutter-plugins-dependencies

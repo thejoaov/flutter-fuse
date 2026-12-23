@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.4
+
+- Draw home screen widgets in Flutter with `fuse_widgets`, or point at a Swift or Kotlin file, per platform. This breaks the 0.0.3 widget format. See the [package changelog](packages/fuse_widgets/CHANGELOG.md).
+
 ## 0.0.3
 
 - Add the `fuse_widgets` plugin, which attaches home screen widget code to the generated Android and iOS projects.

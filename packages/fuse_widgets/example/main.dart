@@ -1,19 +1,37 @@
-import 'package:fuse_plugin_sdk/fuse_plugin_sdk.dart';
-import 'package:fuse_widgets/fuse_widgets.dart' as fuse_widgets;
+import 'package:flutter/widgets.dart';
+import 'package:fuse_widgets/fuse_widgets.dart';
 
-/// Registers a widget folder the way `fuse.yaml` does.
+/// Shows the current streak on the home screen.
 ///
-/// The complete app config and native sources are in the repository under
-/// `examples/widgets`.
-void main() {
-  final mods = ModRegistry();
-  fuse_widgets.createPlugin()(
-    const FuseConfig(ios: IosConfig(bundleIdentifier: 'dev.fuse.streaks')),
-    mods,
-    const {
-      'appGroup': 'group.dev.fuse.streaks',
-      'widgets': ['./widgets/streak'],
-    },
+/// The Fuse config points at the file that declares it:
+///
+/// ```yaml
+/// plugins:
+///   - name: fuse_widgets
+///     options:
+///       appGroup: group.com.example.app
+///       widgets:
+///         - name: Streak
+///           ios: lib/streak_widget.dart
+///           android: lib/streak_widget.dart
+/// ```
+final streakWidget = FuseWidget<int>(
+  name: 'Streak',
+  url: 'example://streak',
+  semanticLabel: (days) => '$days days in a row',
+  builder:
+      (context, days, size) => Center(
+        child: Text(
+          size == FuseWidgetSize.small ? '$days' : '$days days in a row',
+          style: const TextStyle(fontSize: 28, fontWeight: FontWeight.bold),
+        ),
+      ),
+);
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await streakWidget.update(12);
+  runApp(
+    const Center(child: Text('12 days', textDirection: TextDirection.ltr)),
   );
-  assert(mods.entitlements.length == 1);
 }

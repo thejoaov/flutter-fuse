@@ -15,7 +15,7 @@ Fuse was inspired by Expo Prebuild and aims to match its SDK 58 features whereve
 In a Flutter app, add [fuse_cli](https://pub.dev/packages/fuse_cli) as a development dependency and create the configuration.
 
 ```sh
-flutter pub add 'dev:fuse_cli@^0.0.3'
+flutter pub add 'dev:fuse_cli@^0.0.4'
 dart run fuse_cli init
 ```
 
@@ -87,7 +87,7 @@ When `version`, `ios.version`, `android.versionCode` and `ios.buildNumber` are o
 
 Static configs accept plugin references by name, relative Dart path or package URI. Supply options as `[reference, options]` in JSON or YAML, or use a record with `name` or `path` and `options` in any format. A package can export `createPlugin()` from `lib/fuse_plugin.dart` or its main library. A Dart config can pass a plugin function directly. See the [camera example](examples/camera).
 
-Use [`fuse_widgets`](packages/fuse_widgets/README.md) to attach home screen widgets written in SwiftUI and Glance. See the [widgets example](examples/widgets).
+Use [`fuse_widgets`](packages/fuse_widgets/README.md) to add home screen widgets. Draw them in Flutter or point at a Swift or Kotlin file, per platform. See the [widgets example](examples/widgets).
 
 Fuse discovers `lib/fuse_plugin.dart` in resolved native Pub dependencies that support a selected platform. An explicit registration for the same package takes precedence. To disable discovery for a package, list its name under `autolinking.exclude`. Android permissions can use short names such as `CAMERA` or fully qualified names.
 

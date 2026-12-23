@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.4
+
+- Release in lockstep with `fuse_widgets` 0.0.4.
+
 ## 0.0.3
 
 - Add `example/main.dart` demonstrating a typed `fuse.config.dart` plugin configuration.
