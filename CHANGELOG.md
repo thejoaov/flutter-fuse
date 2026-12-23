@@ -2,6 +2,7 @@
 
 ## 0.0.3
 
+- Add the `fuse_widgets` plugin, which attaches home screen widget code to the generated Android and iOS projects.
 - Add `example/main.dart` to both `fuse_cli` and `fuse_plugin_sdk` packages.
 - Widen dependency constraints to support latest stable `package_config` (`3.x`), `toml` (`0.18.x`) and `xml` (`7.x`) while remaining compatible with older Dart SDKs (`>=3.7.0`).
 - Replace `xml` deprecated/removed namespace helpers with cross-version `namespacedAttribute` and `usesPermissionElement` helpers backed by `XmlBuilder`.

@@ -1,0 +1,13 @@
+name: Streaks
+scheme: streaks
+android:
+  package: dev.fuse.streaks
+ios:
+  bundleIdentifier: dev.fuse.streaks
+  deploymentTarget: "15.0"
+plugins:
+  - name: fuse_widgets
+    options:
+      appGroup: group.dev.fuse.streaks
+      widgets:
+        - ./widgets/streak

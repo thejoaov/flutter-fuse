@@ -79,3 +79,7 @@ Make each mod safe to run twice. Assign or update existing values instead of app
 Fuse runs plugin code on the host with the current user's permissions. Review packages before adding them, just as you would other app dependencies.
 
 For provider types and custom providers, see the [Fuse plugin SDK README](../packages/fuse_plugin_sdk/README.md).
+
+## Attach home screen widgets
+
+The [`fuse_widgets`](../packages/fuse_widgets/README.md) plugin adds a WidgetKit extension and an Android app widget from a folder in your app. Use it instead of editing the Xcode project in a mod.

@@ -23,6 +23,7 @@ jobs:
     outputs:
       sdk: ${{ steps.plan.outputs.fuse_plugin_sdk }}
       cli: ${{ steps.plan.outputs.fuse_cli }}
+      widgets: ${{ steps.plan.outputs.fuse_widgets }}
       version: ${{ steps.plan.outputs.version }}
     steps:
       - uses: actions/checkout@v4
@@ -45,7 +46,7 @@ jobs:
           version="${GITHUB_REF_NAME#v}"
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
-          for package in fuse_plugin_sdk fuse_cli; do
+          for package in fuse_plugin_sdk fuse_cli fuse_widgets; do
             manifest="packages/$package/pubspec.yaml"
             declared="$(awk '$1 == "version:" { print $2 }' "$manifest")"
             if [[ "$declared" != "$version" ]]; then
@@ -79,18 +80,18 @@ jobs:
           if-no-files-found: error
 
       - name: Explain first publication
-        if: steps.plan.outputs.fuse_plugin_sdk == 'first_release' || steps.plan.outputs.fuse_cli == 'first_release'
+        if: steps.plan.outputs.fuse_plugin_sdk == 'first_release' || steps.plan.outputs.fuse_cli == 'first_release' || steps.plan.outputs.fuse_widgets == 'first_release'
         run: |
           cat >> "$GITHUB_STEP_SUMMARY" <<'EOF_SUMMARY'
 
           ### First publication
 
           pub.dev requires a manual first publication for each new package. Check
-          out this tag locally and publish `fuse_plugin_sdk` before `fuse_cli`.
+          out this tag locally and publish `fuse_plugin_sdk` before the other packages.
 
           Run `dart pub publish --dry-run` in each package, followed by
           `dart pub publish` when ready. Wait until the SDK version is available
-          on pub.dev before validating and publishing the CLI.
+          on pub.dev before validating and publishing the others.
 
           In each package's pub.dev admin page, enable publishing from GitHub
           Actions for this repository with the tag pattern `v{{version}}`.
@@ -102,7 +103,9 @@ jobs:
     if: >-
       needs.prepare.outputs.sdk != 'first_release' &&
       needs.prepare.outputs.cli != 'first_release' &&
-      (needs.prepare.outputs.sdk == 'publish' || needs.prepare.outputs.cli == 'publish')
+      (needs.prepare.outputs.sdk == 'publish' ||
+      needs.prepare.outputs.cli == 'publish' ||
+      needs.prepare.outputs.widgets == 'publish')
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -119,7 +122,7 @@ jobs:
         working-directory: packages/fuse_plugin_sdk
         run: dart pub publish --force
       - name: Wait for the SDK version
-        if: needs.prepare.outputs.cli == 'publish'
+        if: needs.prepare.outputs.cli == 'publish' || needs.prepare.outputs.widgets == 'publish'
         env:
           RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
         run: |
@@ -129,4 +132,8 @@ jobs:
       - name: Publish CLI
         if: needs.prepare.outputs.cli == 'publish'
         working-directory: packages/fuse_cli
+        run: dart pub publish --force
+      - name: Publish widgets plugin
+        if: needs.prepare.outputs.widgets == 'publish'
+        working-directory: packages/fuse_widgets
         run: dart pub publish --force
