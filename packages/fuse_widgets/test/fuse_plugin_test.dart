@@ -42,6 +42,18 @@ void main() {
     {'name': 'Streak', ...widget},
   ]).resolve(root);
 
+  String attachWidgets(
+    String gradle,
+    List<WidgetSource> widgets,
+    Directory native,
+  ) => attachAndroidSources(
+    gradle,
+    androidWidgetSources(widgets),
+    owner: 'fuse_widgets',
+    root: root,
+    native: native,
+  );
+
   setUp(() {
     root = Directory.systemTemp.createTempSync('fuse_widgets.');
     write(_dart, "final streak = FuseWidget<int>(\n  name: 'Streak',\n);");
@@ -504,7 +516,7 @@ void main() {
       });
       expect(attach(widgets).toXmlString(), contains('@xml/streak_info'));
       expect(
-        attachAndroidSources(gradle, widgets, native),
+        attachWidgets(gradle, widgets, native),
         contains('res.srcDir("../../lib/streak/res")'),
       );
       writeAndroidSupportFiles(native, widgets);
@@ -549,20 +561,20 @@ public class Streak extends AppWidgetProvider {}
 
     test('compiles Glance folders in place', () {
       final widgets = resolve({'android': 'lib/streak'});
-      final result = attachAndroidSources(gradle, widgets, native);
+      final result = attachWidgets(gradle, widgets, native);
       expect(
         result,
         contains('id("org.jetbrains.kotlin.plugin.compose") version "2.4.20"'),
       );
       expect(result, contains('java.srcDir("../../lib/streak")'));
       expect(result, contains('glance-appwidget'));
-      expect(attachAndroidSources(result, widgets, native), result);
+      expect(attachWidgets(result, widgets, native), result);
     });
 
     test('leaves Compose out of RemoteViews widgets', () {
       write(_kotlin, 'package a\nclass Streak : AppWidgetProvider() {}');
       final widgets = resolve({'android': _kotlin});
-      final result = attachAndroidSources(gradle, widgets, native);
+      final result = attachWidgets(gradle, widgets, native);
       expect(result, isNot(contains('compose')));
       expect(result, isNot(contains('glance')));
       writeAndroidSupportFiles(native, widgets);
@@ -589,7 +601,7 @@ public class Streak extends AppWidgetProvider {}
       expect(data['fuse_widgets.sizes'], 'small,medium');
       expect(data['fuse_widgets.placeholder'], r"Let\'s go");
 
-      expect(attachAndroidSources(gradle, widgets, native), gradle);
+      expect(attachWidgets(gradle, widgets, native), gradle);
       writeAndroidSupportFiles(native, widgets);
       expect(
         read('$main/java/fuse_widgets/StreakWidget.java'),
@@ -644,7 +656,7 @@ public class Streak extends AppWidgetProvider {}
     test('ignores widgets of the other platform', () {
       final widgets = resolve({'ios': _swift});
       expect(attach(widgets).findAllElements('receiver'), isEmpty);
-      expect(attachAndroidSources(gradle, widgets, native), gradle);
+      expect(attachWidgets(gradle, widgets, native), gradle);
       writeAndroidSupportFiles(native, widgets);
       expect(Directory(p.join(root.path, main)).existsSync(), isFalse);
     });

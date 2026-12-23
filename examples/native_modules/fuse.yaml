@@ -1,0 +1,6 @@
+name: Native
+android:
+  package: dev.fuse.modules
+ios:
+  bundleIdentifier: dev.fuse.modules
+  deploymentTarget: "15.0"

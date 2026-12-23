@@ -8,7 +8,9 @@ import 'package:package_config/package_config.dart';
 import 'package:path/path.dart' as p;
 
 import 'autolinking.dart';
+import 'compatibility.dart';
 import 'config_io.dart';
+import 'native_modules/native_modules.dart';
 import 'prebuild.dart';
 import 'prebuild_setup.dart';
 import 'project_env.dart';
@@ -455,6 +457,22 @@ Future<void> executeGenerated(
             label,
             () => transform(config, mods, plugin.options),
           );
+        }
+        if (request['command'] == 'prebuild') {
+          final packages = await loadPackageConfigUri(projectPackageUri(root)!);
+          incompatibleModules(packages).forEach(stderr.writeln);
+          // Finds mistakes in the contracts before any native file changes.
+          final modules = discoverNativeModules(
+            root,
+            packages,
+            platforms: selectedPlatforms,
+          );
+          modules.warnings.forEach(stderr.writeln);
+          writeDartModules(modules);
+          addNativeModuleMods(mods, modules);
+          if (modules.units.isNotEmpty) {
+            stderr.writeln('Native modules: ${describeNativeModules(modules)}');
+          }
         }
         await executeCommand(root, config, mods, request);
       },

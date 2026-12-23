@@ -10,7 +10,7 @@
 
 # Getting started
 
-Fuse generates the Android and iOS projects of a Flutter app from configuration and Dart plugins. This guide installs Fuse 0.0.5 from pub.dev in a fresh Flutter app.
+Fuse generates the Android and iOS projects of a Flutter app from configuration and Dart plugins. This guide installs Fuse 0.1 from pub.dev in a fresh Flutter app.
 
 ## Set up a Flutter app
 
@@ -22,7 +22,7 @@ Create a Flutter app and add Fuse as a development dependency.
 flutter doctor
 flutter create --platforms=android,ios fuse_demo
 cd fuse_demo
-flutter pub add 'dev:fuse_cli@^0.0.5'
+flutter pub add 'dev:fuse_cli@^0.1.0'
 ```
 
 ## Generate the native project

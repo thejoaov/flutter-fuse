@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.0
+
+- Use the native source support of `fuse_plugin_sdk`. Widgets and their configuration do not change.
+- Packages of the same minor version now work together, and each one can release its own patches.
+
 ## 0.0.5
 
 - Show a sample of each widget in the widget gallery with the `preview` option, on iOS and Android.

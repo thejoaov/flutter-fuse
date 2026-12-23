@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.0
+
+- Add `withIosSources` and `withAndroidSources`, which compile Swift, Kotlin and other native files of the app where they are.
+- Add `XcodeEditor`, which adds objects to an Xcode project and replaces them on the next prebuild.
+- Packages of the same minor version now work together, and each one can release its own patches.
+
 ## 0.0.5
 
 - Release in lockstep with `fuse_widgets` 0.0.5.

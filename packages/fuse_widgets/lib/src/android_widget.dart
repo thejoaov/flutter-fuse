@@ -1,13 +1,13 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:fuse_plugin_sdk/fuse_plugin_sdk.dart';
 import 'package:path/path.dart' as p;
 import 'package:xml/xml.dart';
 
 import 'widget_options.dart';
 
-const _begin = '// fuse_widgets begin';
-const _end = '// fuse_widgets end';
+const _owner = 'fuse_widgets';
 const _library = 'com.thejoaov.fuse_widgets';
 const _previewSuffix = '_preview';
 const _glance = 'androidx.glance:glance-appwidget:1.2.0';
@@ -83,86 +83,20 @@ void attachAndroidReceivers(XmlDocument manifest, List<WidgetSource> widgets) {
   }
 }
 
-/// Sets up Gradle for the native widgets. Folders are compiled in place.
-String attachAndroidSources(
-  String gradle,
-  List<WidgetSource> widgets,
-  Directory native,
-) {
-  var source =
-      gradle
-          .replaceAll(
-            RegExp(
-              '\\n*${RegExp.escape(_begin)}[\\s\\S]*?${RegExp.escape(_end)}',
-            ),
-            '',
-          )
-          .trimRight();
-  final android = _nativeSources(widgets);
-  if (android.isEmpty) return '$source\n';
-
-  final kotlin = native.uri.resolve('app/build.gradle.kts');
-  final isKotlin = File.fromUri(kotlin).existsSync();
-  final usesGlance = android.any((widget) => widget.usesGlance);
-  if (usesGlance) source = _applyCompose(source, native, isKotlin: isKotlin);
-
-  final lines = [
-    '',
-    _begin,
-    'android {',
-    '    sourceSets {',
-    '        getByName("main") {',
-    for (final widget in android) ...[
-      for (final directory in widget.code)
-        '            java.srcDir("${widget.source.relative(directory, depth: 2)}")',
-      if (widget.source.resources case final directory?)
-        '            res.srcDir("${widget.source.relative(directory, depth: 2)}")',
-    ],
-    '        }',
-    '    }',
-    if (usesGlance) ...[
-      '    buildFeatures {',
-      '        compose = true',
-      '    }',
-    ],
-    '}',
-    if (usesGlance && !source.contains('glance-appwidget')) ...[
-      'dependencies {',
-      '    implementation("$_glance")',
-      '}',
-    ],
-    _end,
-  ];
-  return '$source\n${lines.join('\n')}\n';
-}
-
-/// Glance composables need the Compose compiler that matches the app's Kotlin.
-String _applyCompose(
-  String gradle,
-  Directory native, {
-  required bool isKotlin,
-}) {
-  const id = 'org.jetbrains.kotlin.plugin.compose';
-  if (gradle.contains(id)) return gradle;
-  final settings = ['settings.gradle.kts', 'settings.gradle']
-      .map((name) => File(p.join(native.path, name)))
-      .where((file) => file.existsSync())
-      .map((file) => file.readAsStringSync())
-      .join('\n');
-  final version = RegExp(
-    '''org\\.jetbrains\\.kotlin\\.android["')\\s]+version\\s*\\(?["']([^"']+)''',
-  ).firstMatch(settings)?.group(1);
-  final plugins = RegExp(r'^plugins\s*\{', multiLine: true).firstMatch(gradle);
-  if (version == null || plugins == null) {
-    throw const FormatException(
-      'fuse_widgets: could not find the Kotlin version in settings.gradle. '
-      'Apply org.jetbrains.kotlin.plugin.compose in app/build.gradle.',
-    );
-  }
-  final line =
-      isKotlin ? 'id("$id") version "$version"' : "id '$id' version '$version'";
-  return gradle.replaceRange(plugins.end, plugins.end, '\n    $line');
-}
+/// The native widgets, as the SDK compiles them into the app.
+List<AndroidSources> androidWidgetSources(List<WidgetSource> widgets) => [
+  for (final widget in widgets)
+    if (widget.android.isNotEmpty && !widget.options.android!.isFlutter)
+      if (_AndroidSources(widget) case final sources)
+        AndroidSources(
+          scope: widget.target,
+          files: sources.files,
+          folders: sources.code,
+          resources: widget.resources,
+          compose: sources.usesGlance,
+          dependencies: [if (sources.usesGlance) _glance],
+        ),
+];
 
 /// Writes the receivers, provider resources and links the native project needs.
 void writeAndroidSupportFiles(Directory native, List<WidgetSource> widgets) {
@@ -172,14 +106,12 @@ void writeAndroidSupportFiles(Directory native, List<WidgetSource> widgets) {
         ..parent.createSync(recursive: true)
         ..writeAsStringSync(content);
 
-  final owned = [
-    for (final language in ['java', 'kotlin'])
-      Directory(p.join(main, language, 'fuse_widgets')),
-  ];
-  for (final directory in owned) {
-    if (directory.existsSync()) directory.deleteSync(recursive: true);
-  }
-
+  linkAndroidSources(
+    androidWidgetSources(widgets),
+    owner: _owner,
+    root: widgets.firstOrNull?.root ?? native.parent,
+    native: native,
+  );
   _deletePreviews(Directory(p.join(main, 'res')));
 
   final descriptions = <String, String>{};
@@ -194,26 +126,6 @@ package $_library.generated;
 
 public final class ${widget.target} extends $_library.FuseWidgetProvider {}
 ''');
-    }
-    for (final file in sources?.files ?? const <File>[]) {
-      final language = p.extension(file.path) == '.java' ? 'java' : 'kotlin';
-      final link = Link(
-        p.join(
-          main,
-          language,
-          'fuse_widgets',
-          widget.target,
-          p.basename(file.path),
-        ),
-      );
-      try {
-        link.createSync(widget.relative(file, depth: 7), recursive: true);
-      } on FileSystemException catch (error) {
-        throw FormatException(
-          'fuse_widgets: could not link ${file.path} into the Android project. '
-          'On Windows, turn on Developer Mode. ${error.message}',
-        );
-      }
     }
     if (sources?.info != null) continue;
 
@@ -324,12 +236,6 @@ String _generatedInfo(WidgetSource widget) {
   );
   return 'fuse_widgets_${snake.toLowerCase()}';
 }
-
-List<_AndroidSources> _nativeSources(List<WidgetSource> widgets) => [
-  for (final widget in widgets)
-    if (widget.android.isNotEmpty && !widget.options.android!.isFlutter)
-      _AndroidSources(widget),
-];
 
 /// The native Android part of a widget.
 final class _AndroidSources {

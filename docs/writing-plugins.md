@@ -80,6 +80,37 @@ Fuse runs plugin code on the host with the current user's permissions. Review pa
 
 For provider types and custom providers, see the [Fuse plugin SDK README](../packages/fuse_plugin_sdk/README.md).
 
+## Compile native files of the app
+
+Use `withIosSources` and `withAndroidSources` to add Swift, Kotlin and Java files to the application. The files stay where they are, and the next prebuild replaces what the plugin added before.
+
+```dart
+import 'dart:io';
+
+import 'package:fuse_cli/config.dart';
+
+ConfigPlugin createPlugin() => (config, mods, options) {
+  mods.withIosSources(
+    'my_plugin',
+    (context) => IosSources.collect(context.projectRoot, [
+      Directory('${context.projectRoot.path}/native/ios'),
+    ], owner: 'my_plugin'),
+  );
+  mods.withAndroidSources(
+    'my_plugin',
+    (context) => [
+      AndroidSources(
+        folders: [Directory('${context.projectRoot.path}/native/android')],
+        dependencies: ['androidx.browser:browser:1.8.0'],
+      ),
+    ],
+  );
+  return config;
+};
+```
+
+Use your plugin name as the first argument and call each method once. To call the code from Dart, use [native modules](native-modules.md), which need no plugin. For other changes to the Xcode project, use `XcodeEditor` inside `withXcodeProject`.
+
 ## Attach home screen widgets
 
 The [`fuse_widgets`](../packages/fuse_widgets/README.md) plugin adds home screen widgets drawn in Flutter, or written in Swift and Kotlin files anywhere in your app. Use it instead of editing the Xcode project in a mod.

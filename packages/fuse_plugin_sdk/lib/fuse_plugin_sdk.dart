@@ -9,6 +9,10 @@ import 'package:xml/xml.dart';
 
 export 'package:xcode_parser/xcode_parser.dart';
 
+export 'src/android_sources.dart';
+export 'src/native_sources.dart';
+export 'src/xcode.dart';
+
 part 'src/mods.dart';
 part 'src/build_properties.dart';
 

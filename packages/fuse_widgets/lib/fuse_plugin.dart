@@ -90,8 +90,10 @@ ConfigPlugin createPlugin() => createRunOncePlugin((config, mods, options) {
   mods.withAppBuildGradle(
     (gradle, context) => attachAndroidSources(
       gradle,
-      settings.resolve(context.projectRoot),
-      context.platformRoot,
+      androidWidgetSources(settings.resolve(context.projectRoot)),
+      owner: 'fuse_widgets',
+      root: context.projectRoot,
+      native: context.platformRoot,
     ),
   );
   mods.withFinalizedMod(

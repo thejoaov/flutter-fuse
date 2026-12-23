@@ -31,4 +31,6 @@ Use `withMod(NativeMods.someFile, callback)` for any named provider. A mod recei
 
 On one provider, actions run in reverse registration order. Use `withBaseMod(key, (value, context, next) async { ... })` to wrap earlier actions. Call `next(value)` to run them. For a custom mod, define a shared `ModKey<T>` and install one `ModProvider<T>`. Other plugins can register actions on that key. Specify an introspection encoder only when reading and transforming the value can run without writes.
 
+Use `withIosSources` and `withAndroidSources` to compile native files of the app where they are. See the [plugin guide](https://github.com/thejoaov/flutter-fuse/blob/main/docs/writing-plugins.md#compile-native-files-of-the-app).
+
 Use `withDangerousMod` for operations before the structured providers, and `withFinalizedMod` for operations after them. `withTextFile` works with a file path relative to the platform directory. Wrap the config plugin in `createRunOncePlugin` when it should apply once per evaluation.
