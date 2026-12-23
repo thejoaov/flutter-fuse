@@ -1,0 +1,583 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:fuse_plugin_sdk/fuse_plugin_sdk.dart';
+import 'package:fuse_widgets/fuse_plugin.dart' as plugin;
+import 'package:fuse_widgets/src/android_widget.dart';
+import 'package:fuse_widgets/src/ios_widget.dart';
+import 'package:fuse_widgets/src/widget_options.dart';
+import 'package:path/path.dart' as p;
+import 'package:xml/xml.dart';
+
+const _config = FuseConfig(
+  name: 'Demo',
+  ios: IosConfig(bundleIdentifier: 'dev.example', appleTeamId: 'TEAM123456'),
+);
+
+const _group = 'group.dev.example';
+const _dart = 'lib/streak/streak_widget.dart';
+const _swift = 'lib/streak/StreakWidget.swift';
+const _kotlin = 'lib/streak/StreakWidget.kt';
+
+const _receiver = """
+package dev.example.widget
+
+import androidx.glance.appwidget.GlanceAppWidgetReceiver
+
+class StreakReceiver : GlanceAppWidgetReceiver() {}
+""";
+
+void main() {
+  late Directory root;
+
+  File write(String path, [String content = '']) =>
+      File(p.join(root.path, path))
+        ..parent.createSync(recursive: true)
+        ..writeAsStringSync(content);
+  String read(String path) => File(p.join(root.path, path)).readAsStringSync();
+
+  WidgetsOptions parse(List<Object?> widgets) =>
+      WidgetsOptions.parse({'appGroup': _group, 'widgets': widgets});
+  List<WidgetSource> resolve(Map<String, Object?> widget) => parse([
+    {'name': 'Streak', ...widget},
+  ]).resolve(root);
+
+  setUp(() {
+    root = Directory.systemTemp.createTempSync('fuse_widgets.');
+    write(_dart, "final streak = FuseWidget<int>(\n  name: 'Streak',\n);");
+    write(_swift, 'import WidgetKit');
+    write(_kotlin, _receiver);
+  });
+  tearDown(() => root.deleteSync(recursive: true));
+
+  group('options', () {
+    test('detect how each platform is written', () {
+      final mixed =
+          parse([
+            {'name': 'Streak', 'ios': _dart, 'android': _kotlin},
+          ]).widgets.single;
+      expect(mixed.ios!.isFlutter, isTrue);
+      expect(mixed.android!.isFlutter, isFalse);
+
+      final iosOnly =
+          parse([
+            {'name': 'Streak', 'ios': _swift},
+          ]).widgets.single;
+      expect(iosOnly.ios!.isFlutter, isFalse);
+      expect(iosOnly.android, isNull);
+    });
+
+    test('need the package at run time for Flutter widgets', () {
+      write('pubspec.yaml', 'dev_dependencies:\n  fuse_widgets: ^1.0.0\n');
+      expect(resolve({'ios': _swift}), hasLength(1));
+      expect(
+        () => resolve({'ios': _swift, 'android': _dart}),
+        throwsA(
+          isA<FormatException>().having(
+            (error) => error.message,
+            'message',
+            contains('Move fuse_widgets from dev_dependencies'),
+          ),
+        ),
+      );
+      write('pubspec.yaml', 'dependencies:\n  fuse_widgets: ^1.0.0\n');
+      expect(resolve({'android': _dart}), hasLength(1));
+    });
+
+    test('accept a path, a list and a map', () {
+      for (final source in [
+        _swift,
+        [_swift],
+        {'source': _swift, 'deploymentTarget': 17.0},
+      ]) {
+        final widget =
+            parse([
+              {'name': 'Streak', 'ios': source},
+            ]).widgets.single;
+        expect(widget.ios!.sources, [_swift]);
+      }
+    });
+
+    test('name the Xcode target after the widget', () {
+      final options = parse([
+        {'name': 'Streak', 'ios': _dart},
+        {'name': 'MacroWidget', 'ios': _dart},
+      ]);
+      expect(options.widgets.map((widget) => widget.target), [
+        'StreakWidget',
+        'MacroWidget',
+      ]);
+    });
+
+    for (final (label, widget) in <(String, Object?)>[
+      ('a bare path', _dart),
+      ('no name', {'ios': _dart}),
+      ('an invalid name', {'name': 'My Widget', 'ios': _dart}),
+      ('no platform', {'name': 'Streak'}),
+      ('an unknown key', {'name': 'Streak', 'ios': _dart, 'path': 'a'}),
+      ('Swift on Android', {'name': 'Streak', 'android': _swift}),
+      ('Kotlin on iOS', {'name': 'Streak', 'ios': _kotlin}),
+      (
+        'Dart mixed with Swift',
+        {
+          'name': 'Streak',
+          'ios': [_dart, _swift],
+        },
+      ),
+      ('an empty list', {'name': 'Streak', 'ios': <String>[]}),
+      (
+        'an unknown size',
+        {
+          'name': 'Streak',
+          'ios': _dart,
+          'sizes': ['huge'],
+        },
+      ),
+    ]) {
+      test('reject $label', () {
+        expect(() => parse([widget]), throwsFormatException);
+      });
+    }
+
+    test('reject repeated names and invalid app groups', () {
+      const widget = {'name': 'Streak', 'ios': _dart};
+      expect(() => parse([widget, widget]), throwsFormatException);
+      for (final group in ['dev.example', null]) {
+        expect(
+          () => WidgetsOptions.parse({
+            'appGroup': group,
+            'widgets': [widget],
+          }),
+          throwsFormatException,
+        );
+      }
+    });
+
+    test('reject sources that are missing or outside the app', () {
+      for (final path in ['lib/missing.swift', '../Outside.swift', '.']) {
+        expect(
+          () => resolve({'ios': path}),
+          throwsFormatException,
+          reason: path,
+        );
+      }
+    });
+
+    test('reject a Dart file without the widget', () {
+      expect(
+        () => parse([
+          {'name': 'Other', 'ios': _dart},
+        ]).resolve(root),
+        throwsFormatException,
+      );
+    });
+  });
+
+  test('the plugin does nothing without widgets', () {
+    final mods = ModRegistry();
+    plugin.createPlugin()(_config, mods, const {});
+    expect(mods.entitlements, isEmpty);
+  });
+
+  group('iOS', () {
+    String attach(String project, List<WidgetSource> widgets) {
+      final parsed = Pbxproj.parse(project, path: 'project.pbxproj');
+      attachIosWidgets(parsed, widgets, _config);
+      return parsed.toString();
+    }
+
+    void writeSupport(List<WidgetSource> widgets) => writeIosSupportFiles(
+      Directory(p.join(root.path, 'ios')),
+      widgets,
+      _group,
+    );
+
+    test('embeds the extension before Thin Binary', () {
+      final result = attach(_project, resolve({'ios': _swift}));
+      final runner = result.substring(result.indexOf('RUNNER = {'));
+      expect(
+        runner.indexOf('Embed Foundation Extensions'),
+        lessThan(runner.indexOf('THIN')),
+      );
+      expect(result, contains('"com.apple.product-type.app-extension"'));
+      expect(result, contains('path = ../$_swift;'));
+    });
+
+    test('takes only the iOS files of a feature folder', () {
+      write('lib/streak/Assets.xcassets/Contents.json', '{}');
+      final result = attach(_project, resolve({'ios': 'lib/streak'}));
+      expect(result, contains('path = ../$_swift;'));
+      expect(result, contains('path = ../lib/streak/Assets.xcassets;'));
+      for (final other in ['Contents.json', '.dart', '.kt']) {
+        expect(result, isNot(contains(other)));
+      }
+    });
+
+    test('mirrors every app configuration', () {
+      final result = attach(_project, resolve({'ios': _swift}));
+      for (final id in ['dev.example', 'dev.example.beta']) {
+        expect(
+          result,
+          contains('PRODUCT_BUNDLE_IDENTIFIER = $id.StreakWidget;'),
+        );
+      }
+      expect('DEVELOPMENT_TEAM = TEAM123456;'.allMatches(result), hasLength(2));
+      expect(
+        'baseConfigurationReference = GENERATED'.allMatches(result),
+        hasLength(2),
+      );
+    });
+
+    test('is idempotent and drops widgets that were removed', () {
+      final one = resolve({'ios': _swift});
+      final both = [
+        ...one,
+        ...parse([
+          {'name': 'Macros', 'ios': _swift},
+        ]).resolve(root),
+      ];
+      final first = attach(_project, both);
+      expect(attach(first, both), first);
+      expect(attach(first, one), attach(_project, one));
+    });
+
+    test('rejects the name of an existing target', () {
+      expect(
+        () => attach(
+          _project.replaceAll('name = Runner;', 'name = StreakWidget;'),
+          resolve({'ios': _swift}),
+        ),
+        throwsFormatException,
+      );
+    });
+
+    test('uses property lists listed with the sources', () {
+      write('lib/streak/Info.plist');
+      write('lib/streak/Streak.entitlements');
+      final widgets = resolve({'ios': 'lib/streak'});
+      expect(
+        attach(_project, widgets),
+        contains('INFOPLIST_FILE = ../lib/streak/Info.plist;'),
+      );
+      writeSupport(widgets);
+      expect(Directory(p.join(root.path, 'ios')).existsSync(), isFalse);
+    });
+
+    test('writes the default property lists', () {
+      writeSupport(resolve({'ios': _swift}));
+      expect(
+        read('ios/StreakWidget/Info.plist'),
+        contains('com.apple.widgetkit-extension'),
+      );
+      expect(
+        read('ios/StreakWidget/StreakWidget.entitlements'),
+        contains('<string>$_group</string>'),
+      );
+      expect(
+        File(
+          p.join(root.path, 'ios/StreakWidget/StreakWidget.swift'),
+        ).existsSync(),
+        isFalse,
+      );
+    });
+
+    test('generates the extension of a Flutter widget', () {
+      final widgets = resolve({
+        'ios': _dart,
+        'displayName': 'My "streak"',
+        'sizes': ['large', 'small'],
+      });
+      expect(
+        attach(_project, widgets),
+        contains('path = StreakWidget/StreakWidget.swift;'),
+      );
+      writeSupport(widgets);
+      final swift = read('ios/StreakWidget/StreakWidget.swift');
+      expect(swift, contains(r'private let displayName = "My \"streak\""'));
+      expect(
+        swift,
+        contains('.supportedFamilies([.systemLarge, .systemSmall])'),
+      );
+    });
+
+    test('tells the app only about Flutter widgets', () {
+      final infoPlist = <String, Object?>{};
+      describeIosWidgets(
+        infoPlist,
+        parse([
+          {'name': 'Streak', 'ios': _dart},
+          {'name': 'Goals', 'ios': _swift},
+          {'name': 'Water', 'android': _dart},
+        ]),
+      );
+      expect(infoPlist['FuseWidgets'], {
+        'appGroup': _group,
+        'sizes': {
+          'Streak': ['small', 'medium'],
+        },
+      });
+      describeIosWidgets(infoPlist, parse([]));
+      expect(infoPlist, isEmpty);
+    });
+
+    test('explains sources it cannot build', () {
+      write('empty/readme.txt');
+      write('localized/Widget.swift');
+      write('localized/pt.lproj/Localizable.strings');
+      for (final path in ['empty', 'localized']) {
+        expect(
+          () => attach(_project, resolve({'ios': path})),
+          throwsFormatException,
+        );
+      }
+    });
+  });
+
+  group('Android', () {
+    late Directory native;
+    const main = 'android/app/src/main';
+    const gradle = 'plugins {\n    id("com.android.application")\n}\n';
+
+    XmlDocument attach(List<WidgetSource> widgets) {
+      final manifest = XmlDocument.parse(
+        '<manifest xmlns:android="http://schemas.android.com/apk/res/android">'
+        '<application /></manifest>',
+      );
+      attachAndroidReceivers(manifest, widgets);
+      attachAndroidReceivers(manifest, widgets);
+      return manifest;
+    }
+
+    setUp(() {
+      native = Directory(p.join(root.path, 'android'));
+      write('android/app/build.gradle.kts');
+      write(
+        'android/settings.gradle.kts',
+        'id("org.jetbrains.kotlin.android") version "2.4.20" apply false',
+      );
+    });
+
+    test('links a Kotlin file and finds its receiver', () {
+      final widgets = resolve({'android': _kotlin});
+      final receiver = attach(widgets).findAllElements('receiver').single;
+      expect(
+        receiver.getAttribute('android:name'),
+        'dev.example.widget.StreakReceiver',
+      );
+      expect(receiver.getAttribute('android:label'), 'Streak');
+      expect(receiver.toXmlString(), contains('@xml/fuse_widgets_streak'));
+
+      writeAndroidSupportFiles(native, widgets);
+      writeAndroidSupportFiles(native, widgets);
+      const link = '$main/kotlin/fuse_widgets/StreakWidget/StreakWidget.kt';
+      expect(FileSystemEntity.isLinkSync(p.join(root.path, link)), isTrue);
+      expect(read(link), _receiver);
+      write(link, 'edited in Android Studio');
+      expect(read(_kotlin), 'edited in Android Studio');
+    });
+
+    test('keeps the source when its widget is removed', () {
+      writeAndroidSupportFiles(native, resolve({'android': _kotlin}));
+      writeAndroidSupportFiles(native, const []);
+      expect(read(_kotlin), _receiver);
+      expect(
+        Directory(p.join(root.path, main, 'kotlin/fuse_widgets')).existsSync(),
+        isFalse,
+      );
+    });
+
+    test('describes the sizes of the widget', () {
+      final widgets = resolve({
+        'android': _kotlin,
+        'description': "Today's streak",
+        'sizes': ['medium'],
+      });
+      writeAndroidSupportFiles(native, widgets);
+      final info = read('$main/res/xml/fuse_widgets_streak.xml');
+      expect(info, contains('android:targetCellWidth="4"'));
+      expect(info, contains('android:resizeMode="none"'));
+      expect(info, contains('glance_default_loading_layout'));
+      expect(
+        read('$main/res/values/fuse_widgets.xml'),
+        contains(r"Today\'s streak"),
+      );
+    });
+
+    test('uses the provider resource of the widget', () {
+      write('lib/streak/res/xml/streak_info.xml', '<appwidget-provider />');
+      final widgets = resolve({
+        'android': {'source': _kotlin, 'resources': 'lib/streak/res'},
+      });
+      expect(attach(widgets).toXmlString(), contains('@xml/streak_info'));
+      expect(
+        attachAndroidSources(gradle, widgets, native),
+        contains('res.srcDir("../../lib/streak/res")'),
+      );
+      writeAndroidSupportFiles(native, widgets);
+      expect(
+        File(
+          p.join(root.path, main, 'res/xml/fuse_widgets_streak.xml'),
+        ).existsSync(),
+        isFalse,
+      );
+    });
+
+    test('detects Java providers and skips abstract classes', () {
+      write('widget/Base.kt', 'abstract class Base : AppWidgetProvider() {}');
+      write('widget/Streak.java', """
+package dev.example;
+public class Streak extends AppWidgetProvider {}
+""");
+      expect(
+        attach(resolve({'android': 'widget'})).toXmlString(),
+        contains('"dev.example.Streak"'),
+      );
+    });
+
+    test('asks for a receiver when it is ambiguous', () {
+      write(_kotlin, '$_receiver\nclass Other : GlanceAppWidgetReceiver() {}');
+      expect(
+        () => attach(resolve({'android': _kotlin})),
+        throwsFormatException,
+      );
+      expect(
+        attach(
+          resolve({
+            'android': {
+              'source': _kotlin,
+              'receiver': 'dev.example.widget.Other',
+            },
+          }),
+        ).toXmlString(),
+        contains('"dev.example.widget.Other"'),
+      );
+    });
+
+    test('compiles Glance folders in place', () {
+      final widgets = resolve({'android': 'lib/streak'});
+      final result = attachAndroidSources(gradle, widgets, native);
+      expect(
+        result,
+        contains('id("org.jetbrains.kotlin.plugin.compose") version "2.4.20"'),
+      );
+      expect(result, contains('java.srcDir("../../lib/streak")'));
+      expect(result, contains('glance-appwidget'));
+      expect(attachAndroidSources(result, widgets, native), result);
+    });
+
+    test('leaves Compose out of RemoteViews widgets', () {
+      write(_kotlin, 'package a\nclass Streak : AppWidgetProvider() {}');
+      final widgets = resolve({'android': _kotlin});
+      final result = attachAndroidSources(gradle, widgets, native);
+      expect(result, isNot(contains('compose')));
+      expect(result, isNot(contains('glance')));
+      writeAndroidSupportFiles(native, widgets);
+      expect(
+        read('$main/res/xml/fuse_widgets_streak.xml'),
+        contains('@layout/fuse_widgets_loading'),
+      );
+    });
+
+    test('generates the receiver of a Flutter widget', () {
+      final widgets = resolve({'android': _dart, 'placeholder': "Let's go"});
+      final receiver = attach(widgets).findAllElements('receiver').single;
+      expect(
+        receiver.getAttribute('android:name'),
+        'com.thejoaov.fuse_widgets.generated.StreakWidget',
+      );
+      final data = {
+        for (final entry in receiver.findElements('meta-data'))
+          entry.getAttribute('android:name'): entry.getAttribute(
+            'android:value',
+          ),
+      };
+      expect(data['fuse_widgets.name'], 'Streak');
+      expect(data['fuse_widgets.sizes'], 'small,medium');
+      expect(data['fuse_widgets.placeholder'], r"Let\'s go");
+
+      expect(attachAndroidSources(gradle, widgets, native), gradle);
+      writeAndroidSupportFiles(native, widgets);
+      expect(
+        read('$main/java/fuse_widgets/StreakWidget.java'),
+        contains('extends com.thejoaov.fuse_widgets.FuseWidgetProvider'),
+      );
+    });
+
+    test('ignores widgets of the other platform', () {
+      final widgets = resolve({'ios': _swift});
+      expect(attach(widgets).findAllElements('receiver'), isEmpty);
+      expect(attachAndroidSources(gradle, widgets, native), gradle);
+      writeAndroidSupportFiles(native, widgets);
+      expect(Directory(p.join(root.path, main)).existsSync(), isFalse);
+    });
+  });
+}
+
+const _project = r'''
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	objects = {
+		GENERATED /* Generated.xcconfig */ = {
+			isa = PBXFileReference;
+			path = Flutter/Generated.xcconfig;
+		};
+		MAIN = {
+			isa = PBXGroup;
+			children = (
+				PRODUCTS /* Products */,
+			);
+		};
+		PRODUCTS /* Products */ = {
+			isa = PBXGroup;
+			children = (
+			);
+		};
+		RUNNER = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = LIST;
+			buildPhases = (
+				THIN /* Thin Binary */,
+			);
+			dependencies = (
+			);
+			name = Runner;
+			productType = "com.apple.product-type.application";
+		};
+		THIN /* Thin Binary */ = {
+			isa = PBXShellScriptBuildPhase;
+			name = "Thin Binary";
+		};
+		LIST = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				RELEASE /* Release */,
+				BETA /* Release-beta */,
+			);
+		};
+		RELEASE /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_BUNDLE_IDENTIFIER = dev.example;
+			};
+			name = Release;
+		};
+		BETA /* Release-beta */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_BUNDLE_IDENTIFIER = dev.example.beta;
+			};
+			name = "Release-beta";
+		};
+		ROOT = {
+			isa = PBXProject;
+			mainGroup = MAIN;
+			productRefGroup = PRODUCTS;
+			targets = (
+				RUNNER /* Runner */,
+			);
+		};
+	};
+	rootObject = ROOT;
+}
+''';

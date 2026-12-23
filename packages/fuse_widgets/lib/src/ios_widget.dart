@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:fuse_plugin_sdk/fuse_plugin_sdk.dart';
 import 'package:path/path.dart' as p;
 
+import 'ios_template.dart';
 import 'widget_options.dart';
 
 /// Marks every Xcode object this plugin owns, so a repeated run replaces them.
@@ -16,48 +17,72 @@ void attachIosWidgets(
   Pbxproj project,
   List<WidgetSource> widgets,
   FuseConfig config,
-) => _WidgetProject(project, config).attach([
-  for (final widget in widgets)
-    if (widget.ios != null) _IosSources(widget),
-]);
+) => _WidgetProject(project, config).attach(_iosSources(widgets));
 
-/// Writes the property lists the extension targets refer to.
+/// Tells the app which Flutter widgets it draws and where to store them.
+void describeIosWidgets(
+  Map<String, Object?> infoPlist,
+  WidgetsOptions options,
+) {
+  const key = 'FuseWidgets';
+  final sizes = {
+    for (final widget in options.widgets)
+      if (widget.ios?.isFlutter ?? false)
+        widget.name: [for (final size in widget.sizes) size.name],
+  };
+  if (sizes.isEmpty) {
+    infoPlist.remove(key);
+  } else {
+    infoPlist[key] = {'appGroup': options.appGroup!, 'sizes': sizes};
+  }
+}
+
+/// Writes the files the extension targets refer to.
 void writeIosSupportFiles(
   Directory native,
   List<WidgetSource> widgets,
   String? appGroup,
 ) {
-  for (final widget in widgets) {
-    if (widget.ios == null) continue;
-    final sources = _IosSources(widget);
+  for (final sources in _iosSources(widgets)) {
+    void write(String path, String content) =>
+        File(p.join(native.path, path))
+          ..parent.createSync(recursive: true)
+          ..writeAsStringSync(content);
     if (sources.infoPlist == null) {
-      _write(native, sources.generatedInfoPlist, '''
+      write(
+        sources.generatedInfoPlist,
+        _plist('''
 	<key>NSExtension</key>
 	<dict>
 		<key>NSExtensionPointIdentifier</key>
 		<string>com.apple.widgetkit-extension</string>
-	</dict>''');
+	</dict>'''),
+      );
     }
     if (sources.entitlements == null) {
-      _write(
-        native,
+      write(
         sources.generatedEntitlements,
-        appGroup == null
-            ? ''
-            : '''
+        _plist(
+          appGroup == null
+              ? ''
+              : '''
 	<key>com.apple.security.application-groups</key>
 	<array>
 		<string>${const HtmlEscape(HtmlEscapeMode.element).convert(appGroup)}</string>
 	</array>''',
+        ),
+      );
+    }
+    if (sources.isFlutter) {
+      write(
+        sources.generatedSwift,
+        flutterWidgetSwift(sources.widget.options, appGroup: appGroup!),
       );
     }
   }
 }
 
-void _write(Directory native, String relative, String body) {
-  final file = File(p.join(native.path, relative));
-  file.parent.createSync(recursive: true);
-  file.writeAsStringSync('''
+String _plist(String body) => '''
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -65,16 +90,24 @@ void _write(Directory native, String relative, String body) {
 $body
 </dict>
 </plist>
-''');
-}
+''';
 
-/// The iOS part of a widget folder, sorted by how Xcode builds each file.
+List<_IosSources> _iosSources(List<WidgetSource> widgets) => [
+  for (final widget in widgets)
+    if (widget.ios.isNotEmpty) _IosSources(widget),
+];
+
+/// The iOS part of a widget, sorted by how Xcode builds each file.
 final class _IosSources {
   _IosSources(this.widget) {
-    _collect(widget.ios!);
+    if (isFlutter) {
+      compiled.add(generatedSwift);
+      return;
+    }
+    widget.ios.forEach(_collect);
     if (!compiled.any((file) => file.endsWith('.swift'))) {
       throw FormatException(
-        'fuse_widgets: ${widget.options.path}/ios has no Swift files.',
+        'fuse_widgets: ${widget.name}.ios has no Swift files.',
       );
     }
   }
@@ -85,39 +118,42 @@ final class _IosSources {
   String? infoPlist;
   String? entitlements;
 
-  String get name => widget.name;
+  bool get isFlutter => widget.options.ios!.isFlutter;
+  String get name => widget.target;
   String get generatedInfoPlist => '$name/Info.plist';
   String get generatedEntitlements => '$name/$name.entitlements';
+  String get generatedSwift => '$name/$name.swift';
 
-  void _collect(Directory directory) {
-    final entries = directory.listSync(followLinks: false)
-      ..sort((a, b) => a.path.compareTo(b.path));
-    for (final entry in entries) {
-      final name = p.basename(entry.path);
-      final extension = p.extension(name);
-      if (name.startsWith('.')) continue;
-      final path = widget.relative(entry);
-      if (extension == '.lproj') {
-        throw FormatException(
-          'fuse_widgets: ${widget.options.path} uses $name. Localize the widget with an .xcstrings catalog.',
-        );
-      }
-      if (entry is Directory && !_bundles.contains(extension)) {
-        _collect(entry);
-      } else if (name == 'Info.plist') {
-        infoPlist = path;
-      } else if (extension == '.entitlements') {
-        entitlements = path;
-      } else if (_code.contains(extension)) {
-        compiled.add(path);
-      } else {
-        resources.add(path);
-      }
+  void _collect(FileSystemEntity entry) {
+    final name = p.basename(entry.path);
+    final extension = p.extension(name);
+    if (name.startsWith('.') || _ignored.contains(extension)) return;
+    final path = widget.relative(entry);
+    if (extension == '.lproj') {
+      throw FormatException(
+        'fuse_widgets: ${widget.name} uses $name. Localize the widget with an .xcstrings catalog.',
+      );
+    }
+    if (entry is Directory && !_bundles.contains(extension)) {
+      final children = entry.listSync(followLinks: false)
+        ..sort((a, b) => a.path.compareTo(b.path));
+      children.forEach(_collect);
+    } else if (name == 'Info.plist') {
+      infoPlist = path;
+    } else if (extension == '.entitlements') {
+      entitlements = path;
+    } else if (_code.contains(extension)) {
+      compiled.add(path);
+    } else {
+      resources.add(path);
     }
   }
 
   static const _bundles = {'.xcassets', '.bundle'};
   static const _code = {'.swift', '.m', '.mm', '.c', '.intentdefinition'};
+
+  /// Files of a feature folder that never belong to a widget extension.
+  static const _ignored = {'.dart', '.kt', '.java', '.xml', '.md'};
 }
 
 final class _WidgetProject {
@@ -235,12 +271,13 @@ final class _WidgetProject {
   /// Mirrors every app configuration, so flavors keep matching names.
   MapPbx _configurations(_IosSources widget, String Function(String) id) {
     final options = widget.widget.options;
+    final ios = options.ios!;
     final generated = _all.where(
       (object) =>
           _value(object, 'isa') == 'PBXFileReference' &&
           (_value(object, 'path') ?? '').endsWith('Generated.xcconfig'),
     );
-    final target = options.deploymentTarget ?? config.iosDeploymentTarget;
+    final target = ios.deploymentTarget ?? config.iosDeploymentTarget;
     final configurations = [
       for (final app in _configurationsOf(_app))
         if (app.find<MapPbx>('buildSettings') case final settings?)
@@ -270,8 +307,7 @@ final class _WidgetProject {
                         'GENERATE_INFOPLIST_FILE': 'YES',
                         'INFOPLIST_FILE':
                             widget.infoPlist ?? widget.generatedInfoPlist,
-                        'INFOPLIST_KEY_CFBundleDisplayName':
-                            options.displayName ?? config.name ?? widget.name,
+                        'INFOPLIST_KEY_CFBundleDisplayName': options.title,
                         if (target != null)
                           'IPHONEOS_DEPLOYMENT_TARGET': target,
                         'LD_RUNPATH_SEARCH_PATHS':
@@ -289,7 +325,7 @@ final class _WidgetProject {
                         if (_value(settings, 'TARGETED_DEVICE_FAMILY')
                             case final family?)
                           'TARGETED_DEVICE_FAMILY': family,
-                        ...options.buildSettings,
+                        ...ios.buildSettings,
                       }.entries)
                     _entry(entry.key, entry.value),
                 ],

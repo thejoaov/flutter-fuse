@@ -82,4 +82,4 @@ For provider types and custom providers, see the [Fuse plugin SDK README](../pac
 
 ## Attach home screen widgets
 
-The [`fuse_widgets`](../packages/fuse_widgets/README.md) plugin adds a WidgetKit extension and an Android app widget from a folder in your app. Use it instead of editing the Xcode project in a mod.
+The [`fuse_widgets`](../packages/fuse_widgets/README.md) plugin adds home screen widgets drawn in Flutter, or written in Swift and Kotlin files anywhere in your app. Use it instead of editing the Xcode project in a mod.

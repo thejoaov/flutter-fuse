@@ -10,4 +10,19 @@ plugins:
     options:
       appGroup: group.dev.fuse.streaks
       widgets:
-        - ./widgets/streak
+        # Drawn in Flutter on both platforms.
+        - name: Streak
+          description: Days in a row.
+          placeholder: Open the app to start a streak.
+          ios: lib/streak/streak_widget.dart
+          android: lib/streak/streak_widget.dart
+
+        # Drawn in Flutter on iOS, native on Android.
+        - name: Tip
+          sizes: [small]
+          ios: lib/tip/tip_widget.dart
+          android: lib/tip/TipWidget.kt
+
+        # Native, and only on iOS.
+        - name: Goals
+          ios: lib/goals/GoalsWidget.swift

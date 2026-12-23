@@ -11,8 +11,9 @@ for manifest in "$root"/packages/*/pubspec.yaml; do
   package=$(basename "$PWD")
   version=$(sed -n 's/^version: //p' pubspec.yaml)
   set -- CHANGELOG.md LICENSE README.md lib pubspec.yaml
-  if [ -d bin ]; then set -- "$@" bin; fi
-  if [ -d test ]; then set -- "$@" test; fi
+  for folder in android bin ios test; do
+    if [ -d "$folder" ]; then set -- "$@" "$folder"; fi
+  done
   tar -czf "$output/$package-$version.tar.gz" "$@"
   printf '%s\n' "$output/$package-$version.tar.gz"
 done

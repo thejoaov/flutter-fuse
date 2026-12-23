@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
@@ -7,9 +8,10 @@ import 'widget_options.dart';
 
 const _begin = '// fuse_widgets begin';
 const _end = '// fuse_widgets end';
+const _library = 'com.thejoaov.fuse_widgets';
 const _glance = 'androidx.glance:glance-appwidget:1.2.0';
 
-/// Declares the receiver of every widget with Android sources.
+/// Declares the receiver of every widget with an Android source.
 void attachAndroidReceivers(XmlDocument manifest, List<WidgetSource> widgets) {
   final application =
       manifest.rootElement.getElement('application') ??
@@ -17,9 +19,12 @@ void attachAndroidReceivers(XmlDocument manifest, List<WidgetSource> widgets) {
         'fuse_widgets: AndroidManifest.xml has no application.',
       ));
   for (final widget in widgets) {
-    final sources = _AndroidSources.of(widget);
-    if (sources == null) continue;
-    final receiver = sources.receiver;
+    if (widget.android.isEmpty) continue;
+    final flutter = widget.options.android!.isFlutter;
+    final sources = flutter ? null : _AndroidSources(widget);
+    final receiver =
+        sources?.receiver ?? '$_library.generated.${widget.target}';
+    final info = sources?.info ?? _generatedInfo(widget);
     application.children.removeWhere(
       (node) =>
           node is XmlElement &&
@@ -32,8 +37,7 @@ void attachAndroidReceivers(XmlDocument manifest, List<WidgetSource> widgets) {
       attributes: {
         'android:name': receiver,
         'android:exported': 'true',
-        if (widget.options.displayName case final label?)
-          'android:label': label,
+        'android:label': _escape(widget.options.title),
       },
       nest: () {
         builder.element(
@@ -50,9 +54,24 @@ void attachAndroidReceivers(XmlDocument manifest, List<WidgetSource> widgets) {
           'meta-data',
           attributes: {
             'android:name': 'android.appwidget.provider',
-            'android:resource': '@xml/${sources.info}',
+            'android:resource': '@xml/$info',
           },
         );
+        if (!flutter) return;
+        for (final (key, value) in [
+          ('name', widget.name),
+          ('sizes', widget.options.sizes.map((size) => size.name).join(',')),
+          if (widget.options.placeholder case final text?)
+            ('placeholder', text),
+        ]) {
+          builder.element(
+            'meta-data',
+            attributes: {
+              'android:name': 'fuse_widgets.$key',
+              'android:value': key == 'placeholder' ? _escape(value) : value,
+            },
+          );
+        }
       },
     );
     final fragment = builder.buildFragment();
@@ -62,7 +81,7 @@ void attachAndroidReceivers(XmlDocument manifest, List<WidgetSource> widgets) {
   }
 }
 
-/// Compiles the widget folders in place through Gradle source sets.
+/// Sets up Gradle for the native widgets. Folders are compiled in place.
 String attachAndroidSources(
   String gradle,
   List<WidgetSource> widgets,
@@ -77,7 +96,7 @@ String attachAndroidSources(
             '',
           )
           .trimRight();
-  final android = widgets.map(_AndroidSources.of).nonNulls.toList();
+  final android = _nativeSources(widgets);
   if (android.isEmpty) return '$source\n';
 
   final kotlin = native.uri.resolve('app/build.gradle.kts');
@@ -94,7 +113,7 @@ String attachAndroidSources(
     for (final widget in android) ...[
       for (final directory in widget.code)
         '            java.srcDir("${widget.source.relative(directory, depth: 2)}")',
-      if (widget.resources case final directory?)
+      if (widget.source.resources case final directory?)
         '            res.srcDir("${widget.source.relative(directory, depth: 2)}")',
     ],
     '        }',
@@ -143,50 +162,168 @@ String _applyCompose(
   return gradle.replaceRange(plugins.end, plugins.end, '\n    $line');
 }
 
-final class _AndroidSources {
-  _AndroidSources._(this.source, this.code, this.resources, this._files);
+/// Writes the receivers, provider resources and links the native project needs.
+void writeAndroidSupportFiles(Directory native, List<WidgetSource> widgets) {
+  final main = p.join(native.path, 'app', 'src', 'main');
+  File write(String path, String content) =>
+      File(p.join(main, path))
+        ..parent.createSync(recursive: true)
+        ..writeAsStringSync(content);
 
-  static _AndroidSources? of(WidgetSource widget) {
-    final android = widget.android;
-    if (android == null) return null;
-    Directory? child(String name) {
-      final directory = Directory(p.join(android.path, name));
-      return directory.existsSync() ? directory : null;
+  final owned = [
+    for (final language in ['java', 'kotlin'])
+      Directory(p.join(main, language, 'fuse_widgets')),
+  ];
+  for (final directory in owned) {
+    if (directory.existsSync()) directory.deleteSync(recursive: true);
+  }
+
+  final descriptions = <String, String>{};
+  for (final widget in widgets) {
+    if (widget.android.isEmpty) continue;
+    final flutter = widget.options.android!.isFlutter;
+    final sources = flutter ? null : _AndroidSources(widget);
+    if (flutter) {
+      write('java/fuse_widgets/${widget.target}.java', '''
+// Generated by fuse_widgets. Edit ${widget.options.android!.sources.single} instead.
+package $_library.generated;
+
+public final class ${widget.target} extends $_library.FuseWidgetProvider {}
+''');
     }
+    for (final file in sources?.files ?? const <File>[]) {
+      final language = p.extension(file.path) == '.java' ? 'java' : 'kotlin';
+      final link = Link(
+        p.join(
+          main,
+          language,
+          'fuse_widgets',
+          widget.target,
+          p.basename(file.path),
+        ),
+      );
+      try {
+        link.createSync(widget.relative(file, depth: 7), recursive: true);
+      } on FileSystemException catch (error) {
+        throw FormatException(
+          'fuse_widgets: could not link ${file.path} into the Android project. '
+          'On Windows, turn on Developer Mode. ${error.message}',
+        );
+      }
+    }
+    if (sources?.info != null) continue;
 
-    final code = [child('kotlin'), child('java')].nonNulls.toList();
-    final files = [
-      for (final directory in code)
-        for (final file
-            in directory.listSync(recursive: true).whereType<File>())
-          if (const {'.kt', '.java'}.contains(p.extension(file.path)))
-            file.readAsStringSync(),
+    final info = _generatedInfo(widget);
+    if (widget.options.description case final text?) descriptions[info] = text;
+    final sizes = widget.options.sizes;
+    final first = sizes.first;
+    final smallest = sizes.reduce((a, b) => a.index < b.index ? a : b);
+    final glance = sources?.usesGlance ?? false;
+    if (!flutter && !glance) {
+      write('res/layout/fuse_widgets_loading.xml', '''
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent" />
+''');
+    }
+    final layout =
+        flutter
+            ? 'fuse_widget'
+            : glance
+            ? 'glance_default_loading_layout'
+            : 'fuse_widgets_loading';
+    write(
+      'res/xml/$info.xml',
+      '''
+<?xml version="1.0" encoding="utf-8"?>
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:initialLayout="@layout/$layout"
+    android:minWidth="${first.minWidth}dp"
+    android:minHeight="${first.minHeight}dp"
+    android:minResizeWidth="${smallest.minWidth}dp"
+    android:minResizeHeight="${smallest.minHeight}dp"
+    android:targetCellWidth="${first.columns}"
+    android:targetCellHeight="${first.rows}"
+    android:resizeMode="${sizes.length == 1 ? 'none' : 'horizontal|vertical'}"
+    android:updatePeriodMillis="0"
+'''
+          '${widget.options.description == null ? '' : '    android:description="@string/$info"\n'}'
+          '    android:widgetCategory="home_screen" />\n',
+    );
+  }
+  final strings = File(p.join(main, 'res/values/fuse_widgets.xml'));
+  if (descriptions.isNotEmpty) {
+    final entries = [
+      for (final MapEntry(:key, :value) in descriptions.entries)
+        '    <string name="$key">${const HtmlEscape(HtmlEscapeMode.element).convert(_escape(value))}</string>',
     ];
-    if (files.isEmpty) {
+    write(
+      'res/values/fuse_widgets.xml',
+      '<resources>\n${entries.join('\n')}\n</resources>\n',
+    );
+  } else if (strings.existsSync()) {
+    strings.deleteSync();
+  }
+}
+
+/// Escapes text the way Android resources read it back.
+String _escape(String text) => text
+    .replaceAll(r'\', r'\\')
+    .replaceAll("'", r"\'")
+    .replaceAll('"', r'\"')
+    .replaceAll('\n', r'\n')
+    .replaceFirstMapped(RegExp('^[@?]'), (match) => '\\${match[0]}');
+
+String _generatedInfo(WidgetSource widget) {
+  final snake = widget.name.replaceAllMapped(
+    RegExp('(?<=[a-z0-9])[A-Z]'),
+    (match) => '_${match[0]}',
+  );
+  return 'fuse_widgets_${snake.toLowerCase()}';
+}
+
+List<_AndroidSources> _nativeSources(List<WidgetSource> widgets) => [
+  for (final widget in widgets)
+    if (widget.android.isNotEmpty && !widget.options.android!.isFlutter)
+      _AndroidSources(widget),
+];
+
+/// The native Android part of a widget.
+final class _AndroidSources {
+  _AndroidSources(this.source) {
+    if (_contents.isEmpty) {
       throw FormatException(
-        'fuse_widgets: ${widget.options.path}/android needs sources under kotlin/ or java/.',
+        'fuse_widgets: ${source.name}.android has no Kotlin or Java files.',
       );
     }
-    return _AndroidSources._(widget, code, child('res'), files);
   }
 
   final WidgetSource source;
-  final List<Directory> code;
-  final Directory? resources;
-  final List<String> _files;
+
+  late final code = source.android.whereType<Directory>().toList();
+  late final files = source.android.whereType<File>().toList();
+  late final _contents = [
+    for (final file in [
+      ...files,
+      for (final directory in code)
+        ...directory.listSync(recursive: true).whereType<File>(),
+    ])
+      if (const {'.kt', '.java'}.contains(p.extension(file.path)))
+        file.readAsStringSync(),
+  ];
 
   bool get usesGlance =>
-      _files.any((file) => file.contains('import androidx.glance.'));
+      _contents.any((file) => file.contains('import androidx.glance.'));
 
   /// The configured receiver, or the only one declared in the sources.
   String get receiver {
-    if (source.options.receiver case final name?) return name;
+    if (source.options.android!.receiver case final name?) return name;
     final declaration = RegExp(
       r'^(?!\s*(?:abstract|//|\*)).*\bclass\s+(\w+)(?:\s*\([^)]*\))?\s*(?::|extends)\s*[\w.]*(?:WidgetReceiver|WidgetProvider)\b',
       multiLine: true,
     );
     final found = {
-      for (final file in _files)
+      for (final file in _contents)
         for (final match in declaration.allMatches(file))
           [
             RegExp(
@@ -199,28 +336,28 @@ final class _AndroidSources {
     return _single(found, 'widget receiver', 'receiver');
   }
 
-  /// The configured provider resource, or the only one in `res/xml*`.
-  String get info {
-    if (source.options.info case final name?) return name;
-    return _single(
-      {
-        for (final file
-            in resources?.listSync(recursive: true).whereType<File>() ??
-                const <File>[])
-          if (p.basename(p.dirname(file.path)).startsWith('xml') &&
-              p.extension(file.path) == '.xml' &&
-              file.readAsStringSync().contains('<appwidget-provider'))
-            p.basenameWithoutExtension(file.path),
-      },
-      'appwidget-provider XML',
-      'info',
-    );
+  /// The configured provider resource, the only one in `res/xml*`, or null
+  /// when Fuse has to write it.
+  String? get info {
+    if (source.options.android!.info case final name?) return name;
+    final found = {
+      for (final file
+          in source.resources?.listSync(recursive: true).whereType<File>() ??
+              const <File>[])
+        if (p.basename(p.dirname(file.path)).startsWith('xml') &&
+            p.extension(file.path) == '.xml' &&
+            file.readAsStringSync().contains('<appwidget-provider'))
+          p.basenameWithoutExtension(file.path),
+    };
+    return found.isEmpty
+        ? null
+        : _single(found, 'appwidget-provider XML', 'info');
   }
 
   String _single(Set<String> found, String what, String option) {
     if (found.length == 1) return found.single;
     throw FormatException(
-      'fuse_widgets: ${source.options.path}/android must have exactly one $what, '
+      'fuse_widgets: ${source.name}.android must have exactly one $what, '
       'found ${found.isEmpty ? 'none' : found.join(', ')}. '
       'Set android.$option for this widget.',
     );

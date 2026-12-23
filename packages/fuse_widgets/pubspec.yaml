@@ -1,6 +1,6 @@
 name: fuse_widgets
-description: Fuse plugin that attaches your home screen widget code to the generated Android and iOS projects of a Flutter app.
-version: 0.0.3
+description: Home screen widgets for Flutter apps built with Fuse. Draw them in Flutter, or point at a Swift or Kotlin file, per platform.
+version: 0.0.4
 repository: https://github.com/thejoaov/flutter-fuse
 issue_tracker: https://github.com/thejoaov/flutter-fuse/issues
 topics:
@@ -9,10 +9,23 @@ topics:
   - home-screen-widget
 environment:
   sdk: ^3.7.0
+  flutter: '>=3.29.0'
 resolution: workspace
 dependencies:
-  fuse_plugin_sdk: ^0.0.3
+  flutter:
+    sdk: flutter
+  fuse_plugin_sdk: ^0.0.4
   path: ^1.9.0
   xml: '>=6.5.0 <8.0.0'
+  yaml: ^3.1.3
 dev_dependencies:
-  test: ^1.25.0
+  flutter_test:
+    sdk: flutter
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: com.thejoaov.fuse_widgets
+        pluginClass: FuseWidgetsPlugin
+      ios:
+        pluginClass: FuseWidgetsPlugin

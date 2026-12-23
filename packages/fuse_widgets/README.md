@@ -4,27 +4,32 @@
 
 # Fuse widgets
 
-Attach home screen widget code to the Android and iOS projects that [Fuse](https://pub.dev/packages/fuse_cli) generates. Keep the SwiftUI and Glance sources in your app and list the folder in the config. The plugin does the Xcode and Gradle setup on every prebuild.
+Add home screen widgets to the Android and iOS projects that [Fuse](https://pub.dev/packages/fuse_cli) generates. Draw them in Flutter, or point at a Swift or Kotlin file. You choose per platform, and the plugin does the Xcode and Gradle setup on every prebuild.
 
 ## Quick start
 
-Add the plugin next to [`fuse_cli`](https://pub.dev/packages/fuse_cli):
-
 ```sh
-flutter pub add dev:fuse_cli dev:fuse_widgets
+flutter pub add fuse_widgets dev:fuse_cli
 ```
 
-Create one folder per widget:
+Declare the widget anywhere in `lib/`:
 
-```text
-widgets/streak/
-  ios/                 # Swift files, .xcassets, .xcstrings
-  android/
-    kotlin/            # or java/
-    res/xml/           # the appwidget-provider XML
+```dart
+// lib/features/streak/streak_widget.dart
+import 'package:flutter/widgets.dart';
+import 'package:fuse_widgets/fuse_widgets.dart';
+
+final streakWidget = FuseWidget<int>(
+  name: 'Streak',
+  url: 'example://streak',
+  semanticLabel: (days) => '$days days in a row',
+  builder: (context, days, size) => Center(
+    child: Text('$days days', style: const TextStyle(fontSize: 28)),
+  ),
+);
 ```
 
-Register the plugin in `fuse.yaml`:
+Register it in `fuse.yaml` with the same name:
 
 ```yaml
 plugins:
@@ -32,58 +37,103 @@ plugins:
     options:
       appGroup: group.com.example.app
       widgets:
-        - ./widgets/streak
+        - name: Streak
+          ios: lib/features/streak/streak_widget.dart
+          android: lib/features/streak/streak_widget.dart
 ```
 
-Generate the native projects:
+Generate the native projects, then update the widget whenever its data changes:
 
 ```sh
 dart run fuse_cli prebuild
 ```
 
-The native projects reference those files in place. Edits made in Xcode or Android Studio change your sources, so a clean prebuild keeps them. New Swift files need another prebuild.
+```dart
+await streakWidget.update(12);
+```
 
 See the [complete example](https://github.com/thejoaov/flutter-fuse/tree/main/examples/widgets).
 
-## What it sets up
+## Pick a source per platform
 
-**iOS**
+The file extension says how a widget is built.
 
-- A WidgetKit extension target embedded in the app, with one build configuration for each app configuration.
-- The bundle identifier `<app id>.<widget name>`, plus the team, version and deployment target of the app.
-- The extension Info.plist, and the App Group on both the app and the extension.
+```yaml
+widgets:
+  # Flutter on iOS, Kotlin on Android.
+  - name: Streak
+    ios: lib/features/streak/streak_widget.dart
+    android: lib/features/streak/StreakWidget.kt
 
-**Android**
+  # Only on iOS.
+  - name: Goals
+    ios: lib/features/goals/GoalsWidget.swift
+```
 
-- Source sets for the widget code and resources.
-- The receiver in the manifest, found in your sources together with its `appwidget-provider` XML.
-- The Compose compiler and Glance, when the sources import `androidx.glance`.
+| Source | Result |
+| --- | --- |
+| `.dart` | The app draws the widget with `FuseWidget`. |
+| `.swift` | Your WidgetKit code, compiled where it is. |
+| `.kt`, `.java` | Your Glance or RemoteViews code, compiled where it is. |
+| A folder or a list | Native code in several files. |
+| No key | No widget on that platform. |
 
-A widget folder can hold only one of the platforms.
+Where a widget has no Dart source, `update` and `clear` do nothing, so the same app code runs on both platforms.
+
+## Widgets drawn in Flutter
+
+The app draws the widget as an image for every size, in light and dark, and the system shows the image. That sets a few limits:
+
+- The drawing changes only when the app calls `update`. Use `later` for changes you know in advance.
+- A widget cannot animate, scroll or hold buttons. A tap anywhere opens `url`. iOS may fade between two drawings.
+- Only the first frame is drawn. Images load before it, for up to five seconds.
+- `builder` runs outside your app's tree. Wrap the result in the `Theme`, localizations or providers it needs. `MediaQuery` has the size and the brightness to draw for.
+
+Set the color behind the drawing with `background` and `darkBackground`, not in `builder`. iOS replaces the background on a tinted or clear home screen and paints the drawing in one color. Use opacity to keep a shape apart from its track there.
+
+```dart
+// Show zero after midnight, even with the app closed.
+await streakWidget.update(today, later: {midnight: tomorrow});
+
+// Remove the data when the person signs out.
+await streakWidget.clear();
+```
+
+Android can delay a `later` drawing to save battery.
+
+`update` needs a running Flutter engine with a view, so call it from the app and not from a background isolate.
+
+## Native widgets
+
+Keep the files next to the feature they belong to. Xcode and Android Studio open them in place, so edits land in your sources and a clean prebuild keeps them.
+
+**iOS** gets a WidgetKit extension target named after the widget, with the team, version and deployment target of the app. The Swift source declares the `@main` widget.
+
+**Android** gets the receiver in the manifest, and the Compose compiler and Glance when the source imports `androidx.glance`. Fuse writes the `appwidget-provider` XML from `sizes` and `description`. Set `android.resources` to bring your own.
+
+The plugin does not send data to native widgets. Use [`home_widget`](https://pub.dev/packages/home_widget), or write to the App Group and SharedPreferences from your own platform channel.
 
 ## Options
 
 | Option | Description |
 | --- | --- |
-| `appGroup` | App Group shared by the app and its widgets on iOS. Starts with `group.`. |
-| `widgets` | Folder paths, or maps with the fields below. |
+| `appGroup` | App Group shared by the app and its widgets on iOS. Starts with `group.`. Required for a `.dart` source on iOS. |
+| `widgets` | The widgets, with the fields below. |
 | `schema` | A [`home_widget_generator`](https://pub.dev/packages/home_widget_generator) schema file or folder. |
 
-| Widget field | Default |
+| Widget field | Description |
 | --- | --- |
-| `path` | Required. |
-| `name` | The folder name in PascalCase, ending in `Widget`. Names the Xcode target. |
-| `displayName` | The app name. |
-| `ios.deploymentTarget` | The app's `ios.deploymentTarget`. |
+| `name` | Required. Letters and digits. Names the Xcode target and the bundle identifier, as in `<app id>.StreakWidget`. |
+| `ios`, `android` | The source: a path, a list of paths, or a map with `source` and the fields below. |
+| `displayName` | The title in the widget gallery. Defaults to `name`. |
+| `description` | The text in the widget gallery. |
+| `sizes` | `small`, `medium` and `large`. Defaults to small and medium. Android starts with the first one. |
+| `placeholder` | What a Flutter widget shows before the first `update`. |
+| `ios.deploymentTarget` | Defaults to the app's `ios.deploymentTarget`. |
 | `ios.buildSettings` | Extra Xcode build settings for the extension. |
-| `android.receiver` | The only receiver in the sources. Use a qualified class name to choose one. |
-| `android.info` | The only `appwidget-provider` resource. |
-
-An `Info.plist` or `.entitlements` file inside `ios/` replaces the generated one. With your own entitlements file, add the App Group to it.
-
-## Sharing data
-
-The plugin does not move data between the app and the widget. Use [`home_widget`](https://pub.dev/packages/home_widget), or write to the App Group and SharedPreferences from your own platform channel.
+| `android.resources` | A `res` folder for native sources. |
+| `android.receiver` | The receiver class, when the sources have more than one. |
+| `android.info` | The `appwidget-provider` resource, when there is more than one. |
 
 ## One Dart schema for both platforms
 
@@ -100,7 +150,25 @@ The schema declares its own App Group.
 
 ## Signing for release
 
-Each extension is a separate App ID. Register it with the App Group on your Apple account and provide a provisioning profile for it. Xcode does this for you with automatic signing. A CI job that exports with manual profiles needs one entry per widget.
+Each iOS widget is a separate App ID. Register it with the App Group on your Apple account and provide a provisioning profile for it. Xcode does this for you with automatic signing. A CI job that exports with manual profiles needs one entry per widget.
+
+## Moving from 0.0.3
+
+Version 0.0.3 took a folder per widget in `path`. Now each widget has a `name` and one source per platform:
+
+```yaml
+# Before
+- ./widgets/streak
+
+# After
+- name: Streak
+  ios: widgets/streak/ios
+  android:
+    source: widgets/streak/android/kotlin
+    resources: widgets/streak/android/res
+```
+
+Keep the same target name to keep your App ID and the widgets people already added.
 
 ## Versions
 

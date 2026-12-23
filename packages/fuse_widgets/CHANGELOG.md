@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.0.4
+
+- Draw home screen widgets in Flutter with `FuseWidget`. The app renders them as images for each size, in light and dark.
+- Choose the source of each platform with `ios` and `android`. A `.dart` file is drawn in Flutter. Swift, Kotlin and Java files are compiled where they are. A platform without a source gets no widget.
+- **Breaking:** `path` and the `ios/` and `android/` folder layout are gone. Give each widget a `name` and point `ios` and `android` at its files. See the README for the steps.
+- **Breaking:** the package is a Flutter plugin now and needs Flutter 3.29 or later.
+
 ## 0.0.3
 
 - Attach WidgetKit extensions and Android app widgets from folders in the app.

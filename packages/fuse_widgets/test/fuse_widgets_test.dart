@@ -1,400 +1,231 @@
+import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' as ui;
 
-import 'package:fuse_plugin_sdk/fuse_plugin_sdk.dart';
-import 'package:fuse_widgets/src/android_widget.dart';
-import 'package:fuse_widgets/src/ios_widget.dart';
-import 'package:fuse_widgets/src/widget_options.dart';
-import 'package:path/path.dart' as p;
-import 'package:test/test.dart';
-import 'package:xml/xml.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:fuse_widgets/fuse_widgets.dart';
 
-const _config = FuseConfig(
-  name: 'Demo',
-  ios: IosConfig(bundleIdentifier: 'dev.example', appleTeamId: 'TEAM123456'),
+const _red = Color(0xFFFF0000);
+const _blue = Color(0xFF0000FF);
+
+/// Fills the widget with red in light mode and blue in dark mode.
+Widget _fill(BuildContext context, Object? _, FuseWidgetSize _) => ColoredBox(
+  color:
+      MediaQuery.platformBrightnessOf(context) == Brightness.dark
+          ? _blue
+          : _red,
+  child: const SizedBox.expand(),
 );
 
-const _receiver = '''
-package dev.example.widget
-
-import androidx.glance.appwidget.GlanceAppWidgetReceiver
-
-class StreakReceiver : GlanceAppWidgetReceiver() {}
-''';
-
 void main() {
-  late Directory root;
+  final binding = TestWidgetsFlutterBinding.ensureInitialized();
+  const channel = MethodChannel('fuse_widgets');
+  late Directory folder;
+  late List<String> calls;
 
-  File write(String path, [String content = '']) =>
-      File(p.join(root.path, path))
-        ..parent.createSync(recursive: true)
-        ..writeAsStringSync(content);
+  Map<String, Object?> manifest() =>
+      jsonDecode(File('${folder.path}/manifest.json').readAsStringSync())
+          as Map<String, Object?>;
+  List<Map<String, Object?>> entries() =>
+      (manifest()['entries']! as List<Object?>).cast();
+  Map<String, Object?> image(Map<String, Object?> entry, [int index = 0]) =>
+      (entry['images']! as List<Object?>)[index]! as Map<String, Object?>;
 
-  void widget(String path, {String receiver = _receiver}) {
-    write('$path/ios/Widget.swift', 'import WidgetKit');
-    write('$path/ios/Assets.xcassets/Contents.json', '{}');
-    write('$path/android/kotlin/Widget.kt', receiver);
-    write('$path/android/res/xml/streak_info.xml', '<appwidget-provider />');
+  Future<(ui.Image, ByteData)> decode(Object? file) async {
+    final bytes = File('${folder.path}/$file').readAsBytesSync();
+    final codec = await ui.instantiateImageCodec(bytes);
+    final image = (await codec.getNextFrame()).image;
+    return (image, (await image.toByteData())!);
   }
 
-  List<WidgetSource> resolve(List<Object?> widgets) =>
-      WidgetsOptions.parse({'widgets': widgets}).resolve(root);
+  int pixel((ui.Image, ByteData) drawing, int x, int y) =>
+      drawing.$2.getUint32((y * drawing.$1.width + x) * 4);
 
-  setUp(() => root = Directory.systemTemp.createTempSync('fuse_widgets.'));
-  tearDown(() => root.deleteSync(recursive: true));
-
-  group('options', () {
-    test('name a widget after its folder', () {
-      final options = WidgetsOptions.parse({
-        'widgets': ['./widgets/daily-macros', 'widgets/StreakWidget'],
+  void host(Object? Function(MethodCall call) answer) => binding
+      .defaultBinaryMessenger
+      .setMockMethodCallHandler(channel, (call) async {
+        calls.add(call.method);
+        return answer(call);
       });
-      expect(options.widgets.map((widget) => widget.name), [
-        'DailyMacrosWidget',
-        'StreakWidget',
-      ]);
-    });
 
-    for (final (label, options) in <(String, Map<String, Object?>)>[
-      ('no widgets', {}),
-      (
-        'an unknown key',
-        {
-          'widget': ['a'],
-        },
-      ),
-      (
-        'an invalid app group',
-        {
-          'appGroup': 'dev.example',
-          'widgets': ['a'],
-        },
-      ),
-      (
-        'repeated names',
-        {
-          'widgets': ['a/streak', 'b/streak'],
-        },
-      ),
-      (
-        'an invalid name',
-        {
-          'widgets': [
-            {'path': 'a', 'name': 'My Widget'},
-          ],
-        },
-      ),
-      (
-        'a missing path',
-        {
-          'widgets': [
-            {'name': 'Streak'},
-          ],
-        },
-      ),
-    ]) {
-      test('reject $label', () {
-        expect(() => WidgetsOptions.parse(options), throwsFormatException);
-      });
-    }
-
-    test('reject folders that are missing, empty or outside the app', () {
-      Directory(p.join(root.path, 'empty')).createSync();
-      for (final path in ['missing', 'empty', '../outside', '.']) {
-        expect(
-          () => resolve([
-            {'path': path, 'name': 'Streak'},
-          ]),
-          throwsFormatException,
-          reason: path,
-        );
-      }
-    });
-  });
-
-  group('iOS', () {
-    String attach(Pbxproj project, List<WidgetSource> widgets) {
-      attachIosWidgets(project, widgets, _config);
-      return project.toString();
-    }
-
-    Pbxproj parse(String source) =>
-        Pbxproj.parse(source, path: 'project.pbxproj');
-
-    test('embeds the extension before Thin Binary', () {
-      widget('widgets/streak');
-      final result = attach(parse(_project), resolve(['widgets/streak']));
-
-      final runner = result.substring(result.indexOf('RUNNER = {'));
-      expect(
-        runner.indexOf('Embed Foundation Extensions'),
-        lessThan(runner.indexOf('THIN')),
-      );
-      expect(result, contains('"com.apple.product-type.app-extension"'));
-      expect(result, contains('path = ../widgets/streak/ios/Widget.swift;'));
-      expect(result, contains('path = ../widgets/streak/ios/Assets.xcassets;'));
-      expect(result, isNot(contains('Contents.json')));
-    });
-
-    test('mirrors every app configuration', () {
-      widget('widgets/streak');
-      final result = attach(parse(_project), resolve(['widgets/streak']));
-      expect(
-        result,
-        contains('PRODUCT_BUNDLE_IDENTIFIER = dev.example.StreakWidget;'),
-      );
-      expect(
-        result,
-        contains('PRODUCT_BUNDLE_IDENTIFIER = dev.example.beta.StreakWidget;'),
-      );
-      expect('DEVELOPMENT_TEAM = TEAM123456;'.allMatches(result), hasLength(2));
-      expect(
-        'baseConfigurationReference = GENERATED'.allMatches(result),
-        hasLength(2),
-      );
-    });
-
-    test('is idempotent and drops widgets that were removed', () {
-      widget('widgets/streak');
-      widget('widgets/macros');
-      final both = resolve(['widgets/streak', 'widgets/macros']);
-      final first = attach(parse(_project), both);
-      expect(attach(parse(first), both), first);
-      final one = attach(parse(first), resolve(['widgets/streak']));
-      expect(one, isNot(contains('MacrosWidget')));
-      expect(one, attach(parse(_project), resolve(['widgets/streak'])));
-    });
-
-    test('rejects the name of an existing target', () {
-      widget('widgets/streak');
-      expect(
-        () => attach(
-          parse(_project),
-          resolve([
-            {'path': 'widgets/streak', 'name': 'Runner'},
-          ]),
-        ),
-        throwsFormatException,
-      );
-    });
-
-    test('uses property lists from the widget folder', () {
-      widget('widgets/streak');
-      write('widgets/streak/ios/Info.plist');
-      write('widgets/streak/ios/Streak.entitlements');
-      final widgets = resolve(['widgets/streak']);
-      final result = attach(parse(_project), widgets);
-      expect(
-        result,
-        contains('INFOPLIST_FILE = ../widgets/streak/ios/Info.plist;'),
-      );
-      final native = Directory(p.join(root.path, 'ios'))..createSync();
-      writeIosSupportFiles(native, widgets, 'group.dev.example');
-      expect(native.listSync(), isEmpty);
-    });
-
-    test('writes the default property lists', () {
-      widget('widgets/streak');
-      writeIosSupportFiles(
-        Directory(p.join(root.path, 'ios')),
-        resolve(['widgets/streak']),
-        'group.dev.example',
-      );
-      String read(String name) =>
-          File(p.join(root.path, 'ios/StreakWidget', name)).readAsStringSync();
-      expect(read('Info.plist'), contains('com.apple.widgetkit-extension'));
-      expect(
-        read('StreakWidget.entitlements'),
-        contains('<string>group.dev.example</string>'),
-      );
-    });
-
-    test('explains unsupported folders', () {
-      write('widgets/a/ios/readme.txt');
-      write('widgets/b/ios/Widget.swift');
-      write('widgets/b/ios/pt.lproj/Localizable.strings');
-      for (final path in ['widgets/a', 'widgets/b']) {
-        expect(
-          () => attach(parse(_project), resolve([path])),
-          throwsFormatException,
-        );
-      }
-    });
-  });
-
-  group('Android', () {
-    XmlDocument manifest() => XmlDocument.parse(
-      '<manifest xmlns:android="http://schemas.android.com/apk/res/android">'
-      '<application /></manifest>',
+  setUp(() {
+    folder = Directory.systemTemp.createTempSync('fuse_widgets.');
+    calls = [];
+    host(
+      (call) =>
+          call.method != 'describe'
+              ? null
+              : {
+                'folder': folder.path,
+                'pixelRatio': 2.0,
+                'targets': [
+                  {'size': 'small', 'width': 100.0, 'height': 80.0},
+                  {'size': 'medium', 'width': 200.0, 'height': 80.0},
+                ],
+              },
     );
-    late Directory native;
-    setUp(() {
-      native = Directory(p.join(root.path, 'android'));
-      write('android/app/build.gradle.kts');
-      write(
-        'android/settings.gradle.kts',
-        'id("org.jetbrains.kotlin.android") version "2.4.20" apply false',
-      );
-    });
-    const gradle = 'plugins {\n    id("com.android.application")\n}\n';
+  });
+  tearDown(() {
+    binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, null);
+    folder.deleteSync(recursive: true);
+  });
 
-    test('declares the detected receiver once', () {
-      widget('widgets/streak');
-      final document = manifest();
-      final widgets = resolve(['widgets/streak']);
-      attachAndroidReceivers(document, widgets);
-      attachAndroidReceivers(document, widgets);
-      final receiver = document.findAllElements('receiver').single;
-      expect(
-        receiver.getAttribute('android:name'),
-        'dev.example.widget.StreakReceiver',
-      );
-      expect(receiver.toXmlString(), contains('@xml/streak_info'));
-    });
+  test('draws every size in light and dark', () async {
+    await const FuseWidget<int>(
+      name: 'Streak',
+      builder: _fill,
+      url: 'demo://streak',
+      background: Color(0xFF123456),
+    ).update(1);
 
-    test('detects Java providers and skips abstract classes', () {
-      widget(
-        'widgets/streak',
-        receiver: '''
-package dev.example;
-abstract class Base extends AppWidgetProvider {}
-''',
-      );
-      write('widgets/streak/android/java/Streak.java', '''
-package dev.example;
-public class Streak extends AppWidgetProvider {}
-''');
-      final document = manifest();
-      attachAndroidReceivers(document, resolve(['widgets/streak']));
-      expect(document.toXmlString(), contains('"dev.example.Streak"'));
-    });
+    expect(calls, ['describe', 'reload']);
+    expect(manifest()['url'], 'demo://streak');
+    expect(manifest()['background'], containsPair('light', 0xFF123456));
+    final small = image(entries().single);
+    expect(small['size'], 'small');
+    expect(image(entries().single, 1)['size'], 'medium');
 
-    test('asks for a receiver when it is ambiguous', () {
-      widget(
-        'widgets/streak',
-        receiver: '''
-$_receiver
-class OtherReceiver : GlanceAppWidgetReceiver() {}
-''',
-      );
-      expect(
-        () => attachAndroidReceivers(manifest(), resolve(['widgets/streak'])),
-        throwsFormatException,
-      );
-      final document = manifest();
-      attachAndroidReceivers(
-        document,
-        resolve([
-          {
-            'path': 'widgets/streak',
-            'android': {'receiver': 'dev.example.widget.OtherReceiver'},
-          },
-        ]),
-      );
-      expect(document.toXmlString(), contains('OtherReceiver'));
-    });
+    final light = await decode(small['light']);
+    expect((light.$1.width, light.$1.height), (200, 160));
+    expect(pixel(light, 100, 80), 0xFF0000FF, reason: 'red, as RGBA');
+    expect(pixel(light, 8, 8), 0, reason: 'the padding is transparent');
+    expect(pixel(await decode(small['dark']), 100, 80), 0x0000FFFF);
+  });
 
-    test('compiles Glance sources in place', () {
-      widget('widgets/streak');
-      final widgets = resolve(['widgets/streak']);
-      final result = attachAndroidSources(gradle, widgets, native);
-      expect(
-        result,
-        contains('id("org.jetbrains.kotlin.plugin.compose") version "2.4.20"'),
-      );
-      expect(result, contains('../../widgets/streak/android/kotlin'));
-      expect(result, contains('glance-appwidget'));
-      expect(attachAndroidSources(result, widgets, native), result);
-    });
+  test('lays out text and disposes its state', () async {
+    var disposed = 0;
+    await FuseWidget<int>(
+      name: 'Streak',
+      builder:
+          (context, days, size) => _Tracked(
+            onDispose: () => disposed++,
+            child: LayoutBuilder(
+              builder: (context, box) => Text('$days in ${box.maxWidth} $size'),
+            ),
+          ),
+    ).update(3);
+    expect(disposed, 4);
+  });
 
-    test('leaves Compose out of RemoteViews widgets', () {
-      widget(
-        'widgets/streak',
-        receiver: 'package a\nclass Streak : AppWidgetProvider() {}',
-      );
-      final result = attachAndroidSources(
-        gradle,
-        resolve(['widgets/streak']),
-        native,
-      );
-      expect(result, isNot(contains('compose')));
-      expect(result, isNot(contains('glance')));
-    });
+  test('waits for images', () async {
+    final recorder = ui.PictureRecorder();
+    Canvas(recorder).drawPaint(Paint()..color = _blue);
+    final source = await recorder.endRecording().toImage(4, 4);
+    final png = (await source.toByteData(format: ui.ImageByteFormat.png))!;
+    await FuseWidget<Uint8List>(
+      name: 'Photo',
+      padding: EdgeInsets.zero,
+      builder:
+          (context, bytes, size) => Image.memory(
+            bytes,
+            fit: BoxFit.fill,
+            width: double.infinity,
+            height: double.infinity,
+          ),
+    ).update(png.buffer.asUint8List());
+    final light = await decode(image(entries().single)['light']);
+    expect(pixel(light, 100, 80), 0x0000FFFF);
+  });
 
-    test('ignores widgets without Android sources', () {
-      write('widgets/streak/ios/Widget.swift');
-      final widgets = resolve(['widgets/streak']);
-      final document = manifest();
-      attachAndroidReceivers(document, widgets);
-      expect(document.findAllElements('receiver'), isEmpty);
-      expect(attachAndroidSources(gradle, widgets, native), gradle);
-    });
+  test('schedules later drawings in order', () async {
+    final first = DateTime(2030);
+    final second = DateTime(2031);
+    await FuseWidget<int>(
+      name: 'Streak',
+      builder: _fill,
+      semanticLabel: (days) => '$days days',
+    ).update(1, later: {second: 3, first: 2});
+    expect(entries().map((entry) => entry['label']), [
+      '1 days',
+      '2 days',
+      '3 days',
+    ]);
+    expect(entries().map((entry) => entry['from']), [
+      0,
+      first.millisecondsSinceEpoch,
+      second.millisecondsSinceEpoch,
+    ]);
+  });
+
+  test('keeps only the last two drawings', () async {
+    const widget = FuseWidget<int>(name: 'Streak', builder: _fill);
+    for (var i = 0; i < 4; i++) {
+      await widget.update(i);
+    }
+    expect(folder.listSync().whereType<Directory>(), hasLength(2));
+    final version = manifest()['version'];
+    expect(Directory('${folder.path}/$version').existsSync(), isTrue);
+  });
+
+  test('draws only the last of the calls that overlap', () async {
+    final drawn = <int>{};
+    final widget = FuseWidget<int>(
+      name: 'Streak',
+      builder: (context, days, size) {
+        drawn.add(days);
+        return Text('$days');
+      },
+    );
+    await [for (var i = 0; i < 5; i++) widget.update(i)].last;
+    expect(drawn, {4});
+  });
+
+  test('a sign-out wins over a drawing in progress', () async {
+    const widget = FuseWidget<int>(name: 'Streak', builder: _fill);
+    final drawing = widget.update(1);
+    await Future<void>.delayed(Duration.zero);
+    await widget.clear();
+    await drawing;
+    expect(folder.listSync(), isEmpty);
+  });
+
+  test('a failed drawing keeps the last one and lets the next run', () async {
+    var fail = false;
+    final widget = FuseWidget<int>(
+      name: 'Streak',
+      builder: (context, days, size) => Text('$days'),
+      semanticLabel: (days) => fail ? throw StateError('broken') : '$days',
+    );
+    await widget.update(1);
+    fail = true;
+    await expectLater(widget.update(2), throwsStateError);
+    expect(entries().single['label'], '1');
+    fail = false;
+    await widget.update(3);
+    expect(entries().single['label'], '3');
+  });
+
+  test('does nothing where the widget does not exist', () async {
+    const widget = FuseWidget<int>(name: 'Streak', builder: _fill);
+    host((call) => null);
+    await widget.update(1);
+    expect(calls, ['describe']);
+    binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, null);
+    await widget.update(1);
+    await widget.clear();
+    expect(folder.listSync(), isEmpty);
   });
 }
 
-const _project = r'''
-// !$*UTF8*$!
-{
-	archiveVersion = 1;
-	objects = {
-		GENERATED /* Generated.xcconfig */ = {
-			isa = PBXFileReference;
-			path = Flutter/Generated.xcconfig;
-		};
-		MAIN = {
-			isa = PBXGroup;
-			children = (
-				PRODUCTS /* Products */,
-			);
-		};
-		PRODUCTS /* Products */ = {
-			isa = PBXGroup;
-			children = (
-			);
-		};
-		RUNNER = {
-			isa = PBXNativeTarget;
-			buildConfigurationList = LIST;
-			buildPhases = (
-				THIN /* Thin Binary */,
-			);
-			dependencies = (
-			);
-			name = Runner;
-			productType = "com.apple.product-type.application";
-		};
-		THIN /* Thin Binary */ = {
-			isa = PBXShellScriptBuildPhase;
-			name = "Thin Binary";
-		};
-		LIST = {
-			isa = XCConfigurationList;
-			buildConfigurations = (
-				RELEASE /* Release */,
-				BETA /* Release-beta */,
-			);
-		};
-		RELEASE /* Release */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				PRODUCT_BUNDLE_IDENTIFIER = dev.example;
-			};
-			name = Release;
-		};
-		BETA /* Release-beta */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				PRODUCT_BUNDLE_IDENTIFIER = dev.example.beta;
-			};
-			name = "Release-beta";
-		};
-		ROOT = {
-			isa = PBXProject;
-			mainGroup = MAIN;
-			productRefGroup = PRODUCTS;
-			targets = (
-				RUNNER /* Runner */,
-			);
-		};
-	};
-	rootObject = ROOT;
+class _Tracked extends StatefulWidget {
+  const _Tracked({required this.onDispose, required this.child});
+
+  final VoidCallback onDispose;
+  final Widget child;
+
+  @override
+  State<_Tracked> createState() => _TrackedState();
 }
-''';
+
+class _TrackedState extends State<_Tracked> {
+  @override
+  void dispose() {
+    widget.onDispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
