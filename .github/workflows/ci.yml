@@ -25,5 +25,5 @@ jobs:
       - run: dart pub get
       - run: dart format --output=none --set-exit-if-changed packages
       - run: dart analyze --fatal-infos
-      - run: dart test packages/fuse_cli/test
+      - run: dart test packages/fuse_cli/test packages/fuse_widgets/test
       - run: ./tool/smoke.sh
