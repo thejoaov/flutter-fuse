@@ -21,9 +21,8 @@ jobs:
     needs: validate
     runs-on: ubuntu-latest
     outputs:
-      sdk: ${{ steps.plan.outputs.fuse_plugin_sdk }}
-      cli: ${{ steps.plan.outputs.fuse_cli }}
-      widgets: ${{ steps.plan.outputs.fuse_widgets }}
+      sdk: ${{ steps.plan.outputs.sdk }}
+      packages: ${{ steps.plan.outputs.packages }}
       version: ${{ steps.plan.outputs.version }}
     steps:
       - uses: actions/checkout@v4
@@ -46,8 +45,10 @@ jobs:
           version="${GITHUB_REF_NAME#v}"
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
-          for package in fuse_plugin_sdk fuse_cli fuse_widgets; do
-            manifest="packages/$package/pubspec.yaml"
+          pending=()
+          first_releases=()
+          for manifest in packages/*/pubspec.yaml; do
+            package="$(basename "$(dirname "$manifest")")"
             declared="$(awk '$1 == "version:" { print $2 }' "$manifest")"
             if [[ "$declared" != "$version" ]]; then
               echo "::error file=$manifest::Expected version $version, found $declared."
@@ -67,9 +68,19 @@ jobs:
               *) echo "::error::Could not check $package on pub.dev."; exit 1 ;;
             esac
 
-            echo "$package=$state" >> "$GITHUB_OUTPUT"
+            if [[ "$package" == fuse_plugin_sdk ]]; then
+              echo "sdk=$state" >> "$GITHUB_OUTPUT"
+            elif [[ "$state" == publish ]]; then
+              pending+=("$package")
+            fi
+            if [[ "$state" == first_release ]]; then
+              first_releases+=("$package")
+            fi
             echo "- \`$package@$version\` — $state" >> "$GITHUB_STEP_SUMMARY"
           done
+
+          echo "packages=$(jq -cn '$ARGS.positional' --args "${pending[@]}")" >> "$GITHUB_OUTPUT"
+          echo "first_releases=${first_releases[*]}" >> "$GITHUB_OUTPUT"
 
       - name: Build tagged source archives
         run: ./tool/package.sh "$RUNNER_TEMP/fuse-release"
@@ -80,7 +91,7 @@ jobs:
           if-no-files-found: error
 
       - name: Explain first publication
-        if: steps.plan.outputs.fuse_plugin_sdk == 'first_release' || steps.plan.outputs.fuse_cli == 'first_release' || steps.plan.outputs.fuse_widgets == 'first_release'
+        if: steps.plan.outputs.first_releases != ''
         run: |
           cat >> "$GITHUB_STEP_SUMMARY" <<'EOF_SUMMARY'
 
@@ -97,15 +108,10 @@ jobs:
           Actions for this repository with the tag pattern `v{{version}}`.
           EOF_SUMMARY
 
-  publish:
-    name: Publish existing packages
+  publish-sdk:
+    name: Publish fuse_plugin_sdk
     needs: prepare
-    if: >-
-      needs.prepare.outputs.sdk != 'first_release' &&
-      needs.prepare.outputs.cli != 'first_release' &&
-      (needs.prepare.outputs.sdk == 'publish' ||
-      needs.prepare.outputs.cli == 'publish' ||
-      needs.prepare.outputs.widgets == 'publish')
+    if: needs.prepare.outputs.sdk == 'publish'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -117,23 +123,40 @@ jobs:
       - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
         with:
           sdk: '3.14.3'
-      - name: Publish plugin SDK
-        if: needs.prepare.outputs.sdk == 'publish'
+      - run: dart pub publish --force
         working-directory: packages/fuse_plugin_sdk
-        run: dart pub publish --force
+
+  # The CLI and every plugin depend on the SDK version published above.
+  publish:
+    name: Publish ${{ matrix.package }}
+    needs: [prepare, publish-sdk]
+    if: >-
+      !cancelled() &&
+      needs.prepare.result == 'success' &&
+      needs.prepare.outputs.sdk != 'first_release' &&
+      needs.prepare.outputs.packages != '[]' &&
+      (needs.publish-sdk.result == 'success' || needs.publish-sdk.result == 'skipped')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    strategy:
+      fail-fast: false
+      matrix:
+        package: ${{ fromJSON(needs.prepare.outputs.packages) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
+        with:
+          sdk: '3.14.3'
       - name: Wait for the SDK version
-        if: needs.prepare.outputs.cli == 'publish' || needs.prepare.outputs.widgets == 'publish'
         env:
           RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
         run: |
           url="https://pub.dev/api/packages/fuse_plugin_sdk/versions/$RELEASE_VERSION"
           curl --fail --silent --show-error --retry 12 --retry-all-errors \
             --retry-delay 5 --max-time 10 --retry-max-time 90 --output /dev/null "$url"
-      - name: Publish CLI
-        if: needs.prepare.outputs.cli == 'publish'
-        working-directory: packages/fuse_cli
-        run: dart pub publish --force
-      - name: Publish widgets plugin
-        if: needs.prepare.outputs.widgets == 'publish'
-        working-directory: packages/fuse_widgets
-        run: dart pub publish --force
+      - run: dart pub publish --force
+        working-directory: packages/${{ matrix.package }}

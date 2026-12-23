@@ -6,8 +6,9 @@ output=${1:-"$root/build/release"}
 mkdir -p "$output"
 output=$(CDPATH='' cd -- "$output" && pwd)
 
-for package in fuse_plugin_sdk fuse_cli fuse_widgets; do
-  cd "$root/packages/$package"
+for manifest in "$root"/packages/*/pubspec.yaml; do
+  cd "$(dirname "$manifest")"
+  package=$(basename "$PWD")
   version=$(sed -n 's/^version: //p' pubspec.yaml)
   set -- CHANGELOG.md LICENSE README.md lib pubspec.yaml
   if [ -d bin ]; then set -- "$@" bin; fi
