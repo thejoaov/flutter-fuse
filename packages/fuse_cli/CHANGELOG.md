@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.0
+
+- Find `*.native.dart` contracts of `fuse_native` in the app and its local packages, and generate the Dart, Swift and Kotlin code that connects them.
+- Add `fuse generate`, which updates that code without recreating the native projects.
+- Warn in `prebuild` and `doctor` when a Fuse package has another minor version.
+- Packages of the same minor version now work together, and each one can release its own patches.
+
 ## 0.0.5
 
 - Release in lockstep with `fuse_widgets` 0.0.5.

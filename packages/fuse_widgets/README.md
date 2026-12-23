@@ -201,4 +201,4 @@ Keep the same target name to keep your App ID and the widgets people already add
 
 ## Versions
 
-`fuse_widgets` shares its version number with `fuse_cli` and `fuse_plugin_sdk`. Upgrade the three together.
+Use the same minor version of every Fuse package. For example, any 0.1.x of `fuse_widgets` works with any 0.1.x of `fuse_cli`.

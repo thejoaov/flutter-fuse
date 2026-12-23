@@ -6,15 +6,15 @@ import 'package:package_config/package_config.dart';
 import 'package:path/path.dart' as p;
 import 'package:xml/xml.dart';
 
+import 'compatibility.dart';
 import 'config_io.dart';
 import 'launcher_assets.dart';
 import 'local_build.dart';
+import 'native_modules/generate.dart';
 import 'plists.dart';
 import 'prebuild.dart';
 import 'runner.dart';
 import 'template.dart';
-
-const fuseVersion = '0.0.5';
 
 Future<int> runCli(List<String> args) async {
   final parser =
@@ -56,6 +56,9 @@ Future<int> runCli(List<String> args) async {
       'template',
       help: 'Use a local tar.gz archive, GitHub repository or pub.dev package.',
     );
+  parser
+      .addCommand('generate')
+      .addFlag('help', abbr: 'h', negatable: false, help: 'Show command help.');
   parser.addCommand('config')
     ..addFlag('help', abbr: 'h', negatable: false, help: 'Show command help.')
     ..addFlag(
@@ -146,7 +149,9 @@ Future<int> runCli(List<String> args) async {
     final root = appRoot(
       directories.isEmpty ? Directory.current : Directory(directories.single),
     );
-    if (command.name == 'prebuild' || build || run) requireFlutterApp(root);
+    final needsApp =
+        build || run || const {'prebuild', 'generate'}.contains(command.name);
+    if (needsApp) requireFlutterApp(root);
     if (command.name == 'doctor') return await _doctor(root);
     if (command.name == 'init') {
       await _init(root, importNative: command.flag('import'));
@@ -155,6 +160,13 @@ Future<int> runCli(List<String> args) async {
     final toolchain = await _checkFlutter(root);
     final delegated = await delegateToApp(root, args, dart: toolchain.dart);
     if (delegated != null) return delegated;
+    if (command.name == 'generate') {
+      generateNativeModules(
+        root,
+        await loadPackageConfigUri(projectPackageUri(root)!),
+      );
+      return 0;
+    }
     if (build || run) {
       final platform =
           build ? localBuildTargets[target]! : command.name!.split(':').last;
@@ -225,6 +237,7 @@ Usage: fuse <command> [options]
 
   init       Create fuse.yaml for an existing Flutter app.
   prebuild   Generate android/ and ios/ from configuration.
+  generate   Update the Dart code of native modules after a contract changes.
   config     Inspect resolved configuration and native mods.
   doctor     Check the local Flutter toolchain and app setup.
   run:android  Run Android with Flutter after generating a missing project.
@@ -238,6 +251,7 @@ ${parser.usage}''';
 String _commandUsage(ArgParser parser, String name) {
   final summary = switch (name) {
     'prebuild' => 'Generate the requested native Flutter projects.',
+    'generate' => 'Update the code generated from *.native.dart contracts.',
     'config' => 'Inspect the resolved app configuration.',
     'init' => 'Create the initial Fuse configuration.',
     'build' => 'Build a Flutter app, generating a missing native project.',
@@ -354,6 +368,11 @@ Future<int> _doctor(Directory root) async {
     return 1;
   }
   stdout.writeln('Pub resolution ${packageUri.toFilePath()}');
+  final incompatible = incompatibleModules(packages);
+  incompatible.forEach(stderr.writeln);
+  if (incompatible.isEmpty) {
+    stdout.writeln('Fuse packages match fuse_cli $fuseVersion');
+  }
   return status;
 }
 

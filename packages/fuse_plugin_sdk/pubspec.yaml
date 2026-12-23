@@ -1,6 +1,6 @@
 name: fuse_plugin_sdk
 description: The typed configuration and native mod API for the Fuse Flutter prebuild tool.
-version: 0.0.5
+version: 0.1.0
 repository: https://github.com/thejoaov/flutter-fuse
 issue_tracker: https://github.com/thejoaov/flutter-fuse/issues
 topics:
@@ -10,5 +10,8 @@ environment:
   sdk: ^3.7.0
 resolution: workspace
 dependencies:
+  path: ^1.9.0
   xcode_parser: ^2.1.0
   xml: '>=6.5.0 <8.0.0'
+dev_dependencies:
+  test: ^1.25.15

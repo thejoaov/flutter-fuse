@@ -1,0 +1,401 @@
+import 'dart:io';
+
+import 'package:fuse_cli/src/compatibility.dart';
+import 'package:fuse_cli/src/config_io.dart';
+import 'package:fuse_cli/src/native_modules/contract.dart';
+import 'package:fuse_cli/src/native_modules/dart_writer.dart';
+import 'package:fuse_cli/src/native_modules/generate.dart';
+import 'package:fuse_cli/src/native_modules/kotlin_writer.dart';
+import 'package:fuse_cli/src/native_modules/native_modules.dart';
+import 'package:fuse_cli/src/native_modules/swift_writer.dart';
+import 'package:fuse_plugin_sdk/fuse_plugin_sdk.dart';
+import 'package:package_config/package_config.dart';
+import 'package:path/path.dart' as p;
+import 'package:test/test.dart';
+
+const _import = "import 'package:fuse_native/fuse_native.dart';\n";
+const _battery = '''
+$_import
+/// Reads the battery.
+@NativeModule()
+abstract class BatterySpec {
+  /// From 0 to 100.
+  Future<int?> level({bool exact = false});
+}
+''';
+const _player = '''
+$_import
+@NativeView()
+abstract class PlayerSpec {
+  String get context;
+  List<double>? get in_;
+  void onEnded(int seconds);
+  void event();
+}
+''';
+
+NativeContract _one(String members, {bool view = false}) =>
+    parseContracts(
+      '@Native${view ? 'View' : 'Module'}()\nabstract class DemoSpec {\n$members\n}',
+      path: 'demo.native.dart',
+    ).single;
+
+Matcher _fails(String message) => throwsA(
+  isA<FormatException>().having(
+    (error) => error.message,
+    'message',
+    contains(message),
+  ),
+);
+
+void main() {
+  late Directory root;
+
+  File file(String path) => File(p.join(root.path, path));
+  File write(String path, String content) =>
+      file(path)
+        ..parent.createSync(recursive: true)
+        ..writeAsStringSync(content);
+  PackageConfig packages([List<String> local = const []]) => PackageConfig([
+    for (final path in local)
+      Package(p.basename(path), Directory(p.join(root.path, path)).uri),
+  ]);
+  NativeModuleSet discover([List<String> local = const []]) =>
+      discoverNativeModules(root, packages(local));
+
+  setUp(() {
+    root = Directory.systemTemp.createTempSync('fuse_modules.');
+    write('pubspec.yaml', 'name: app\ndependencies:\n  fuse_native: any\n');
+  });
+  tearDown(() => root.deleteSync(recursive: true));
+
+  void writeBattery([String folder = 'lib/battery']) {
+    write('$folder/battery.native.dart', _battery);
+    write('$folder/Battery.swift', 'final class Battery: BatterySpec {}');
+    write(
+      '$folder/Battery.kt',
+      'package dev.app.battery\n\nclass Battery(private val context: Context) : BatterySpec',
+    );
+  }
+
+  void writePlayer() {
+    write('lib/player/player.native.dart', _player);
+    write('lib/player/Player.swift', 'struct Player: View {}');
+    write(
+      'lib/player/Player.kt',
+      'package dev.app.player\n\n@Composable\nfun Player(props: PlayerProps) {}',
+    );
+  }
+
+  group('a contract', () {
+    test('has functions with every kind of parameter', () {
+      final contract = _one('''
+  /// Joins.
+  Future<Map<String, List<int?>>> join(
+    String first, {
+    required Uint8List bytes, // a comment; with ) and }
+    String last = 'a, }b',
+    double? ratio,
+  });
+  Future<void> stop([int code = 0]);''');
+      expect(contract.name, 'Demo');
+      expect(contract.isView, isFalse);
+      final [join, stop] = contract.methods;
+      expect(join.returns!.dart, 'Map<String, List<int?>>');
+      expect(join.docs, ['/// Joins.']);
+      expect(
+        [for (final it in join.parameters) (it.name, it.named, it.optional)],
+        [
+          ('first', false, false),
+          ('bytes', true, false),
+          ('last', true, true),
+          ('ratio', true, true),
+        ],
+      );
+      expect(join.parameters[2].defaultValue, "'a, }b'");
+      expect(stop.returns, isNull);
+      expect(stop.parameters.single.defaultValue, '0');
+    });
+
+    test('ignores annotations in comments and strings', () {
+      final contracts = parseContracts('''
+/* @NativeModule() */
+const text = '@NativeModule() abstract class NoSpec {}';
+@native.NativeModule()
+abstract interface class DemoSpec { Future<int> one(); }
+''', path: 'demo.native.dart');
+      expect(contracts.single.name, 'Demo');
+    });
+
+    for (final (members, view, message) in [
+      ('int level();', false, 'demo.native.dart:3: Functions of a module'),
+      ('Future<DateTime> now();', false, 'DateTime is not supported'),
+      ('Future<Map<int, int>> all();', false, 'must be String'),
+      ('Future<int> get level;', false, 'Use a method'),
+      ('Future<int> level() async => 1;', false, 'cannot have a body'),
+      ('Future<int> _level();', false, 'cannot be private'),
+      (r'Future<int> a$b();', false, 'dollar sign'),
+      ('Future<int> a();\nFuture<int> a();', false, 'two members named a'),
+      ('Future<int> a([int b]);', false, 'b needs a default value'),
+      ('static int a = 1;', false, 'can only have methods'),
+      ('DemoSpec();', false, 'Remove the constructor'),
+      ('', false, 'has no functions'),
+      ('int level();', true, 'Properties are getters'),
+      ('String get key;', true, 'Flutter widgets already have it'),
+    ]) {
+      test('refuses "$members" in a ${view ? 'view' : 'module'}', () {
+        expect(() => _one(members, view: view), _fails(message));
+      });
+    }
+
+    test('needs an abstract class named like BatterySpec', () {
+      List<NativeContract> parse(String source) =>
+          parseContracts(source, path: 'demo.native.dart');
+      expect(
+        () => parse('@NativeModule() class ASpec {}'),
+        _fails('must be an abstract class'),
+      );
+      expect(
+        () => parse('@NativeModule() abstract class Battery {}'),
+        _fails('ending in Spec'),
+      );
+      expect(() => parse('class A {}'), _fails('Found no contract'));
+    });
+  });
+
+  group('discovery', () {
+    test('pairs a contract with the files next to it', () {
+      writeBattery();
+      writePlayer();
+      final modules = discover();
+      expect(
+        describeNativeModules(modules),
+        'Battery (iOS, Android), Player (iOS, Android)',
+      );
+      expect(modules.warnings, isEmpty);
+      expect(
+        modules.units.first.generated.path,
+        file('lib/battery/battery.g.dart').path,
+      );
+      expect(modules.androidFiles.keys, ['Battery', 'Player']);
+    });
+
+    test('uses ios/ and android/ of a local package', () {
+      const module = 'modules/battery';
+      write(
+        '$module/pubspec.yaml',
+        'name: battery\ndependencies:\n  fuse_native: any\n',
+      );
+      write('$module/lib/src/battery.native.dart', _battery);
+      write('$module/ios/Battery.swift', 'class Battery {}');
+      write('$module/android/Battery.kt', 'package a\nclass Battery');
+      write('$module/android/res/values/strings.xml', '<resources/>');
+
+      expect(discover([module]).warnings.single, contains('not in the app'));
+      write(
+        'pubspec.yaml',
+        'name: app\ndependencies:\n  fuse_native: any\n  battery: any\n',
+      );
+      final modules = discover([module]);
+      expect(modules.warnings, isEmpty);
+      expect(modules.iosEntries.single.path, file('$module/ios').path);
+      expect(modules.androidFolders.single.path, file('$module/android').path);
+      expect(modules.androidResources, hasLength(1));
+      expect(modules.androidFiles, isEmpty);
+    });
+
+    test('warns about a platform without native code', () {
+      writeBattery();
+      file('lib/battery/Battery.kt').deleteSync();
+      expect(discover().warnings.single, contains('Battery.kt is missing'));
+      expect(
+        discoverNativeModules(
+          root,
+          packages(),
+          platforms: [FusePlatform.ios],
+        ).warnings,
+        isEmpty,
+      );
+      expect(
+        dartLibrary(discover().units),
+        contains('platforms: {TargetPlatform.iOS}'),
+      );
+    });
+
+    test('explains what is missing', () {
+      writeBattery();
+      write('lib/battery/Battery.swift', 'class Other {}');
+      expect(discover, _fails('must declare "class Battery: BatterySpec"'));
+      writeBattery();
+      writeBattery('lib/other');
+      expect(discover, _fails('is also in'));
+      Directory(p.join(root.path, 'lib/other')).deleteSync(recursive: true);
+      write(
+        'pubspec.yaml',
+        'name: app\ndev_dependencies:\n  fuse_native: any\n',
+      );
+      expect(discover, _fails('flutter pub add fuse_native'));
+      file('lib/battery/Battery.swift').deleteSync();
+      file('lib/battery/Battery.kt').deleteSync();
+      write('pubspec.yaml', 'name: app\ndependencies:\n  fuse_native: any\n');
+      expect(discover, _fails('has no native code'));
+    });
+
+    test('leaves other packages with *.native.dart files alone', () {
+      write('lib/other.native.dart', 'class Unrelated {}');
+      expect(discover().units, isEmpty);
+    });
+  });
+
+  group('generated code', () {
+    test('connects a module', () {
+      writeBattery();
+      final units = discover().units;
+      final dart = dartLibrary(units);
+      expect(dart, contains('class Battery implements BatterySpec'));
+      expect(dart, contains('/// Reads the battery.\nclass Battery'));
+      expect(dart, contains('Future<int?> level({bool exact = false}) async'));
+      final swift = swiftModules(units);
+      expect(swift, contains('func level(exact: Bool) async throws -> Int?'));
+      expect(swift, contains('registerNativeModule("Battery"'));
+      expect(
+        kotlinContract(units.single),
+        allOf(
+          contains('package dev.app.battery\n'),
+          contains('suspend fun level(exact: Boolean): Long?'),
+        ),
+      );
+      expect(
+        kotlinModules(units),
+        contains('dev.app.battery.Battery(context)'),
+      );
+    });
+
+    test('connects a view, whatever its members are called', () {
+      writePlayer();
+      final units = discover().units;
+      final dart = dartLibrary(units);
+      expect(dart, contains("'context': this.context"));
+      expect(dart, contains("'event' => this.event?.call()"));
+      expect(dart, contains('required this.context, this.in_,'));
+      expect(
+        kotlinContract(units.single),
+        allOf(
+          contains('val context: String,'),
+          contains('val onEnded: (seconds: Long) -> Unit,'),
+        ),
+      );
+      expect(swiftModules(units), contains('let in_: [Double]?'));
+      expect(kotlinModules(units), contains('ComposeViewFactory("Player"'));
+    });
+
+    test('quotes the reserved words of each language', () {
+      write(
+        'lib/a.native.dart',
+        '$_import@NativeModule()\nabstract class ASpec { Future<int> repeat(int fun); }',
+      );
+      write('lib/A.swift', 'class A {}');
+      write('lib/A.kt', 'package a\nclass A');
+      final units = discover().units;
+      expect(swiftModules(units), contains('func `repeat`(fun: Int)'));
+      expect(kotlinContract(units.single), contains('fun repeat(`fun`: Long)'));
+      expect(kotlinModules(units), contains('a.A()'));
+    });
+
+    test('needs a package in Kotlin', () {
+      writeBattery();
+      write('lib/battery/Battery.kt', 'class Battery');
+      expect(
+        () => kotlinContract(discover().units.single),
+        _fails('with a package'),
+      );
+    });
+  });
+
+  group('writing', () {
+    test('touches only what changed', () {
+      writeBattery();
+      expect(writeDartModules(discover()), hasLength(1));
+      expect(writeDartModules(discover()), isEmpty);
+      final ios = Directory(p.join(root.path, 'ios'));
+      expect(writeIosModules(ios, discover()), isTrue);
+      expect(writeIosModules(ios, discover()), isFalse);
+    });
+
+    test('removes the native code with the last module', () {
+      writeBattery();
+      final ios = Directory(p.join(root.path, 'ios'));
+      final android = Directory(p.join(root.path, 'android'));
+      writeIosModules(ios, discover());
+      writeAndroidModules(android, discover());
+      final generated = file(
+        'android/app/src/main/kotlin/fuse_native/generated/FuseModules.kt',
+      );
+      expect(generated.existsSync(), isTrue);
+
+      Directory(p.join(root.path, 'lib')).deleteSync(recursive: true);
+      writeIosModules(ios, discover());
+      writeAndroidModules(android, discover());
+      expect(generated.existsSync(), isFalse);
+      expect(file('ios/FuseModules').parent.listSync(), isEmpty);
+    }, testOn: '!windows');
+
+    test('fuse generate leaves an outdated native project to prebuild', () {
+      writeBattery();
+      write('fuse.yaml', 'name: Demo\n');
+      const gradle = 'android {\n}\n';
+      write('android/app/build.gradle.kts', gradle);
+      generateNativeModules(root, packages());
+      expect(file('lib/battery/battery.g.dart').existsSync(), isTrue);
+      expect(file('android/app/build.gradle.kts').readAsStringSync(), gradle);
+      expect(
+        Directory(p.join(root.path, 'android/app/src')).existsSync(),
+        isFalse,
+      );
+      expect(
+        outdatedNativeFiles(
+          Directory(p.join(root.path, 'android')),
+          FusePlatform.android,
+          discover(),
+        ),
+        ['build.gradle.kts'],
+      );
+    });
+  });
+
+  group('versions', () {
+    test('of the same minor work together', () {
+      void sdk(String version) => write(
+        'fuse_plugin_sdk/pubspec.yaml',
+        'name: fuse_plugin_sdk\nversion: $version\n',
+      );
+      List<String> check() =>
+          incompatibleModules(packages(['fuse_plugin_sdk']), cli: '0.1.2');
+      sdk('0.1.9');
+      expect(check(), isEmpty);
+      sdk('0.2.0');
+      expect(check().single, contains('Expected fuse_plugin_sdk ^0.1.0'));
+      sdk('1.1.0');
+      expect(check(), hasLength(1));
+      expect(incompatibleModules(packages(), cli: '0.1.2'), isEmpty);
+    });
+
+    test('of this repository share one minor', () {
+      final folder = Directory('..').listSync().whereType<Directory>().where(
+        (package) => File(p.join(package.path, 'pubspec.yaml')).existsSync(),
+      );
+      final series = fuseVersion.split('.').take(2).join('.');
+      for (final package in folder) {
+        final spec = readPubspec(package);
+        expect(spec['version'], startsWith('$series.'), reason: package.path);
+        for (final MapEntry(:key, :value)
+            in objectMap(spec['dependencies'], 'dependencies').entries) {
+          if (key.startsWith('fuse_')) {
+            expect(value, startsWith('^$series.'), reason: package.path);
+          }
+        }
+      }
+      expect(readPubspec(Directory.current)['version'], fuseVersion);
+    });
+  });
+}

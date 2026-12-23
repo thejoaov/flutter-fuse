@@ -15,7 +15,7 @@ Fuse was inspired by Expo Prebuild and aims to match its SDK 58 features whereve
 In a Flutter app, add [fuse_cli](https://pub.dev/packages/fuse_cli) as a development dependency and create the configuration.
 
 ```sh
-flutter pub add 'dev:fuse_cli@^0.0.5'
+flutter pub add 'dev:fuse_cli@^0.1.0'
 dart run fuse_cli init
 ```
 
@@ -34,6 +34,7 @@ Commit the app config, plugin sources and assets the app needs to regenerate its
 - [Getting started](docs/getting-started.md)
 - [Adopt Fuse in an existing app](docs/adopting-fuse.md)
 - [Configuration reference](docs/configuration.md)
+- [Native modules and views](docs/native-modules.md)
 - [Writing Dart config plugins](docs/writing-plugins.md)
 
 ## Commands
@@ -42,6 +43,7 @@ Commit the app config, plugin sources and assets the app needs to regenerate its
 | ---------------------------------- | ------------------------------------------------------------------------------------------------- |
 | `init`                             | Create `fuse.yaml`. Use `--import` to read basic settings from existing projects.                 |
 | `prebuild`                         | Recreate the requested native projects. Use `--no-clean` to layer changes on an existing project. |
+| `generate`                         | Update the code generated from native module contracts.                                            |
 | `config --type prebuild --json`    | Print resolved settings and registered mod information as JSON.                                   |
 | `config --type introspect`         | Evaluate supported providers in memory.                                                           |
 | `doctor`                           | Show the toolchain and selected configuration.                                                    |
@@ -89,6 +91,8 @@ Static configs accept plugin references by name, relative Dart path or package U
 
 Use [`fuse_widgets`](packages/fuse_widgets/README.md) to add home screen widgets. Draw them in Flutter or point at a Swift or Kotlin file, per platform. See the [widgets example](examples/widgets).
 
+Use [`fuse_native`](packages/fuse_native/README.md) to write Swift and Kotlin next to your Dart code and use them as a Dart class or a widget. See the [native modules guide](docs/native-modules.md).
+
 Fuse discovers `lib/fuse_plugin.dart` in resolved native Pub dependencies that support a selected platform. An explicit registration for the same package takes precedence. To disable discovery for a package, list its name under `autolinking.exclude`. Android permissions can use short names such as `CAMERA` or fully qualified names.
 
 Fuse loads `.env`, `.env.<mode>`, `.env.local` and `.env.<mode>.local` before evaluating the app config. Later files take precedence and the inherited environment takes priority. Builds default to `production`. Other commands default to `development`. Set `FUSE_ENV` to select one of those modes or `test`, which skips `.env.local`. Set `FUSE_NO_DOTENV=1` to skip dotenv loading.
@@ -100,6 +104,7 @@ Plugin code runs on the host under the current user. Review it as you would any 
 Fuse uses Flutter SDK templates, Pub dependencies and Dart plugins. See the [plugin SDK guide](packages/fuse_plugin_sdk/README.md) for provider support.
 
 - Targeted Flutter stable series are 3.50 and 3.47. Outside those series Fuse reports a warning.
+- Fuse packages of the same minor version work together. For example, `fuse_widgets` 0.1.3 works with `fuse_cli` 0.1.0. Another minor may work, but `prebuild` and `doctor` warn about it.
 - Clean runs replace selected native directories. An error after generation starts can leave partial results. Fuse reports the recovery directory containing the previous native folders from that run. Move those folders back manually if needed. They are under `.dart_tool/fuse/`, so recover them before running a tool that clears `.dart_tool/`.
 - Incremental runs can retain stale plugin changes. Run clean generation to remove them.
 - The default native template comes from `flutter create`. Override it with a compatible local tarball, GitHub repository or pub.dev package name. Use name@version for an exact Pub version.

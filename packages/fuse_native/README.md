@@ -1,0 +1,65 @@
+<p>
+  <img alt="Fuse" src="https://raw.githubusercontent.com/thejoaov/flutter-fuse/main/assets/icon.png" width="64" height="64">
+</p>
+
+# Fuse native
+
+Write Swift and Kotlin next to your Dart code, and use them as a Dart class or a widget. [Fuse](https://pub.dev/packages/fuse_cli) generates the code that connects both sides.
+
+```sh
+flutter pub add fuse_native dev:fuse_cli
+```
+
+Describe the interface in Dart:
+
+```dart
+// lib/battery/battery.native.dart
+import 'package:fuse_native/fuse_native.dart';
+
+@NativeModule()
+abstract class BatterySpec {
+  Future<int> level();
+}
+```
+
+Implement it in `Battery.swift` and `Battery.kt`, in the same folder:
+
+```swift
+import UIKit
+
+final class Battery: BatterySpec {
+  func level() -> Int {
+    UIDevice.current.isBatteryMonitoringEnabled = true
+    return Int(UIDevice.current.batteryLevel * 100)
+  }
+}
+```
+
+```kotlin
+package com.example.battery
+
+import android.content.Context
+import android.os.BatteryManager
+
+class Battery(private val context: Context) : BatterySpec {
+    override suspend fun level(): Long =
+        context.getSystemService(BatteryManager::class.java)
+            .getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).toLong()
+}
+```
+
+Run `dart run fuse_cli prebuild` and call it:
+
+```dart
+import 'battery/battery.g.dart';
+
+final level = await const Battery().level();
+```
+
+Use `@NativeView()` to turn a SwiftUI view and a composable into one Flutter widget, with properties and events. The [native modules guide](https://github.com/thejoaov/flutter-fuse/blob/main/docs/native-modules.md) covers views, supported types and local modules. See also the [complete example](https://github.com/thejoaov/flutter-fuse/tree/main/examples/native_modules).
+
+This package needs an app that generates its native projects with Fuse. It requires Flutter 3.29 and iOS 13 or later. Views need Kotlin 2.0 or later.
+
+## Versions
+
+Use the same minor version of every Fuse package. For example, any 0.1.x of `fuse_native` works with any 0.1.x of `fuse_cli`.

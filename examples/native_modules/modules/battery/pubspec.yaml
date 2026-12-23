@@ -1,0 +1,8 @@
+name: battery
+publish_to: none
+environment:
+  sdk: ^3.7.0
+dependencies:
+  flutter:
+    sdk: flutter
+  fuse_native: ^0.1.0
