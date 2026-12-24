@@ -1,0 +1,128 @@
+---
+title: Configurar o app
+description: Onde fica a configuração, o que acontece com o que você não define e as opções que a maioria dos apps precisa.
+---
+
+Coloque um arquivo de configuração ao lado do `pubspec.yaml`. O Fuse usa o primeiro que encontrar: `fuse.yaml`, `fuse.yml`, `fuse.toml` ou `fuse.json`.
+
+<Tabs items={['YAML', 'TOML', 'JSON']}>
+<Tab value="YAML">
+
+```yaml title="fuse.yaml"
+name: Fuse Demo
+scheme: fusedemo
+android:
+  package: dev.example.fusedemo
+ios:
+  bundleIdentifier: dev.example.fusedemo
+```
+
+</Tab>
+<Tab value="TOML">
+
+```toml title="fuse.toml"
+name = "Fuse Demo"
+scheme = "fusedemo"
+
+[android]
+package = "dev.example.fusedemo"
+
+[ios]
+bundleIdentifier = "dev.example.fusedemo"
+```
+
+</Tab>
+<Tab value="JSON">
+
+```json title="fuse.json"
+{
+  "name": "Fuse Demo",
+  "scheme": "fusedemo",
+  "android": { "package": "dev.example.fusedemo" },
+  "ios": { "bundleIdentifier": "dev.example.fusedemo" }
+}
+```
+
+</Tab>
+</Tabs>
+
+Depois de uma mudança, rode `dart run fuse_cli prebuild`. O Fuse avisa quando não conhece uma chave e mostra o caminho completo dela, então um erro de digitação não passa despercebido. Para calcular valores, adicione uma [configuração em Dart](./dart-config.mdx).
+
+Os exemplos abaixo cobrem o mais comum. [Campos da configuração](./fields.mdx) lista tudo.
+
+## Ícones e tela de abertura [#icons-and-splash-screen]
+
+```yaml title="fuse.yaml"
+icon: assets/icon.png
+splash:
+  image: assets/splash.png
+  backgroundColor: '#7B64F7'
+  dark:
+    image: assets/splash_dark.png
+    backgroundColor: '#181529'
+android:
+  adaptiveIcon:
+    foregroundImage: assets/icon_foreground.png
+    monochromeImage: assets/icon_mono.png
+    backgroundColor: '#7B64F7'
+ios:
+  icon:
+    light: assets/icon.png
+    dark: assets/icon_dark.png
+    tinted: assets/icon_tinted.png
+```
+
+O Fuse cria todos os tamanhos. Os caminhos começam na pasta do app, e as imagens também podem ser URLs. O Android 12 e os mais novos mostram a imagem de abertura no centro da tela de abertura do sistema.
+
+## Permissões [#permissions]
+
+```yaml title="fuse.yaml"
+android:
+  permissions: [CAMERA]
+  blockedPermissions: [RECORD_AUDIO]
+ios:
+  infoPlist:
+    NSCameraUsageDescription: Take a profile photo.
+```
+
+O `blockedPermissions` remove uma permissão que uma dependência adiciona. O app continua pedindo a permissão enquanto roda.
+
+## Links que abrem o app [#links-that-open-the-app]
+
+```yaml title="fuse.yaml"
+scheme: fusedemo
+android:
+  intentFilters:
+    - action: VIEW
+      autoVerify: true
+      category: [DEFAULT, BROWSABLE]
+      data:
+        scheme: https
+        host: example.com
+        pathPrefix: /invite
+ios:
+  associatedDomains: ['applinks:example.com']
+```
+
+O `scheme` abre links como `fusedemo://home`. O resto abre `https://example.com/invite` no app, desde que o seu site publique os arquivos de associação que o Android e o iOS pedem.
+
+## Nome e textos traduzidos [#translated-name-and-strings]
+
+```yaml title="fuse.yaml"
+locales:
+  pt-BR:
+    android:
+      app_name: Demonstração
+    ios:
+      CFBundleDisplayName: Demonstração
+      NSCameraUsageDescription: Tire uma foto de perfil.
+  es: assets/locales/es.json
+```
+
+Um idioma também pode apontar para um arquivo JSON com o mesmo conteúdo.
+
+As outras chaves em `android` viram recursos de texto. Para os textos do app no iOS, coloque um mapa em `ios` com a chave `Localizable.strings`.
+
+## Versão e número de build [#version-and-build-number]
+
+Não defina `version` e o Fuse mantém os valores que o Flutter preenche, então `pubspec.yaml`, `--build-name` e `--build-number` funcionam como sempre, inclusive no CI. Se você definir `version`, `android.versionCode` ou `ios.buildNumber`, o Fuse escreve exatamente esse valor.

@@ -1,0 +1,60 @@
+---
+title: Update the data
+description: Decide when to redraw a widget, schedule changes and clear it.
+---
+
+A widget keeps its last drawing until your app calls `update`. The system never asks your app for a new one.
+
+## Update when the data changes
+
+Call `update` next to the code that saves the data, and once when the app starts, in case the last call did not finish:
+
+```dart title="lib/streak/streak_repository.dart"
+import 'streak_widget.dart';
+
+class StreakRepository {
+  int days = 0;
+
+  Future<void> checkIn() async {
+    days++;
+    // Save it first, then draw it.
+    await streakWidget.update(days);
+  }
+}
+```
+
+When calls overlap, only the last one is sure to be drawn, so you do not need to wait between them.
+
+## Schedule changes you know
+
+A streak goes back to zero at midnight, and the app may be closed then. Give `update` the drawings that come later:
+
+```dart title="lib/streak/streak_schedule.dart"
+import 'streak_widget.dart';
+
+Future<void> showToday(int days) {
+  final now = DateTime.now();
+  final midnight = DateTime(now.year, now.month, now.day + 1);
+  return streakWidget.update(days, later: {midnight: 0});
+}
+```
+
+The app draws all of them now, and the system switches at each time. Android can be late to save battery.
+
+## Clear it
+
+Remove the drawing when the person signs out. The widget goes back to its `placeholder`:
+
+```dart title="lib/account/sign_out.dart"
+import '../streak/streak_widget.dart';
+
+Future<void> signOut() => streakWidget.clear();
+```
+
+## From the background
+
+`update` draws with Flutter, so it needs an engine with a view. Call it from the running app. A background isolate, such as one from a push notification, has no view and the call throws a `StateError`. Use `later` for what you can predict, or a [native widget](./native.mdx) that loads its own data.
+
+## Platforms without a drawing
+
+Where the widget has no `.dart` source, `update` and `clear` do nothing. The same code runs everywhere.

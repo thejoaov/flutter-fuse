@@ -1,0 +1,77 @@
+---
+title: Quick start
+description: Create a Flutter app, generate its native projects with Fuse and run it.
+---
+
+You will create an app whose `android/` and `ios/` folders come from a config file.
+
+You need a Flutter SDK. Android builds need the Android toolchain, and iOS builds need macOS with Xcode. `flutter doctor` tells you what is missing.
+
+## Install Fuse
+
+```sh
+flutter create --platforms=android,ios fuse_demo
+cd fuse_demo
+flutter pub add 'dev:fuse_cli@^0.1.0'
+```
+
+## Create the config
+
+```sh
+dart run fuse_cli init
+```
+
+`init` writes `fuse.yaml` with a name and IDs based on your package name. Change them to the ones you want:
+
+```yaml title="fuse.yaml"
+name: Fuse Demo
+android:
+  package: dev.example.fusedemo
+ios:
+  bundleIdentifier: dev.example.fusedemo
+```
+
+## Generate the native projects
+
+```sh
+dart run fuse_cli prebuild --platform android
+```
+
+This replaces `android/` with a project generated from your Flutter SDK and your config. On macOS, use `--platform ios` for iOS, or leave the option out for both.
+
+## Run the app
+
+Connect a device or start an emulator, then:
+
+```sh
+flutter devices
+dart run fuse_cli run:android -d DEVICE_ID
+```
+
+Use `run:ios` for iOS. You can leave `-d` out when only one device of that platform is connected.
+
+## Change something
+
+Change `name` in `fuse.yaml` and run the prebuild again. The launcher shows the new name after the next run.
+
+<Callout type="info">
+  `run` and `build` generate a native project only when its folder is missing. After you change
+  `fuse.yaml` or a plugin, run `prebuild` yourself.
+</Callout>
+
+## Keep the folders out of Git
+
+You can now treat the native folders as output. Commit `fuse.yaml`, your plugins and your assets, and ignore the rest:
+
+```text title=".gitignore"
+/android/
+/ios/
+```
+
+Do this once a clean checkout can build the app.
+
+## Next
+
+- [Configure the app](./configuration/index.mdx)
+- [See every command](./commands.mdx)
+- [Add a home screen widget](./widgets/index.mdx)

@@ -1,0 +1,87 @@
+---
+title: Draw in Flutter
+description: Adapt a widget to its size, to dark mode and to tinted home screens.
+---
+
+The system does not run Flutter on the home screen. When you call `update`, your app draws the widget as an image for every size, in light and dark, and the system shows the right one. Everything on this page follows from that.
+
+## Adapt to the size
+
+`builder` receives the size it draws for:
+
+```dart title="lib/streak/sized_widget.dart"
+import 'package:flutter/widgets.dart';
+import 'package:fuse_widgets/fuse_widgets.dart';
+
+final sizedWidget = FuseWidget<int>(
+  name: 'Sized',
+  builder: (context, days, size) {
+    final number = Text('$days', style: const TextStyle(fontSize: 34));
+    return switch (size) {
+      FuseWidgetSize.small => Center(child: number),
+      FuseWidgetSize.medium => Row(
+        spacing: 16,
+        children: [number, const Text('days in a row')],
+      ),
+      FuseWidgetSize.large => Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [number, const Text('days in a row')],
+      ),
+    };
+  },
+);
+```
+
+`MediaQuery.sizeOf(context)` has the exact size in points. The `sizes` field in `fuse.yaml` says which sizes people can add.
+
+## Set the background
+
+Use `background` and `darkBackground`, and keep the background out of `builder`:
+
+```dart title="lib/streak/colored_widget.dart"
+import 'package:flutter/widgets.dart';
+import 'package:fuse_widgets/fuse_widgets.dart';
+
+final coloredWidget = FuseWidget<int>(
+  name: 'Colored',
+  background: const Color(0xFFF3F0FF),
+  darkBackground: const Color(0xFF181529),
+  padding: const EdgeInsets.all(20),
+  builder: (context, days, size) => Center(child: Text('$days')),
+);
+```
+
+On a tinted or clear home screen, iOS replaces the background and paints your drawing in one color. If `builder` paints a background, the whole widget becomes a solid block. In the same mode, use opacity to tell a shape from its track, since both get the same color.
+
+## Bring your own theme
+
+`builder` runs outside the widget tree of your app, so `Theme.of`, localizations and providers are not there. Wrap what you return in what it needs. `MediaQuery.platformBrightnessOf(context)` says whether it draws for light or dark:
+
+```dart title="lib/streak/themed_widget.dart"
+import 'package:flutter/material.dart';
+import 'package:fuse_widgets/fuse_widgets.dart';
+
+final themedWidget = FuseWidget<int>(
+  name: 'Themed',
+  builder: (context, days, size) => Theme(
+    data: ThemeData(brightness: MediaQuery.platformBrightnessOf(context)),
+    child: Center(child: Chip(label: Text('$days days'))),
+  ),
+);
+```
+
+## Describe it for screen readers
+
+A screen reader cannot read an image. Return a sentence in `semanticLabel`, as in [the first widget](./index.mdx#draw-the-widget).
+
+## Open a screen of the app
+
+A tap anywhere opens `url`. Handle it like any other [link to your app](../configuration/index.mdx#links-that-open-the-app). Without a `url`, a tap opens the app.
+
+## What a drawing cannot do
+
+- Animate or scroll. iOS may fade between two drawings.
+- Hold buttons. The whole widget is one tap target.
+- Load for long. Only the first frame is drawn, and it waits up to five seconds for images.
+
+If you need one of these, [write that platform in Swift or Kotlin](./native.mdx).

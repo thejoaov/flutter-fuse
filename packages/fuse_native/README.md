@@ -6,6 +6,8 @@
 
 Write Swift and Kotlin next to your Dart code, and use them as a Dart class or a widget. [Fuse](https://pub.dev/packages/fuse_cli) generates the code that connects both sides.
 
+**[Read the documentation](https://thejoaov.github.io/flutter-fuse/en/docs/native-modules/)**
+
 ```sh
 flutter pub add fuse_native dev:fuse_cli
 ```
@@ -56,7 +58,7 @@ import 'battery/battery.g.dart';
 final level = await const Battery().level();
 ```
 
-Use `@NativeView()` to turn a SwiftUI view and a composable into one Flutter widget, with properties and events. The [native modules guide](https://github.com/thejoaov/flutter-fuse/blob/main/docs/native-modules.md) covers views, supported types and local modules. See also the [complete example](https://github.com/thejoaov/flutter-fuse/tree/main/examples/native_modules).
+Use `@NativeView()` to turn a SwiftUI view and a composable into one Flutter widget, with properties and events. See the documentation for [views](https://thejoaov.github.io/flutter-fuse/en/docs/native-modules/views/), [supported types](https://thejoaov.github.io/flutter-fuse/en/docs/native-modules/types/) and [local modules](https://thejoaov.github.io/flutter-fuse/en/docs/native-modules/local-modules/), or the [complete example](https://github.com/thejoaov/flutter-fuse/tree/main/examples/native_modules).
 
 This package needs an app that generates its native projects with Fuse. It requires Flutter 3.29 and iOS 13 or later. Views need Kotlin 2.0 or later.
 

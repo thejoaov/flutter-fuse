@@ -1,0 +1,39 @@
+---
+title: Compilar seus próprios arquivos nativos
+description: Adicione arquivos Swift, Kotlin e Java do app aos projetos gerados.
+---
+
+Um plugin pode adicionar código nativo ao app, como uma classe que configura um SDK. Os arquivos ficam nas suas pastas e são compilados dali, e o próximo prebuild substitui só o que o plugin adicionou antes.
+
+```dart title="plugins/native_code.dart"
+import 'dart:io';
+
+import 'package:fuse_cli/config.dart';
+
+ConfigPlugin createPlugin() => (config, mods, options) {
+  mods.withIosSources(
+    'my_plugin',
+    (context) => IosSources.collect(context.projectRoot, [
+      Directory('${context.projectRoot.path}/native/ios'),
+    ], owner: 'my_plugin'),
+  );
+  mods.withAndroidSources(
+    'my_plugin',
+    (context) => [
+      AndroidSources(
+        folders: [Directory('${context.projectRoot.path}/native/android')],
+        dependencies: ['androidx.browser:browser:1.8.0'],
+      ),
+    ],
+  );
+  return config;
+};
+```
+
+O primeiro argumento marca o que pertence ao seu plugin. Use o nome dele e chame cada método uma vez por plugin.
+
+Para chamar o código a partir do Dart, use um [módulo nativo](../native-modules/index.mdx), que não precisa de plugin.
+
+## Mude o projeto do Xcode [#change-the-xcode-project]
+
+Para outras mudanças, como um novo target, use o `XcodeEditor` dentro do `withXcodeProject`. Ele marca os objetos que adiciona e os substitui no próximo prebuild. A [API do `fuse_plugin_sdk`](https://pub.dev/documentation/fuse_plugin_sdk/latest/) lista os métodos, e o [`fuse_widgets`](https://github.com/thejoaov/flutter-fuse/blob/main/packages/fuse_widgets/lib/src/ios_widget.dart) o usa para adicionar extensões de widget.

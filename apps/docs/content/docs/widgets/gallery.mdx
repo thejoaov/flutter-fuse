@@ -1,0 +1,50 @@
+---
+title: Show a preview in the gallery
+description: Give people a sample of the widget before they add it.
+---
+
+People choose a widget from a gallery, before your app has drawn anything. `preview` gives the gallery a picture:
+
+```yaml title="fuse.yaml"
+widgets:
+  - name: Streak
+    sizes: [medium, small]
+    preview:
+      medium:
+        light: assets/widgets/streak_medium.png
+        dark: assets/widgets/streak_medium_dark.png
+      small: assets/widgets/streak_small.png
+    ios: lib/streak/streak_widget.dart
+    android: lib/streak/streak_widget.dart
+```
+
+`preview: assets/widgets/streak.png` is short for the first size.
+
+## Make the picture
+
+Draw the whole widget, background included, with square corners and made-up data. The system rounds the corners and crops a picture with other proportions. Three pixels per point is enough:
+
+| Size | Pixels |
+| --- | --- |
+| `medium` | About 1050 by 510 |
+| `small` | About 510 by 510 |
+
+These are the four pictures of the [example app](https://github.com/thejoaov/flutter-fuse/tree/main/examples/widgets/assets):
+
+<WidgetSamples all small="The small sample, light and dark" medium="The medium sample, light and dark" />
+
+## What people see
+
+| System | Before the first drawing, or after `clear` | After it |
+| --- | --- | --- |
+| iOS | The sample of each size | The last drawing |
+| Android 15 and later | The sample of the first size | The last drawing |
+| Android 14 and earlier | The sample of the first size | The same sample |
+
+The sample never appears on the home screen, where an empty widget shows its `placeholder`.
+
+Galleries can be behind the widget. Android accepts about two new drawings an hour, and iOS keeps its picture for about two minutes.
+
+## Native widgets
+
+A Swift widget draws its own sample in `getSnapshot`. A Kotlin widget uses `preview`, unless it brings its own `appwidget-provider` XML.

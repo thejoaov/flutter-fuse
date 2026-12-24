@@ -1,0 +1,16 @@
+{
+  "pages": [
+    "---Start---",
+    "index",
+    "quick-start",
+    "existing-app",
+    "---Build---",
+    "configuration",
+    "widgets",
+    "native-modules",
+    "plugins",
+    "---Look up---",
+    "commands",
+    "versions"
+  ]
+}

@@ -1,0 +1,86 @@
+---
+title: Escolher um mod
+description: Os arquivos que um plugin pode mudar e a ordem das mudanças.
+---
+
+Um mod recebe o conteúdo de um arquivo nativo e retorna o novo conteúdo. Escolha o do seu arquivo. Arquivos estruturados chegam como dados, então você não precisa interpretar texto.
+
+## Mods com método próprio [#mods-with-their-own-method]
+
+| Método de `mods` | Arquivo | Você recebe |
+| --- | --- | --- |
+| `withInfoPlist` | `Info.plist` | Um mapa |
+| `withEntitlements` | Os entitlements do app | Um mapa |
+| `withXcodeProject` | O projeto do Xcode | Um projeto já interpretado |
+| `withAppDelegate` | `AppDelegate` | Texto |
+| `withPodfile` | `Podfile` | Texto |
+| `withAndroidManifest` | `AndroidManifest.xml` | Um documento XML |
+| `withAppBuildGradle` | `app/build.gradle.kts` | Texto |
+| `withGradleProperties` | `gradle.properties` | Um mapa de textos |
+
+## Outros arquivos [#other-files]
+
+Passe uma chave de `NativeMods` para o `withMod`:
+
+| Chave | Arquivo | Você recebe |
+| --- | --- | --- |
+| `projectBuildGradle` | `build.gradle.kts` | Texto |
+| `settingsGradle` | `settings.gradle.kts` | Texto |
+| `strings`, `colors`, `colorsNight`, `styles` | Recursos do Android | Um documento XML |
+| `mainActivity`, `mainApplication` | As classes do Android | Texto |
+| `podfileProperties` | `Podfile.properties.json` | Um mapa |
+
+```dart title="plugins/kotlin_style.dart"
+import 'package:fuse_cli/config.dart';
+
+ConfigPlugin createPlugin() => (config, mods, options) {
+  mods.withGradleProperties((properties, context) {
+    properties['kotlin.code.style'] = 'official';
+    return properties;
+  });
+  mods.withMod(NativeMods.settingsGradle, (settings, context) {
+    const line = 'enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")';
+    return settings.contains(line) ? settings : '$settings\n$line\n';
+  });
+  return config;
+};
+```
+
+Para qualquer outro arquivo de texto que já existe no projeto nativo, use `withTextFile` com o caminho dele.
+
+## Saiba onde você está [#know-where-you-are]
+
+O segundo argumento, `context`, tem a plataforma, as pastas do app e do projeto nativo, o arquivo atual, a configuração final e os resultados dos mods que já rodaram.
+
+## A ordem das mudanças [#the-order-of-changes]
+
+O Fuse roda uma plataforma em três passos:
+
+1. `withDangerousMod`, para acesso direto aos arquivos antes de tudo.
+2. Os mods acima, um arquivo por vez.
+3. `withFinalizedMod`, para acesso direto aos arquivos depois de tudo.
+
+O primeiro e o último passo não rodam no [`config --type introspect`](../commands.mdx#config), então prefira os mods do meio.
+
+<Callout type="info">
+  No mesmo arquivo, o mod registrado por último roda primeiro. Se dois mods definem a mesma chave, vale o que foi registrado primeiro.
+</Callout>
+
+Para rodar código em volta dos mods registrados antes do seu, use `withBaseMod`. O terceiro argumento, `next`, roda esses mods:
+
+```dart title="plugins/log_plist.dart"
+import 'package:fuse_cli/config.dart';
+
+ConfigPlugin createPlugin() => (config, mods, options) {
+  mods.withBaseMod(NativeMods.infoPlist, (plist, context, next) async {
+    final result = await next(plist);
+    result.remove('NSMicrophoneUsageDescription');
+    return result;
+  });
+  return config;
+};
+```
+
+## Um arquivo que o Fuse não conhece [#a-file-fuse-does-not-know]
+
+Defina um `ModKey` e dê a ele um `ModProvider`, que lê e escreve o arquivo. Outros plugins podem então registrar mods na sua chave. A [API do `fuse_plugin_sdk`](https://pub.dev/documentation/fuse_plugin_sdk/latest/) descreve os dois.

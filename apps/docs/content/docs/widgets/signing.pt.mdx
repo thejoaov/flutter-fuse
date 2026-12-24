@@ -1,0 +1,41 @@
+---
+title: Assinar widgets do iOS para publicar
+description: Configure os App IDs, o App Group e os perfis de provisionamento dos seus widgets.
+---
+
+No iOS, cada widget é uma extensão do app com o próprio App ID. Um build para a App Store precisa de todos assinados.
+
+## Com assinatura automática [#with-automatic-signing]
+
+Defina o seu time no `fuse.yaml`, rode o prebuild e gere o archive. O Xcode registra os App IDs e o App Group, e cria os perfis.
+
+```yaml title="fuse.yaml"
+ios:
+  bundleIdentifier: com.example.app
+  appleTeamId: ABCDE12345
+```
+
+## Com perfis manuais [#with-manual-profiles]
+
+Um job de CI que usa os próprios perfis precisa de um para o app e um para cada widget. Para um app `com.example.app` com um widget chamado `Streak`:
+
+1. No portal Apple Developer, registre o App Group `group.com.example.app`.
+2. Registre os App IDs `com.example.app` e `com.example.app.StreakWidget`. Ative App Groups nos dois e escolha o grupo.
+3. Crie um perfil App Store para cada App ID.
+4. Liste os dois nas opções de exportação:
+
+```xml title="ExportOptions.plist"
+<key>provisioningProfiles</key>
+<dict>
+  <key>com.example.app</key>
+  <string>Example App Store</string>
+  <key>com.example.app.StreakWidget</key>
+  <string>Example Streak App Store</string>
+</dict>
+```
+
+<Callout type="warn">
+  Mudar o nome de um widget muda o App ID. Você precisa de um perfil novo, e as pessoas perdem o widget que tinham na tela de início.
+</Callout>
+
+Os widgets do Android fazem parte do app e não precisam de outra assinatura.

@@ -1,0 +1,84 @@
+---
+title: Show a native view
+description: Turn a SwiftUI view and a composable into one Flutter widget.
+---
+
+A view works like a [module](./index.mdx), with a contract and one file per platform. The result is a widget.
+
+Views need Kotlin 2.0 or later. Fuse adds the Compose compiler, UI, Foundation and Material 3.
+
+## Describe the view
+
+Getters are properties, and `void` methods are events:
+
+```dart title="lib/player/player.native.dart"
+import 'package:fuse_native/fuse_native.dart';
+
+@NativeView()
+abstract class PlayerSpec {
+  String get title;
+  int get duration;
+  void onEnded(int seconds);
+}
+```
+
+## Draw it
+
+Fuse generates `PlayerProps` for each platform, with the properties and the events:
+
+```swift title="lib/player/Player.swift"
+import SwiftUI
+
+struct Player: View {
+  let props: PlayerProps
+
+  var body: some View {
+    Button(props.title) { props.onEnded(props.duration) }
+  }
+}
+```
+
+```kotlin title="lib/player/Player.kt"
+package com.example.player
+
+import androidx.compose.material3.Button
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+
+@Composable
+fun Player(props: PlayerProps) {
+    Button(onClick = { props.onEnded(props.duration) }) { Text(props.title) }
+}
+```
+
+## Use the widget
+
+Run `dart run fuse_cli prebuild`, then:
+
+```dart title="lib/player/player_card.dart"
+import 'package:flutter/widgets.dart';
+
+import 'player.g.dart';
+
+class PlayerCard extends StatelessWidget {
+  const PlayerCard({super.key, required this.title});
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    height: 200,
+    child: Player(
+      title: title,
+      duration: 30,
+      onEnded: (seconds) => debugPrint('Ended at $seconds'),
+    ),
+  );
+}
+```
+
+Flutter decides the size, so give the view a bounded width and height. For a whole native screen, make it the body of a route.
+
+When a property changes, the view updates and keeps its state. You can show as many as you want, but each one is a platform view, so a long list of them costs more than the same list in Flutter.
+
+To use other versions of Compose, declare them in the Gradle file with a [plugin](../plugins/index.mdx).

@@ -3,6 +3,7 @@ description: Home screen widgets for Flutter apps built with Fuse. Draw them in 
 version: 0.1.0
 repository: https://github.com/thejoaov/flutter-fuse
 issue_tracker: https://github.com/thejoaov/flutter-fuse/issues
+documentation: https://thejoaov.github.io/flutter-fuse/en/docs/widgets/
 topics:
   - flutter
   - prebuild

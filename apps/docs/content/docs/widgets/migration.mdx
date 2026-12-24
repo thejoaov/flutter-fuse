@@ -1,0 +1,28 @@
+---
+title: Move from fuse_widgets 0.0.3
+description: Change the widget list to one name and one source per platform.
+---
+
+Version 0.0.3 took a folder per widget. Now each widget has a `name` and one source per platform.
+
+Before:
+
+```yaml title="fuse.yaml"
+widgets:
+  - ./widgets/streak
+```
+
+After:
+
+```yaml title="fuse.yaml"
+widgets:
+  - name: Streak
+    ios: widgets/streak/ios
+    android:
+      source: widgets/streak/android/kotlin
+      resources: widgets/streak/android/res
+```
+
+Keep the name of the Xcode target you had. The App ID stays the same, and people keep the widgets they already added.
+
+Your native code does not change. To replace it with a drawing, point to a [`.dart` file](./index.mdx) instead.

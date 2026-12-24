@@ -1,0 +1,28 @@
+---
+title: Sair do fuse_widgets 0.0.3
+description: Troque a lista de widgets por um nome e uma fonte por plataforma.
+---
+
+A versão 0.0.3 usava uma pasta por widget. Agora cada widget tem um `name` e uma fonte por plataforma.
+
+Antes:
+
+```yaml title="fuse.yaml"
+widgets:
+  - ./widgets/streak
+```
+
+Depois:
+
+```yaml title="fuse.yaml"
+widgets:
+  - name: Streak
+    ios: widgets/streak/ios
+    android:
+      source: widgets/streak/android/kotlin
+      resources: widgets/streak/android/res
+```
+
+Mantenha o nome do target do Xcode que você tinha. O App ID continua o mesmo, e as pessoas mantêm os widgets que já adicionaram.
+
+O seu código nativo não muda. Para trocar por um desenho, aponte para um [arquivo `.dart`](./index.mdx).

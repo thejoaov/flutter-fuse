@@ -1,0 +1,10 @@
+{
+  "title": "Native modules",
+  "pages": [
+    "index",
+    "views",
+    "types",
+    "local-modules",
+    "workflow"
+  ]
+}

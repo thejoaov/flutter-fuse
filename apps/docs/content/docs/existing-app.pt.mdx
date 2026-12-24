@@ -1,0 +1,81 @@
+---
+title: Usar o Fuse em um app existente
+description: Leve suas mudanças nativas para um arquivo de configuração sem perder nenhuma.
+---
+
+O prebuild substitui `ios/` e `android/`. Em um app com mudanças nativas, leve essas mudanças para o Fuse antes e compare o resultado com o que você tem.
+
+<Callout type="warn">
+  Faça commit ou backup das duas pastas nativas antes de começar, inclusive dos arquivos gerados que o Git ignora.
+</Callout>
+
+## Liste o que você mudou [#list-what-you-changed]
+
+Procure flavors, configurações de assinatura, SDKs nativos, entitlements, targets extras no Xcode e código no `AppDelegate` ou na `MainActivity`. Tudo dessa lista precisa de um novo lugar antes do primeiro prebuild limpo.
+
+## Importe o básico [#import-the-basic-settings]
+
+[Instale o `fuse_cli`](./quick-start.mdx#install-fuse) e rode:
+
+```sh
+dart run fuse_cli init --import
+```
+
+Isso cria o `fuse.yaml` com os valores que ele reconhece na estrutura padrão do Flutter:
+
+| Plataforma | O que é importado |
+| --- | --- |
+| Android | O `applicationId` e o nome no manifesto, quando são valores literais, e os ícones que o manifesto usa. |
+| iOS | O bundle identifier do projeto Runner, o `CFBundleDisplayName` quando é literal e o conjunto de ícones do app. |
+
+Os ícones vão para `fuse-assets/`. Confira os IDs, principalmente se o Gradle calcula o valor ou se o Xcode usa um por configuração de build. O app ainda não pode ter uma configuração do Fuse.
+
+## Leve o resto [#move-the-rest]
+
+| Você tem | Leve para |
+| --- | --- |
+| Uma permissão, esquema de URL, entitlement ou opção de build | Um [campo da configuração](./configuration/fields.mdx) |
+| Qualquer outra edição em um arquivo nativo | Um [plugin](./plugins/index.mdx) |
+| Código seu em Swift ou Kotlin | Um [módulo nativo](./native-modules/index.mdx), ou [arquivos compilados por um plugin](./plugins/native-sources.mdx) |
+| Um widget da tela de início | [`fuse_widgets`](./widgets/native.mdx) |
+| Um projeto nativo diferente desde o começo | Um [modelo próprio](#use-a-custom-template) |
+
+## Compare uma plataforma por vez [#compare-one-platform-at-a-time]
+
+Aplique a configuração sobre o projeto atual e leia o diff:
+
+```sh
+dart run fuse_cli config --type introspect --json
+dart run fuse_cli prebuild --platform android --no-clean
+git diff -- android/
+git status --short -- android/
+```
+
+O `--no-clean` mantém o projeto e aplica a configuração nele. Edições de opções que você removeu podem continuar lá, então termine com um prebuild limpo e compare de novo:
+
+```sh
+dart run fuse_cli prebuild --platform android
+```
+
+No terminal, o Fuse pergunta antes de substituir pastas com mudanças sem commit. No CI ele só mostra um aviso, então guarde o backup até o novo app compilar e funcionar. Depois faça o mesmo com `--platform ios`.
+
+## Use um modelo próprio [#use-a-custom-template]
+
+Se o seu app precisa de outra base nativa, empacote um projeto Flutter com as pastas nativas em um tarball e passe para o prebuild:
+
+```sh
+dart run fuse_cli prebuild --platform android --template ./templates/native.tar.gz
+```
+
+O modelo também pode ser um repositório do GitHub ou um pacote do pub.dev, com `nome@versão` para uma versão exata. As dependências do modelo que o seu app não tem entram no `pubspec.yaml`. Use `--skip-dependency-update` para deixar alguma de fora. Passe o mesmo modelo nos comandos locais e no CI.
+
+## Recupere as pastas antigas [#recover-the-old-folders]
+
+Antes de um prebuild limpo, o Fuse move as pastas antigas para `.dart_tool/fuse/`. Se o prebuild falhar, ele mostra o caminho. Traga as pastas de volta antes de rodar algo que limpe o `.dart_tool/`, como o `flutter clean`:
+
+```sh
+mv android android.partial
+mv .dart_tool/fuse/recovery-SUFFIX/android android
+```
+
+Use o caminho que o Fuse mostrou. Se o `pubspec.yaml` também mudou, restaure a partir do seu commit.

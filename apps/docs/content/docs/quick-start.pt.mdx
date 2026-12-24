@@ -1,0 +1,77 @@
+---
+title: Início rápido
+description: Crie um app Flutter, gere os projetos nativos com o Fuse e rode o app.
+---
+
+Você vai criar um app cujas pastas `android/` e `ios/` vêm de um arquivo de configuração.
+
+Você precisa de um Flutter SDK. Para Android, precisa das ferramentas do Android, e para iOS, de um macOS com Xcode. O `flutter doctor` mostra o que falta.
+
+## Instale o Fuse [#install-fuse]
+
+```sh
+flutter create --platforms=android,ios fuse_demo
+cd fuse_demo
+flutter pub add 'dev:fuse_cli@^0.1.0'
+```
+
+## Crie a configuração [#create-the-config]
+
+```sh
+dart run fuse_cli init
+```
+
+O `init` cria o `fuse.yaml` com um nome e IDs baseados no nome do seu pacote. Troque pelos que você quer:
+
+```yaml title="fuse.yaml"
+name: Fuse Demo
+android:
+  package: dev.example.fusedemo
+ios:
+  bundleIdentifier: dev.example.fusedemo
+```
+
+## Gere os projetos nativos [#generate-the-native-projects]
+
+```sh
+dart run fuse_cli prebuild --platform android
+```
+
+Isso substitui `android/` por um projeto gerado a partir do seu Flutter SDK e da sua configuração. No macOS, use `--platform ios` para iOS, ou tire a opção para gerar os dois.
+
+## Rode o app [#run-the-app]
+
+Conecte um aparelho ou abra um emulador e rode:
+
+```sh
+flutter devices
+dart run fuse_cli run:android -d DEVICE_ID
+```
+
+Use `run:ios` para iOS. Você pode tirar o `-d` quando só há um aparelho daquela plataforma conectado.
+
+## Mude alguma coisa [#change-something]
+
+Troque o `name` no `fuse.yaml` e rode o prebuild de novo. O novo nome aparece no aparelho na próxima execução.
+
+<Callout type="info">
+  O `run` e o `build` só geram um projeto nativo quando a pasta não existe. Depois de mudar o
+  `fuse.yaml` ou um plugin, rode o `prebuild` você mesmo.
+</Callout>
+
+## Deixe as pastas fora do Git [#keep-the-folders-out-of-git]
+
+Agora você pode tratar as pastas nativas como resultado. Faça commit do `fuse.yaml`, dos seus plugins e das imagens, e ignore o resto:
+
+```text title=".gitignore"
+/android/
+/ios/
+```
+
+Faça isso quando um checkout limpo já conseguir compilar o app.
+
+## Próximos passos [#next]
+
+- [Configurar o app](./configuration/index.mdx)
+- [Ver todos os comandos](./commands.mdx)
+- [Adicionar um widget da tela de início](./widgets/index.mdx)

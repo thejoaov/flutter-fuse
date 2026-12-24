@@ -1,0 +1,56 @@
+---
+title: Work with native modules
+description: What to run after a change, how to test, and what happens when a platform is missing.
+---
+
+## After a change
+
+| You changed | Do this |
+| --- | --- |
+| Swift or Kotlin code | Build the app again. Hot reload only covers Dart. |
+| A contract | Run `dart run fuse_cli generate`, then build again. |
+| Which native files exist | Run `dart run fuse_cli prebuild`. |
+
+`generate` is fast because it leaves the native projects alone. It tells you when a prebuild is needed.
+
+Commit the `*.g.dart` files. The app then analyzes and tests on a clean checkout without a prebuild.
+
+## Support only one platform
+
+If a contract has no file for a platform, Fuse warns and the app still builds. Calling the module there throws an `UnsupportedError`, so check the platform first:
+
+```dart title="lib/battery/battery_label.dart"
+import 'dart:io';
+
+import 'battery.g.dart';
+
+Future<int?> androidLevel() async =>
+    Platform.isAndroid ? await const Battery().level() : null;
+```
+
+## Test code that uses a module
+
+Tests on your computer have no native code. Answer for it with a mock of the channel, named `fuse/` and the module:
+
+```dart title="test/battery_test.dart"
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  setUp(() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          const MethodChannel('fuse/Battery'),
+          (call) async => call.method == 'level' ? 80 : null,
+        );
+  });
+}
+```
+
+Or put the module behind an interface of your own and use a fake in tests.
+
+## On Windows
+
+Fuse links the Kotlin files of `lib/` into the Android project. Windows allows links only with Developer Mode on.

@@ -1,0 +1,69 @@
+---
+title: Criar um plugin
+description: Mude um arquivo nativo com uma função Dart que roda em cada prebuild.
+---
+
+Algumas mudanças nativas não têm um [campo na configuração](../configuration/fields.mdx). Editar o arquivo gerado à mão funciona até o próximo prebuild. Um plugin faz a mesma edição pelo Dart, todas as vezes.
+
+Você vai escrever um que coloca a mensagem da câmera no `Info.plist`.
+
+## Escreva [#write-it]
+
+```dart title="plugins/camera.dart"
+import 'package:fuse_cli/config.dart';
+
+ConfigPlugin createPlugin() => (config, mods, options) {
+  final message = options['message'] as String? ?? 'Take a photo.';
+
+  mods.withInfoPlist((plist, context) {
+    plist['NSCameraUsageDescription'] = message;
+    return plist;
+  });
+
+  return config;
+};
+```
+
+Um plugin recebe três coisas e retorna a configuração, mudada ou não:
+
+- `config` tem os valores do `fuse.yaml`.
+- `mods` registra funções que mudam arquivos nativos. Cada uma é um **mod**.
+- `options` tem o que o app passou para o plugin.
+
+## Registre [#register-it]
+
+```yaml title="fuse.yaml"
+plugins:
+  - path: ./plugins/camera.dart
+    options:
+      message: Take a profile photo.
+```
+
+Um plugin sem opções pode ser só o caminho ou o nome do pacote. YAML e JSON também aceitam `[referência, opções]`.
+
+## Confira o resultado [#check-the-result]
+
+```sh
+dart run fuse_cli config --type introspect --json
+```
+
+Procure `modResults.ios.infoPlist.NSCameraUsageDescription`. Nenhum arquivo mudou ainda. Quando estiver certo, gere o projeto:
+
+```sh
+dart run fuse_cli prebuild --platform ios
+```
+
+O valor agora está em `ios/Runner/Info.plist`.
+
+## Escreva plugins que duram [#write-plugins-that-last]
+
+- **Mude arquivos só dentro dos mods.** O Fuse pode avaliar a configuração mais de uma vez por comando.
+- **Faça cada mod poder rodar duas vezes.** Defina um valor em vez de acrescentar, para o `--no-clean` não adicionar de novo.
+- **Leia um plugin antes de instalar.** Ele roda no seu computador com as suas permissões, como qualquer dependência.
+
+## Próximos passos [#next]
+
+- [Escolher o mod certo](./mods.mdx)
+- [Compilar seus próprios arquivos nativos](./native-sources.mdx)
+- [Publicar o plugin](./publishing.mdx)
+- [Ver o exemplo da câmera](https://github.com/thejoaov/flutter-fuse/tree/main/examples/camera)

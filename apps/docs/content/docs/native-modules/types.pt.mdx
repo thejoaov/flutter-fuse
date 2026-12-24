@@ -1,0 +1,30 @@
+---
+title: Tipos em um contrato
+description: Como os tipos do Dart viram tipos do Swift e do Kotlin.
+---
+
+| Dart | Swift | Kotlin |
+| --- | --- | --- |
+| `bool` | `Bool` | `Boolean` |
+| `int` | `Int` | `Long` |
+| `double` | `Double` | `Double` |
+| `String` | `String` | `String` |
+| `Uint8List` | `Data` | `ByteArray` |
+| `List<T>` | `[T]` | `List<T>` |
+| `Map<String, T>` | `[String: T]` | `Map<String, T>` |
+
+Qualquer um pode ser nulo. Os parâmetros podem ser posicionais ou nomeados, opcionais, e ter valores padrão:
+
+```dart title="lib/share/share.native.dart"
+import 'dart:typed_data';
+
+import 'package:fuse_native/fuse_native.dart';
+
+@NativeModule()
+abstract class ShareSpec {
+  Future<bool> text(String text, {String? subject});
+  Future<void> images(List<Uint8List> images, {double quality = 0.9});
+}
+```
+
+Classes suas, enums e streams ainda não funcionam. O Fuse para e mostra o arquivo e a linha que usa um deles. Envie um `Map` ou um texto em JSON.

@@ -1,0 +1,70 @@
+---
+title: Configuração em Dart
+description: Calcule valores da configuração e leia variáveis de ambiente.
+---
+
+Um arquivo YAML não consegue dar outro nome ao build de desenvolvimento, nem ler um valor do CI. Para isso, crie o `fuse.config.dart` ao lado do `pubspec.yaml`:
+
+```dart title="fuse.config.dart"
+import 'dart:io';
+
+import 'package:fuse_cli/config.dart';
+
+FuseConfig configure(FuseConfigContext context) {
+  return context.config.copyWith(
+    name: Platform.environment['APP_NAME'] ?? context.config.name,
+  );
+}
+```
+
+`context.config` tem os valores do seu arquivo estático. Retorne a configuração que você quer e use `copyWith` para mudar só uma parte. A função é síncrona. O Fuse pode chamá-la mais de uma vez por comando, então ela precisa dar sempre o mesmo resultado e não pode mudar nenhum arquivo.
+
+## Arquivos de ambiente [#environment-files]
+
+O Fuse carrega estes arquivos antes de ler a configuração. Quando um nome se repete, vale o último arquivo, e uma variável que já existe no ambiente ganha de todos.
+
+| Arquivo | Use para |
+| --- | --- |
+| `.env` | Valores de todos os modos. |
+| `.env.<modo>` | Valores de um modo. |
+| `.env.local` | Valores do seu computador. Não é carregado em `test`. |
+| `.env.<modo>.local` | Valores do seu computador para um modo. |
+
+```sh title=".env.local"
+APP_NAME="Fuse Demo Local"
+```
+
+O modo é `production` no `build` e `development` nos outros comandos. Defina `FUSE_ENV` como `development`, `production` ou `test` para escolher outro. Defina `FUSE_NO_DOTENV=1` para não carregar nenhum arquivo.
+
+## Registre plugins em Dart [#register-plugins-in-dart]
+
+A configuração em Dart também pode adicionar plugins, inclusive uma função do mesmo arquivo:
+
+```dart title="fuse.config.dart"
+import 'package:fuse_cli/config.dart';
+
+FuseConfig configure(FuseConfigContext context) {
+  return context.config.copyWith(
+    plugins: [
+      ...context.config.plugins,
+      PluginRegistration.direct((config, mods, options) {
+        mods.withInfoPlist((plist, context) {
+          plist['UIFileSharingEnabled'] = true;
+          return plist;
+        });
+        return config;
+      }),
+    ],
+  );
+}
+```
+
+Veja em [Criar um plugin](../plugins/index.mdx) o que a função pode fazer.
+
+## Confira o resultado [#check-the-result]
+
+```sh
+dart run fuse_cli config --type prebuild --json
+```
+
+O [`config`](../commands.mdx#config) mostra os valores finais sem mudar os projetos nativos.

@@ -1,0 +1,59 @@
+---
+title: What is Fuse
+description: Generate the native projects of a Flutter app instead of maintaining them by hand.
+---
+
+A Flutter app carries two native projects, `ios/` and `android/`. You edit them for every permission, icon, URL scheme and SDK. After a year nobody remembers which lines are yours and which came from `flutter create`, and every Flutter upgrade asks you to merge the two.
+
+Fuse makes those folders output. You describe what the app needs in one config file, and Fuse generates both projects from the templates of your Flutter SDK. This step is called a **prebuild**.
+
+```yaml title="fuse.yaml"
+name: Streaks
+icon: assets/icon.png
+android:
+  package: dev.fuse.streaks
+  permissions: [CAMERA]
+ios:
+  bundleIdentifier: dev.fuse.streaks
+  infoPlist:
+    NSCameraUsageDescription: Take a profile photo.
+```
+
+```sh
+dart run fuse_cli prebuild
+```
+
+If you know Expo, this is the idea of Expo Prebuild applied to Flutter.
+
+## What you can do with it
+
+<Cards>
+  <Card title="Configure both platforms" href="./configuration/index.mdx">
+    IDs, names, icons, splash screens, permissions, deep links and build settings in one file.
+  </Card>
+  <Card title="Add home screen widgets" href="./widgets/index.mdx">
+    Draw them in Flutter, or point to a Swift or Kotlin file.
+  </Card>
+  <Card title="Write native modules" href="./native-modules/index.mdx">
+    Keep Swift and Kotlin next to your Dart code and call them as a class or a widget.
+  </Card>
+  <Card title="Create plugins" href="./plugins/index.mdx">
+    Change any native file with a Dart function.
+  </Card>
+</Cards>
+
+## The packages
+
+| Package | Use it to |
+| --- | --- |
+| [`fuse_cli`](https://pub.dev/packages/fuse_cli) | Run Fuse. Every app needs it, as a development dependency. |
+| [`fuse_widgets`](https://pub.dev/packages/fuse_widgets) | Add home screen widgets. |
+| [`fuse_native`](https://pub.dev/packages/fuse_native) | Call Swift and Kotlin from Dart. |
+| [`fuse_plugin_sdk`](https://pub.dev/packages/fuse_plugin_sdk) | Publish a plugin for other apps. |
+
+Use the same minor version of all of them. [Versions](./versions.mdx) explains why.
+
+## Where to start
+
+- For a new app, follow the [quick start](./quick-start.mdx).
+- For an app that already has native changes, read [Use Fuse in an existing app](./existing-app.mdx) first. A prebuild replaces the native folders.

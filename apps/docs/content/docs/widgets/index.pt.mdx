@@ -1,0 +1,89 @@
+---
+title: Adicionar um widget
+description: Coloque um widget desenhado em Flutter na tela de início do Android e do iOS.
+---
+
+Você vai adicionar um widget que mostra por quantos dias seguidos alguém usou o app. O mesmo código Flutter desenha nas duas plataformas.
+
+<WidgetSamples small="O tamanho pequeno, com o número dentro de um anel" medium="O tamanho médio, com o texto days in a row ao lado do anel" />
+
+Este guia parte de um app que já [gera os projetos nativos com o Fuse](../quick-start.mdx). O `fuse_widgets` precisa do Flutter 3.29 ou mais novo.
+
+## Instale [#install]
+
+```sh
+flutter pub add fuse_widgets
+```
+
+É uma dependência normal, porque o app desenha o widget enquanto roda.
+
+## Desenhe o widget [#draw-the-widget]
+
+Declare em qualquer lugar de `lib/`:
+
+```dart title="lib/streak/streak_widget.dart"
+import 'package:flutter/widgets.dart';
+import 'package:fuse_widgets/fuse_widgets.dart';
+
+final streakWidget = FuseWidget<int>(
+  name: 'Streak',
+  url: 'example://streak',
+  semanticLabel: (days) => '$days days in a row',
+  builder: (context, days, size) => Center(
+    child: Text('$days days', style: const TextStyle(fontSize: 28)),
+  ),
+);
+```
+
+`int` é o tipo dos dados. Use qualquer tipo, como um record ou uma classe sua.
+
+## Registre [#register-it]
+
+Use o mesmo nome no `fuse.yaml`:
+
+```yaml title="fuse.yaml"
+plugins:
+  - name: fuse_widgets
+    options:
+      appGroup: group.com.example.app
+      widgets:
+        - name: Streak
+          description: Days in a row.
+          placeholder: Open the app to start a streak.
+          ios: lib/streak/streak_widget.dart
+          android: lib/streak/streak_widget.dart
+```
+
+`appGroup` é o espaço que o app e os widgets compartilham no iOS. O nome começa com `group.`.
+
+## Gere e atualize [#generate-and-update]
+
+```sh
+dart run fuse_cli prebuild
+```
+
+Chame `update` quando os dados mudarem, e uma vez quando o app abrir:
+
+```dart title="lib/main.dart"
+import 'package:flutter/widgets.dart';
+
+import 'streak/streak_widget.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await streakWidget.update(12);
+  runApp(
+    const Center(child: Text('12 days', textDirection: TextDirection.ltr)),
+  );
+}
+```
+
+Rode o app e segure o dedo na tela de início para adicionar o widget. Ele mostra o `placeholder` até o primeiro `update`.
+
+## Próximos passos [#next]
+
+- [Desenhar para cada tamanho, tema e plataforma](./flutter.mdx)
+- [Manter os dados em dia](./data.mdx)
+- [Usar SwiftUI ou Glance](./native.mdx)
+- [Assinar o app para publicar](./signing.mdx)
+- [Ver o exemplo completo](https://github.com/thejoaov/flutter-fuse/tree/main/examples/widgets)

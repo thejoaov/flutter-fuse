@@ -1,0 +1,59 @@
+---
+title: O que é o Fuse
+description: Gere os projetos nativos de um app Flutter em vez de mantê-los à mão.
+---
+
+Um app Flutter carrega dois projetos nativos, `ios/` e `android/`. Você mexe neles a cada permissão, ícone, esquema de URL e SDK. Depois de um ano, ninguém lembra quais linhas são suas e quais vieram do `flutter create`, e cada atualização do Flutter pede que você junte as duas coisas.
+
+O Fuse transforma essas pastas em resultado. Você descreve o que o app precisa em um arquivo de configuração, e o Fuse gera os dois projetos a partir dos modelos do seu Flutter SDK. Esse passo se chama **prebuild**.
+
+```yaml title="fuse.yaml"
+name: Streaks
+icon: assets/icon.png
+android:
+  package: dev.fuse.streaks
+  permissions: [CAMERA]
+ios:
+  bundleIdentifier: dev.fuse.streaks
+  infoPlist:
+    NSCameraUsageDescription: Take a profile photo.
+```
+
+```sh
+dart run fuse_cli prebuild
+```
+
+Se você conhece o Expo, é a ideia do Expo Prebuild aplicada ao Flutter.
+
+## O que dá para fazer [#what-you-can-do-with-it]
+
+<Cards>
+  <Card title="Configurar as duas plataformas" href="./configuration/index.mdx">
+    IDs, nomes, ícones, telas de abertura, permissões, deep links e opções de build em um arquivo.
+  </Card>
+  <Card title="Adicionar widgets da tela de início" href="./widgets/index.mdx">
+    Desenhe em Flutter ou aponte para um arquivo Swift ou Kotlin.
+  </Card>
+  <Card title="Escrever módulos nativos" href="./native-modules/index.mdx">
+    Deixe Swift e Kotlin ao lado do código Dart e use como uma classe ou um widget.
+  </Card>
+  <Card title="Criar plugins" href="./plugins/index.mdx">
+    Mude qualquer arquivo nativo com uma função Dart.
+  </Card>
+</Cards>
+
+## Os pacotes [#the-packages]
+
+| Pacote | Use para |
+| --- | --- |
+| [`fuse_cli`](https://pub.dev/packages/fuse_cli) | Rodar o Fuse. Todo app precisa dele, como dependência de desenvolvimento. |
+| [`fuse_widgets`](https://pub.dev/packages/fuse_widgets) | Adicionar widgets da tela de início. |
+| [`fuse_native`](https://pub.dev/packages/fuse_native) | Chamar Swift e Kotlin a partir do Dart. |
+| [`fuse_plugin_sdk`](https://pub.dev/packages/fuse_plugin_sdk) | Publicar um plugin para outros apps. |
+
+Use a mesma versão minor em todos. A página [Versões](./versions.mdx) explica o motivo.
+
+## Por onde começar [#where-to-start]
+
+- Em um app novo, siga o [início rápido](./quick-start.mdx).
+- Em um app que já tem mudanças nativas, leia antes [Usar o Fuse em um app existente](./existing-app.mdx). O prebuild substitui as pastas nativas.

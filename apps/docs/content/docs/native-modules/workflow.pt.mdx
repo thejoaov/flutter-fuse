@@ -1,0 +1,56 @@
+---
+title: O dia a dia com módulos nativos
+description: O que rodar depois de uma mudança, como testar e o que acontece quando falta uma plataforma.
+---
+
+## Depois de uma mudança [#after-a-change]
+
+| Você mudou | Faça isto |
+| --- | --- |
+| Código Swift ou Kotlin | Compile o app de novo. O hot reload só cobre Dart. |
+| Um contrato | Rode `dart run fuse_cli generate` e compile de novo. |
+| Quais arquivos nativos existem | Rode `dart run fuse_cli prebuild`. |
+
+O `generate` é rápido porque não mexe nos projetos nativos. Ele avisa quando é preciso rodar um prebuild.
+
+Faça commit dos arquivos `*.g.dart`. Assim o app passa na análise e nos testes em um checkout limpo, sem prebuild.
+
+## Atenda só uma plataforma [#support-only-one-platform]
+
+Se um contrato não tem arquivo para uma plataforma, o Fuse avisa e o app compila mesmo assim. Chamar o módulo ali lança um `UnsupportedError`, então confira a plataforma antes:
+
+```dart title="lib/battery/battery_label.dart"
+import 'dart:io';
+
+import 'battery.g.dart';
+
+Future<int?> androidLevel() async =>
+    Platform.isAndroid ? await const Battery().level() : null;
+```
+
+## Teste código que usa um módulo [#test-code-that-uses-a-module]
+
+Os testes no seu computador não têm código nativo. Responda por ele com um mock do canal, chamado `fuse/` mais o nome do módulo:
+
+```dart title="test/battery_test.dart"
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  setUp(() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          const MethodChannel('fuse/Battery'),
+          (call) async => call.method == 'level' ? 80 : null,
+        );
+  });
+}
+```
+
+Ou coloque o módulo atrás de uma interface sua e use uma versão falsa nos testes.
+
+## No Windows [#on-windows]
+
+O Fuse cria links dos arquivos Kotlin de `lib/` no projeto Android. O Windows só permite links com o Modo de Desenvolvedor ligado.

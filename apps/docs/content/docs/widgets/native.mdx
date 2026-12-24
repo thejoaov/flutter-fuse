@@ -1,0 +1,118 @@
+---
+title: Use Swift or Kotlin
+description: Build a widget with WidgetKit, Glance or RemoteViews on one platform or both.
+---
+
+A drawing cannot animate or hold buttons. When a widget needs that, point to native code. You choose for each platform, and the file extension decides how the widget is built.
+
+```yaml title="fuse.yaml"
+plugins:
+  - name: fuse_widgets
+    options:
+      appGroup: group.com.example.app
+      widgets:
+        # Flutter on iOS, Kotlin on Android.
+        - name: Tip
+          sizes: [small]
+          ios: lib/tip/tip_widget.dart
+          android: lib/tip/TipWidget.kt
+
+        # Only on iOS.
+        - name: Goals
+          ios: lib/goals/GoalsWidget.swift
+```
+
+| Source | Result |
+| --- | --- |
+| `.dart` | The app [draws the widget in Flutter](./flutter.mdx). |
+| `.swift` | Your WidgetKit code. |
+| `.kt`, `.java` | Your Glance or RemoteViews code. |
+| A folder or a list of paths | Native code in several files. |
+| Nothing | No widget on that platform. |
+
+Keep the files next to the feature they belong to. Xcode and Android Studio open them in place, so what you change there is your own file, and a prebuild never replaces it.
+
+## iOS
+
+```swift title="lib/goals/GoalsWidget.swift"
+import SwiftUI
+import WidgetKit
+
+struct GoalsEntry: TimelineEntry {
+  let date: Date
+}
+
+struct GoalsProvider: TimelineProvider {
+  func placeholder(in context: Context) -> GoalsEntry { GoalsEntry(date: .now) }
+
+  func getSnapshot(in context: Context, completion: @escaping (GoalsEntry) -> Void) {
+    completion(GoalsEntry(date: .now))
+  }
+
+  func getTimeline(in context: Context, completion: @escaping (Timeline<GoalsEntry>) -> Void) {
+    completion(Timeline(entries: [GoalsEntry(date: .now)], policy: .never))
+  }
+}
+
+@main
+struct GoalsWidget: Widget {
+  var body: some WidgetConfiguration {
+    StaticConfiguration(kind: "Goals", provider: GoalsProvider()) { entry in
+      Text(entry.date, style: .date).padding()
+    }
+    .supportedFamilies([.systemSmall])
+  }
+}
+```
+
+The source declares the `@main` widget. Fuse adds a WidgetKit extension to the Xcode project, named after the widget, with the team, version and deployment target of the app.
+
+## Android
+
+```kotlin title="lib/tip/TipWidget.kt"
+package com.example.tip
+
+import android.content.Context
+import androidx.glance.GlanceId
+import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.appwidget.GlanceAppWidgetReceiver
+import androidx.glance.appwidget.provideContent
+import androidx.glance.text.Text
+
+class TipWidget : GlanceAppWidget() {
+  override suspend fun provideGlance(context: Context, id: GlanceId) = provideContent {
+    Text("Drink water")
+  }
+}
+
+class TipReceiver : GlanceAppWidgetReceiver() {
+  override val glanceAppWidget = TipWidget()
+}
+```
+
+Fuse adds the receiver to the manifest and writes the `appwidget-provider` XML from `sizes` and `description`. When the code imports `androidx.glance`, it adds Glance and the Compose compiler too. To bring your own layouts or XML, set `android.resources`:
+
+```yaml title="fuse.yaml"
+widgets:
+  - name: Tip
+    android:
+      source: lib/tip/android
+      resources: lib/tip/android/res
+```
+
+If the code has more than one receiver, name one in `android.receiver`.
+
+## Send data to it
+
+`fuse_widgets` does not send data to native widgets. Use [`home_widget`](https://pub.dev/packages/home_widget), or write to the App Group and to SharedPreferences from a [native module](../native-modules/index.mdx).
+
+## Generate both sides from Dart
+
+`home_widget_cli` can generate SwiftUI and Glance from a Dart schema. Add `home_widget` to the app, add `home_widget_generator` and `home_widget_cli` as development dependencies, and point to the schema. Fuse runs the generator on each prebuild.
+
+```yaml title="fuse.yaml"
+plugins:
+  - name: fuse_widgets
+    options:
+      schema: ./home_widget
+```
