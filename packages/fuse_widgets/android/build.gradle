@@ -1,10 +1,10 @@
-group = "com.thejoaov.fuse_widgets"
+group = "com.fuse.fuse_widgets"
 version = "1.0"
 
 apply plugin: "com.android.library"
 
 android {
-    namespace = "com.thejoaov.fuse_widgets"
+    namespace = "com.fuse.fuse_widgets"
     compileSdk = 35
 
     compileOptions {

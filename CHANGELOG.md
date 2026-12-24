@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.0
+
+- **Breaking on Android:** rename the packages of `fuse_native` and `fuse_widgets` to `com.fuse.fuse_native` and `com.fuse.fuse_widgets`. This removes the widgets drawn in Flutter that people already have on the home screen. See [Move from 0.1 to 0.2](https://thejoaov.github.io/flutter-fuse/en/docs/versions/#move-to-0-2).
+- Fix release builds with a Glance widget, which closed on launch with Android Gradle Plugin 9.
+
 ## 0.1.0
 
 - Write Swift and Kotlin next to your Dart code with the new `fuse_native` package. Fuse generates the Dart class or widget, compiles the native files and connects them. See the [native modules guide](https://thejoaov.github.io/flutter-fuse/en/docs/native-modules/).

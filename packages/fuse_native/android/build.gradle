@@ -1,10 +1,10 @@
-group = "com.thejoaov.fuse_native"
+group = "com.fuse.fuse_native"
 version = "1.0"
 
 apply plugin: "com.android.library"
 
 android {
-    namespace = "com.thejoaov.fuse_native"
+    namespace = "com.fuse.fuse_native"
     compileSdk = 35
 
     compileOptions {

@@ -322,6 +322,12 @@ abstract interface class DemoSpec { Future<int> one(); }
       expect(writeIosModules(ios, discover()), isFalse);
     });
 
+    test('fuse_native declares the package that Fuse generates for', () {
+      final spec = File('../fuse_native/pubspec.yaml').readAsStringSync();
+      final library = generatedPackage.replaceFirst('.generated', '');
+      expect(spec, contains('package: $library\n'));
+    });
+
     test('removes the native code with the last module', () {
       writeBattery();
       final ios = Directory(p.join(root.path, 'ios'));

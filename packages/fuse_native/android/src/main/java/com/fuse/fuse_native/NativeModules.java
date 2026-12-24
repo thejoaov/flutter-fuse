@@ -1,4 +1,4 @@
-package com.thejoaov.fuse_native;
+package com.fuse.fuse_native;
 
 import androidx.annotation.NonNull;
 import io.flutter.plugin.common.BinaryMessenger;

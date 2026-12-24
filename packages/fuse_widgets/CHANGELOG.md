@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.0
+
+- **Breaking on Android:** the package is now `com.fuse.fuse_widgets`. Widgets drawn in Flutter leave the home screen when people update the app, and they have to add them again. Widgets in Kotlin or Java stay.
+- Fix release builds with a Glance widget, which closed on launch with Android Gradle Plugin 9.
+- Use `^0.2.0` for every Fuse package, then run `dart run fuse_cli prebuild`.
+
 ## 0.1.0
 
 - Use the native source support of `fuse_plugin_sdk`. Widgets and their configuration do not change.

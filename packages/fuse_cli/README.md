@@ -9,7 +9,7 @@ Generate the Android and iOS folders of a Flutter app from one config file and D
 **[Read the documentation](https://thejoaov.github.io/flutter-fuse/)**
 
 ```sh
-flutter pub add 'dev:fuse_cli@^0.1.0'
+flutter pub add 'dev:fuse_cli@^0.2.0'
 dart run fuse_cli init
 ```
 

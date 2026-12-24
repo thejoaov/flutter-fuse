@@ -1,4 +1,4 @@
-package com.thejoaov.fuse_widgets;
+package com.fuse.fuse_widgets;
 
 import android.app.AlarmManager;
 import android.app.PendingIntent;
@@ -28,7 +28,7 @@ import org.json.JSONObject;
 
 /** Shows the images drawn by {@code FuseWidget}. The prebuild adds a subclass per widget. */
 public abstract class FuseWidgetProvider extends AppWidgetProvider {
-  private static final String REFRESH = "com.thejoaov.fuse_widgets.REFRESH";
+  private static final String REFRESH = "com.fuse.fuse_widgets.REFRESH";
 
   /** Ten minutes, the shortest window Android 12 keeps for apps without exact alarms. */
   private static final long WINDOW = 10 * 60 * 1000;

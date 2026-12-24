@@ -6,7 +6,7 @@ import 'package:path/path.dart' as p;
 import 'config_io.dart';
 
 /// The version of this package. Keep it equal to the one in pubspec.yaml.
-const fuseVersion = '0.1.0';
+const fuseVersion = '0.2.0';
 
 /// The packages released with Fuse.
 const _modules = ['fuse_plugin_sdk', 'fuse_native', 'fuse_widgets'];

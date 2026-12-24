@@ -568,6 +568,7 @@ public class Streak extends AppWidgetProvider {}
       );
       expect(result, contains('java.srcDir("../../lib/streak")'));
       expect(result, contains('glance-appwidget'));
+      expect(result, contains('work-runtime:2.11.2'));
       expect(attachWidgets(result, widgets, native), result);
     });
 
@@ -589,7 +590,7 @@ public class Streak extends AppWidgetProvider {}
       final receiver = attach(widgets).findAllElements('receiver').single;
       expect(
         receiver.getAttribute('android:name'),
-        'com.thejoaov.fuse_widgets.generated.StreakWidget',
+        'com.fuse.fuse_widgets.generated.StreakWidget',
       );
       final data = {
         for (final entry in receiver.findElements('meta-data'))
@@ -605,7 +606,7 @@ public class Streak extends AppWidgetProvider {}
       writeAndroidSupportFiles(native, widgets);
       expect(
         read('$main/java/fuse_widgets/StreakWidget.java'),
-        contains('extends com.thejoaov.fuse_widgets.FuseWidgetProvider'),
+        contains('extends com.fuse.fuse_widgets.FuseWidgetProvider'),
       );
     });
 

@@ -1,4 +1,4 @@
-package com.thejoaov.fuse_native;
+package com.fuse.fuse_native;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -8,7 +8,7 @@ import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding;
 
 /** Connects the generated modules to every Flutter engine of the app. */
 public final class FuseNativePlugin implements FlutterPlugin, ActivityAware {
-  private static final String GENERATED = "com.thejoaov.fuse_native.generated.FuseModules";
+  private static final String GENERATED = "com.fuse.fuse_native.generated.FuseModules";
 
   @Nullable private NativeContext context;
   @Nullable private NativeModules modules;
