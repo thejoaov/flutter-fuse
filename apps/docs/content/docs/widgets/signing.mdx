@@ -1,0 +1,41 @@
+---
+title: Sign iOS widgets for release
+description: Set up the App IDs, App Group and provisioning profiles of your widgets.
+---
+
+On iOS, each widget is an app extension with its own App ID. An App Store build needs all of them signed.
+
+## With automatic signing
+
+Set your team in `fuse.yaml`, run the prebuild and archive. Xcode registers the App IDs and the App Group, and creates the profiles.
+
+```yaml title="fuse.yaml"
+ios:
+  bundleIdentifier: com.example.app
+  appleTeamId: ABCDE12345
+```
+
+## With manual profiles
+
+A CI job that uses its own profiles needs one for the app and one for each widget. For an app `com.example.app` with a widget named `Streak`:
+
+1. In the Apple Developer portal, register the App Group `group.com.example.app`.
+2. Register the App IDs `com.example.app` and `com.example.app.StreakWidget`. Turn on App Groups in both and pick the group.
+3. Create an App Store profile for each App ID.
+4. List both in the export options:
+
+```xml title="ExportOptions.plist"
+<key>provisioningProfiles</key>
+<dict>
+  <key>com.example.app</key>
+  <string>Example App Store</string>
+  <key>com.example.app.StreakWidget</key>
+  <string>Example Streak App Store</string>
+</dict>
+```
+
+<Callout type="warn">
+  Renaming a widget changes its App ID. You need a new profile, and people lose the widget they had on the home screen.
+</Callout>
+
+Android widgets are part of the app and need no extra signing.

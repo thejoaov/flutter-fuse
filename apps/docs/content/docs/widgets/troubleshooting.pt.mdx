@@ -1,0 +1,45 @@
+---
+title: Resolver problemas comuns dos widgets
+description: O que conferir quando um widget não aparece, não muda ou não compila.
+---
+
+## O widget não aparece na galeria [#the-widget-is-not-in-the-gallery]
+
+- Rode `dart run fuse_cli prebuild` depois de mudar o `fuse.yaml`, compile e abra o app uma vez.
+- Confira se o widget tem uma fonte para essa plataforma. Sem fonte, não há widget.
+
+## Ele só mostra o placeholder [#it-only-shows-the-placeholder]
+
+O app ainda não desenhou. Chame `update` quando o app abrir e confira se:
+
+- o `name` do `FuseWidget` é o mesmo do `fuse.yaml`;
+- a plataforma tem uma fonte `.dart`, porque o `update` não faz nada em uma nativa;
+- no iOS, todos os perfis incluem o App Group.
+
+## Ele mostra dados antigos [#it-shows-old-data]
+
+O desenho só muda quando o app chama `update`. Veja [Atualizar os dados](./data.mdx). Para uma mudança com hora marcada, use `later`. A galeria também pode [ficar atrás do widget](./gallery.mdx#what-people-see).
+
+## O widget inteiro fica de uma cor só no iOS [#the-whole-widget-is-one-solid-color-on-ios]
+
+A tela de início está colorida e o `builder` pinta um fundo. Passe essa cor para o [`background`](./flutter.mdx#set-the-background).
+
+## Theme.of ou uma tradução falha dentro do builder [#themeof-or-a-translation-fails-inside-builder]
+
+O `builder` roda fora da árvore do app. [Leve o seu tema](./flutter.mdx#bring-your-own-theme).
+
+## O prebuild para com uma mensagem [#the-prebuild-stops-with-a-message]
+
+| Mensagem | O que fazer |
+| --- | --- |
+| Set appGroup so the app can share it with the widget. | Adicione `appGroup` às opções. |
+| appGroup must start with "group." | Troque o nome do grupo. |
+| has no FuseWidget with name | Use o mesmo `name` no arquivo Dart e no `fuse.yaml`. |
+| Move fuse_widgets from dev_dependencies to dependencies. | Rode `flutter pub remove fuse_widgets` e `flutter pub add fuse_widgets`. |
+| must be one .dart file or native files, not both. | Use um só tipo de fonte em cada plataforma. |
+| preview has no use. A Swift widget draws its own sample | Remova o `preview`, ou desenhe o exemplo em `getSnapshot`. |
+| must have exactly one receiver | Defina `android.receiver`. |
+
+## "this Flutter engine has no view" [#this-flutter-engine-has-no-view]
+
+O `update` rodou em um isolate em segundo plano. [Chame com o app aberto](./data.mdx#from-the-background).

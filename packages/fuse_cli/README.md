@@ -4,14 +4,25 @@
 
 # Fuse CLI
 
-Generate Flutter native projects from app configuration and Dart plugins.
+Generate the Android and iOS folders of a Flutter app from one config file and Dart plugins.
 
-Add `fuse_cli` as a development dependency in a Flutter app and run `flutter pub get`. Run `dart run fuse_cli init` to create a config and `dart run fuse_cli prebuild` to generate Android and iOS. Use `dart run fuse_cli --help` for all commands.
+**[Read the documentation](https://thejoaov.github.io/flutter-fuse/)**
 
-Prebuild regenerates the selected projects by default. Save changes from existing native directories before running the command. Use `--no-clean` for incremental updates and `--platform android` or `--platform ios` for a single target.
+```sh
+flutter pub add 'dev:fuse_cli@^0.1.0'
+dart run fuse_cli init
+```
 
-`generate` updates the code of native modules after a `*.native.dart` contract changes. See the [native modules guide](https://github.com/thejoaov/flutter-fuse/blob/main/docs/native-modules.md).
+Review the application IDs in `fuse.yaml`, then generate the native projects:
 
-`build <apk|appbundle|ios|ipa>`, `run:android` and `run:ios` generate missing native projects before invoking Flutter. Place Flutter arguments after `--`.
+```sh
+dart run fuse_cli prebuild
+```
 
-Dart configuration imports `package:fuse_cli/config.dart`. Plugins can use `fuse_plugin_sdk` directly.
+Prebuild replaces the native projects you already have. If yours has native changes, follow [Use Fuse in an existing app](https://thejoaov.github.io/flutter-fuse/en/docs/existing-app/) first.
+
+Next, see the [commands](https://thejoaov.github.io/flutter-fuse/en/docs/commands/) and what you can set in the [configuration](https://thejoaov.github.io/flutter-fuse/en/docs/configuration/).
+
+## Versions
+
+Use the same minor version of every Fuse package.

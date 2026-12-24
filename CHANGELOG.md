@@ -2,7 +2,7 @@
 
 ## 0.1.0
 
-- Write Swift and Kotlin next to your Dart code with the new `fuse_native` package. Fuse generates the Dart class or widget, compiles the native files and connects them. See the [native modules guide](docs/native-modules.md).
+- Write Swift and Kotlin next to your Dart code with the new `fuse_native` package. Fuse generates the Dart class or widget, compiles the native files and connects them. See the [native modules guide](https://thejoaov.github.io/flutter-fuse/en/docs/native-modules/).
 - Keep native code in local packages, such as `modules/battery`, without a podspec, `build.gradle` or plugin class.
 - Add `fuse generate`, which updates the generated code after a contract changes.
 - Change the version policy. Packages of the same minor version now work together, and each one can release its own patches. Prebuild and `fuse doctor` warn about packages of another minor.

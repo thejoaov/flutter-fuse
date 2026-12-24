@@ -1,0 +1,84 @@
+---
+title: Mostrar uma view nativa
+description: Transforme uma view SwiftUI e um composable em um widget Flutter.
+---
+
+Uma view funciona como um [módulo](./index.mdx), com um contrato e um arquivo por plataforma. O resultado é um widget.
+
+As views precisam do Kotlin 2.0 ou mais novo. O Fuse adiciona o compilador do Compose, UI, Foundation e Material 3.
+
+## Descreva a view [#describe-the-view]
+
+Getters são propriedades, e métodos `void` são eventos:
+
+```dart title="lib/player/player.native.dart"
+import 'package:fuse_native/fuse_native.dart';
+
+@NativeView()
+abstract class PlayerSpec {
+  String get title;
+  int get duration;
+  void onEnded(int seconds);
+}
+```
+
+## Desenhe [#draw-it]
+
+O Fuse gera `PlayerProps` para cada plataforma, com as propriedades e os eventos:
+
+```swift title="lib/player/Player.swift"
+import SwiftUI
+
+struct Player: View {
+  let props: PlayerProps
+
+  var body: some View {
+    Button(props.title) { props.onEnded(props.duration) }
+  }
+}
+```
+
+```kotlin title="lib/player/Player.kt"
+package com.example.player
+
+import androidx.compose.material3.Button
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+
+@Composable
+fun Player(props: PlayerProps) {
+    Button(onClick = { props.onEnded(props.duration) }) { Text(props.title) }
+}
+```
+
+## Use o widget [#use-the-widget]
+
+Rode `dart run fuse_cli prebuild` e depois:
+
+```dart title="lib/player/player_card.dart"
+import 'package:flutter/widgets.dart';
+
+import 'player.g.dart';
+
+class PlayerCard extends StatelessWidget {
+  const PlayerCard({super.key, required this.title});
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    height: 200,
+    child: Player(
+      title: title,
+      duration: 30,
+      onEnded: (seconds) => debugPrint('Ended at $seconds'),
+    ),
+  );
+}
+```
+
+O Flutter decide o tamanho, então dê à view uma largura e uma altura definidas. Para uma tela nativa inteira, use a view como corpo de uma rota.
+
+Quando uma propriedade muda, a view atualiza e mantém o estado. Você pode mostrar quantas quiser, mas cada uma é uma platform view, então uma lista longa delas custa mais que a mesma lista em Flutter.
+
+Para usar outras versões do Compose, declare no arquivo Gradle com um [plugin](../plugins/index.mdx).

@@ -1,0 +1,30 @@
+---
+title: Types in a contract
+description: How Dart types map to Swift and Kotlin.
+---
+
+| Dart | Swift | Kotlin |
+| --- | --- | --- |
+| `bool` | `Bool` | `Boolean` |
+| `int` | `Int` | `Long` |
+| `double` | `Double` | `Double` |
+| `String` | `String` | `String` |
+| `Uint8List` | `Data` | `ByteArray` |
+| `List<T>` | `[T]` | `List<T>` |
+| `Map<String, T>` | `[String: T]` | `Map<String, T>` |
+
+Any of them can be nullable. Parameters can be positional or named, optional, and have default values:
+
+```dart title="lib/share/share.native.dart"
+import 'dart:typed_data';
+
+import 'package:fuse_native/fuse_native.dart';
+
+@NativeModule()
+abstract class ShareSpec {
+  Future<bool> text(String text, {String? subject});
+  Future<void> images(List<Uint8List> images, {double quality = 0.9});
+}
+```
+
+Your own classes, enums and streams are not supported yet. Fuse stops with the file and line that uses one. Send a `Map` or a JSON string instead.

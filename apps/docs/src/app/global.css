@@ -1,0 +1,96 @@
+@import 'tailwindcss';
+@import 'fumadocs-ui/css/neutral.css';
+@import 'fumadocs-ui/css/preset.css';
+@import '../home/home.css';
+
+@theme {
+  --font-sans: var(--font-funnel-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-funnel-display), var(--font-funnel-sans), sans-serif;
+  --font-mono: var(--font-jetbrains), ui-monospace, monospace;
+
+  --color-ink: #181529;
+  --color-night: #110e20;
+  --color-violet: #7b64f7;
+  --color-iris: #5a41da;
+  --color-lilac: #d5ccff;
+  --color-mist: #f3f0ff;
+
+  --color-fd-background: #ffffff;
+  --color-fd-foreground: #181529;
+  --color-fd-muted: #f7f5ff;
+  --color-fd-muted-foreground: #625d7a;
+  --color-fd-card: #faf9ff;
+  --color-fd-card-foreground: #181529;
+  --color-fd-popover: #ffffff;
+  --color-fd-popover-foreground: #181529;
+  --color-fd-border: #e4dffa;
+  --color-fd-primary: #5a41da;
+  --color-fd-primary-foreground: #ffffff;
+  --color-fd-secondary: #f3f0ff;
+  --color-fd-secondary-foreground: #181529;
+  --color-fd-accent: #ebe6ff;
+  --color-fd-accent-foreground: #181529;
+  --color-fd-ring: #7b64f7;
+}
+
+.dark {
+  --color-fd-background: #110e20;
+  --color-fd-foreground: #eeebfa;
+  --color-fd-muted: #1b1730;
+  --color-fd-muted-foreground: #a9a3c4;
+  --color-fd-card: #181529;
+  --color-fd-card-foreground: #eeebfa;
+  --color-fd-popover: #181529;
+  --color-fd-popover-foreground: #eeebfa;
+  --color-fd-border: #2f2a4a;
+  --color-fd-primary: #b0a2ff;
+  --color-fd-primary-foreground: #110e20;
+  --color-fd-secondary: #221d3a;
+  --color-fd-secondary-foreground: #eeebfa;
+  --color-fd-accent: #2a2447;
+  --color-fd-accent-foreground: #ffffff;
+  --color-fd-ring: #b0a2ff;
+}
+
+.dark #nd-sidebar {
+  --color-fd-muted: #1b1730;
+  --color-fd-secondary: #221d3a;
+  --color-fd-muted-foreground: #a9a3c4;
+}
+
+html {
+  scrollbar-gutter: stable;
+}
+
+html > body[data-scroll-locked] {
+  margin-right: 0px !important;
+  --removed-body-scroll-bar-size: 0px !important;
+}
+
+body {
+  font-family: var(--font-sans);
+}
+
+#nd-page h1,
+#nd-page h2,
+#nd-page h3 {
+  font-family: var(--font-display);
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+
+pre,
+code {
+  font-variant-ligatures: none;
+}
+
+/* The page for an unknown address holds both languages. */
+
+.not-found h1 {
+  font-family: var(--font-display);
+}
+
+html[data-lang='en'] .not-found[data-for='pt'],
+html[data-lang='pt'] .not-found[data-for='en'] {
+  display: none;
+}

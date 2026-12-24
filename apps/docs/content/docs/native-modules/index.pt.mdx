@@ -1,0 +1,101 @@
+---
+title: Chamar Swift e Kotlin
+description: Escreva funções nativas ao lado do código Dart e chame como uma classe Dart.
+---
+
+Você vai ler o nível da bateria com a API nativa de cada plataforma, a partir de três arquivos em uma pasta. O Fuse escreve o platform channel entre eles e adiciona os arquivos nativos aos projetos do Xcode e do Gradle.
+
+Este guia parte de um app que já [gera os projetos nativos com o Fuse](../quick-start.mdx). O `fuse_native` precisa do Flutter 3.29 e do iOS 13 ou mais novos.
+
+```sh
+flutter pub add fuse_native
+```
+
+É uma dependência normal, porque o app precisa dela enquanto roda.
+
+<Files>
+  <Folder name="lib" defaultOpen>
+    <Folder name="battery" defaultOpen>
+      <File name="battery.native.dart" />
+      <File name="Battery.swift" />
+      <File name="Battery.kt" />
+    </Folder>
+  </Folder>
+</Files>
+
+## Descreva a interface [#describe-the-interface]
+
+O contrato é uma classe Dart que diz quais funções existem. O arquivo termina em `.native.dart`, e o nome termina em `Spec`:
+
+```dart title="lib/battery/battery.native.dart"
+import 'package:fuse_native/fuse_native.dart';
+
+@NativeModule()
+abstract class BatterySpec {
+  /// The charge, from 0 to 100, or null when the device does not report it.
+  Future<int?> level();
+}
+```
+
+## Implemente [#implement-it]
+
+Cada plataforma tem uma classe com o mesmo nome, sem `Spec`:
+
+```swift title="lib/battery/Battery.swift"
+import UIKit
+
+final class Battery: BatterySpec {
+  func level() -> Int? {
+    let device = UIDevice.current
+    device.isBatteryMonitoringEnabled = true
+    return device.batteryLevel < 0 ? nil : Int(device.batteryLevel * 100)
+  }
+}
+```
+
+```kotlin title="lib/battery/Battery.kt"
+package com.example.battery
+
+import android.content.Context
+import android.os.BatteryManager
+
+class Battery(private val context: Context) : BatterySpec {
+    override suspend fun level(): Long? {
+        val manager = context.getSystemService(BatteryManager::class.java)
+        return manager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).toLong()
+    }
+}
+```
+
+Os nomes ligam os três arquivos. `BatterySpec` procura `Battery.swift` e `Battery.kt`, e cada um precisa declarar `Battery`. Se faltar em um deles uma função do contrato, o app não compila nessa plataforma.
+
+## Chame [#call-it]
+
+```sh
+dart run fuse_cli prebuild
+```
+
+O prebuild escreve `battery.g.dart` ao lado do contrato, com a classe que você chama:
+
+```dart title="lib/battery/battery_text.dart"
+import 'battery.g.dart';
+
+Future<String> batteryText() async {
+  final level = await const Battery().level();
+  return level == null ? 'Unknown' : '$level%';
+}
+```
+
+## Como a sua classe roda [#how-your-class-runs]
+
+- O Fuse cria um objeto por módulo e o mantém enquanto a engine do Flutter existir.
+- As funções rodam na thread principal. Elas podem ser `async` em Swift e são `suspend` em Kotlin, então leve trabalho longo para outra thread ou dispatcher.
+- Um erro que você lança chega no Dart como `PlatformException`.
+- O construtor em Kotlin recebe um `Context` ou nada. Quando precisar da activity, receba um `NativeContext` de `com.thejoaov.fuse_native` e leia `activity`, que é null enquanto o app não tem nenhuma.
+
+## Próximos passos [#next]
+
+- [Mostrar uma view nativa](./views.mdx)
+- [Tipos que você pode usar](./types.mdx)
+- [Compartilhar um módulo entre funcionalidades](./local-modules.mdx)
+- [O dia a dia com módulos](./workflow.mdx)

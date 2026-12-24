@@ -1,0 +1,87 @@
+---
+title: Desenhar em Flutter
+description: Adapte o widget ao tamanho, ao modo escuro e às telas de início coloridas.
+---
+
+O sistema não roda Flutter na tela de início. Quando você chama `update`, o seu app desenha o widget como uma imagem para cada tamanho, no claro e no escuro, e o sistema mostra a certa. Tudo nesta página vem disso.
+
+## Adapte ao tamanho [#adapt-to-the-size]
+
+O `builder` recebe o tamanho que está desenhando:
+
+```dart title="lib/streak/sized_widget.dart"
+import 'package:flutter/widgets.dart';
+import 'package:fuse_widgets/fuse_widgets.dart';
+
+final sizedWidget = FuseWidget<int>(
+  name: 'Sized',
+  builder: (context, days, size) {
+    final number = Text('$days', style: const TextStyle(fontSize: 34));
+    return switch (size) {
+      FuseWidgetSize.small => Center(child: number),
+      FuseWidgetSize.medium => Row(
+        spacing: 16,
+        children: [number, const Text('days in a row')],
+      ),
+      FuseWidgetSize.large => Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [number, const Text('days in a row')],
+      ),
+    };
+  },
+);
+```
+
+`MediaQuery.sizeOf(context)` tem o tamanho exato em pontos. O campo `sizes` do `fuse.yaml` diz quais tamanhos as pessoas podem adicionar.
+
+## Defina o fundo [#set-the-background]
+
+Use `background` e `darkBackground`, e deixe o fundo fora do `builder`:
+
+```dart title="lib/streak/colored_widget.dart"
+import 'package:flutter/widgets.dart';
+import 'package:fuse_widgets/fuse_widgets.dart';
+
+final coloredWidget = FuseWidget<int>(
+  name: 'Colored',
+  background: const Color(0xFFF3F0FF),
+  darkBackground: const Color(0xFF181529),
+  padding: const EdgeInsets.all(20),
+  builder: (context, days, size) => Center(child: Text('$days')),
+);
+```
+
+Em uma tela de início colorida ou transparente, o iOS troca o fundo e pinta o seu desenho de uma cor só. Se o `builder` pintar um fundo, o widget inteiro vira um bloco sólido. Nesse modo, use opacidade para separar uma forma do trilho dela, porque as duas recebem a mesma cor.
+
+## Leve o seu tema [#bring-your-own-theme]
+
+O `builder` roda fora da árvore de widgets do app, então `Theme.of`, traduções e providers não estão lá. Envolva o que você retorna com o que ele precisa. `MediaQuery.platformBrightnessOf(context)` diz se o desenho é para o claro ou o escuro:
+
+```dart title="lib/streak/themed_widget.dart"
+import 'package:flutter/material.dart';
+import 'package:fuse_widgets/fuse_widgets.dart';
+
+final themedWidget = FuseWidget<int>(
+  name: 'Themed',
+  builder: (context, days, size) => Theme(
+    data: ThemeData(brightness: MediaQuery.platformBrightnessOf(context)),
+    child: Center(child: Chip(label: Text('$days days'))),
+  ),
+);
+```
+
+## Descreva para leitores de tela [#describe-it-for-screen-readers]
+
+Um leitor de tela não consegue ler uma imagem. Retorne uma frase em `semanticLabel`, como no [primeiro widget](./index.mdx#draw-the-widget).
+
+## Abra uma tela do app [#open-a-screen-of-the-app]
+
+Um toque em qualquer lugar abre a `url`. Trate como qualquer outro [link para o app](../configuration/index.mdx#links-that-open-the-app). Sem uma `url`, o toque abre o app.
+
+## O que um desenho não faz [#what-a-drawing-cannot-do]
+
+- Animar ou rolar. O iOS pode fazer uma transição suave entre dois desenhos.
+- Ter botões. O widget inteiro é uma área de toque só.
+- Carregar por muito tempo. Só o primeiro quadro é desenhado, e ele espera as imagens por até cinco segundos.
+
+Se você precisa de algo disso, [escreva essa plataforma em Swift ou Kotlin](./native.mdx).

@@ -1,0 +1,14 @@
+{
+  "title": "Widgets",
+  "pages": [
+    "index",
+    "flutter",
+    "data",
+    "native",
+    "gallery",
+    "signing",
+    "options",
+    "troubleshooting",
+    "migration"
+  ]
+}

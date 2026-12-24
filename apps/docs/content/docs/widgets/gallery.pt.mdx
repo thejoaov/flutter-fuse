@@ -1,0 +1,50 @@
+---
+title: Mostrar uma prévia na galeria
+description: Mostre um exemplo do widget antes de a pessoa adicionar.
+---
+
+As pessoas escolhem o widget em uma galeria, antes de o app desenhar qualquer coisa. O `preview` dá uma imagem para a galeria:
+
+```yaml title="fuse.yaml"
+widgets:
+  - name: Streak
+    sizes: [medium, small]
+    preview:
+      medium:
+        light: assets/widgets/streak_medium.png
+        dark: assets/widgets/streak_medium_dark.png
+      small: assets/widgets/streak_small.png
+    ios: lib/streak/streak_widget.dart
+    android: lib/streak/streak_widget.dart
+```
+
+`preview: assets/widgets/streak.png` é a forma curta para o primeiro tamanho.
+
+## Faça a imagem [#make-the-picture]
+
+Desenhe o widget inteiro, com o fundo, cantos retos e dados inventados. O sistema arredonda os cantos e corta uma imagem com outras proporções. Três pixels por ponto bastam:
+
+| Tamanho | Pixels |
+| --- | --- |
+| `medium` | Cerca de 1050 por 510 |
+| `small` | Cerca de 510 por 510 |
+
+Estas são as quatro imagens do [app de exemplo](https://github.com/thejoaov/flutter-fuse/tree/main/examples/widgets/assets):
+
+<WidgetSamples all small="O exemplo pequeno, claro e escuro" medium="O exemplo médio, claro e escuro" />
+
+## O que as pessoas veem [#what-people-see]
+
+| Sistema | Antes do primeiro desenho, ou depois do `clear` | Depois dele |
+| --- | --- | --- |
+| iOS | O exemplo de cada tamanho | O último desenho |
+| Android 15 e mais novos | O exemplo do primeiro tamanho | O último desenho |
+| Android 14 e mais antigos | O exemplo do primeiro tamanho | O mesmo exemplo |
+
+O exemplo nunca aparece na tela de início, onde um widget vazio mostra o `placeholder`.
+
+A galeria pode ficar atrás do widget. O Android aceita cerca de dois desenhos novos por hora, e o iOS guarda a imagem por cerca de dois minutos.
+
+## Widgets nativos [#native-widgets]
+
+Um widget em Swift desenha o próprio exemplo em `getSnapshot`. Um widget em Kotlin usa o `preview`, a não ser que traga o próprio XML `appwidget-provider`.

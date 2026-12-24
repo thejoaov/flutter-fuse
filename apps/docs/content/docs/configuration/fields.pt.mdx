@@ -1,0 +1,109 @@
+---
+title: Campos da configuração
+description: Todos os campos que você pode definir no fuse.yaml.
+---
+
+Os mesmos nomes valem em YAML, TOML e JSON. Só os IDs das plataformas que você gera são obrigatórios. Não defina o resto para manter o que o modelo do Flutter traz.
+
+## App [#app]
+
+| Campo | Valor |
+| --- | --- |
+| `name` | O nome embaixo do ícone. O padrão é o nome do pacote no `pubspec.yaml`. |
+| `version` | Uma versão exata para as duas plataformas. O padrão é a [versão do Flutter](./index.mdx#version-and-build-number). |
+| `scheme` | Um esquema de URL ou uma lista deles. |
+| `orientation` | `default`, `portrait` ou `landscape`. |
+| `platforms` | As plataformas a gerar: `android`, `ios` ou as duas. O padrão são as duas. |
+| `icon` | Uma imagem para todos os ícones do app. |
+| `splash` | A [tela de abertura](#splash). |
+| `primaryColor` | A cor primária do tema do Android. |
+| `locales` | Idiomas, cada um com [textos traduzidos](./index.mdx#translated-name-and-strings) ou um arquivo JSON. |
+| `plugins` | Os [plugins](../plugins/index.mdx) a rodar. |
+| `autolinking.exclude` | Pacotes cujo plugin o Fuse não deve [encontrar sozinho](../plugins/publishing.mdx#let-fuse-find-it). |
+| `extra` | Qualquer outra coisa que seus plugins ou a configuração em Dart leem. |
+
+## Android [#android]
+
+Ficam dentro de `android`.
+
+| Campo | Valor |
+| --- | --- |
+| `package` | Obrigatório. O application ID. |
+| `versionCode` | Um inteiro positivo. O padrão é o número de build do Flutter. |
+| `permissions` | Nomes curtos, como `CAMERA`, ou completos. |
+| `blockedPermissions` | Permissões a remover, mesmo que uma dependência adicione. |
+| `intentFilters` | Uma lista de filtros com `action`, `category`, `data` e `autoVerify`. |
+| `scheme` | Esquemas de URL só do Android. |
+| `icon` | Um ícone só do Android. |
+| `adaptiveIcon` | `foregroundImage`, `backgroundImage`, `monochromeImage` e `backgroundColor`. |
+| `splash` | Uma [tela de abertura](#splash) só do Android. |
+| `allowBackup` | Se o Android faz backup dos dados do app. |
+| `predictiveBackGestureEnabled` | Se o app usa o gesto de voltar com prévia. |
+| `softwareKeyboardLayoutMode` | `resize` ou `pan`. |
+| `googleServicesFile` | O caminho do `google-services.json`. |
+
+## iOS [#ios]
+
+Ficam dentro de `ios`.
+
+| Campo | Valor |
+| --- | --- |
+| `bundleIdentifier` | Obrigatório. O bundle ID. |
+| `buildNumber` | Um número de build exato. O padrão é o número de build do Flutter. |
+| `version` | Uma versão só do iOS. |
+| `appleTeamId` | O time que assina o app. |
+| `deploymentTarget` | A versão mais antiga do iOS que o app aceita, como `'15.0'`. |
+| `infoPlist` | Qualquer chave do `Info.plist`. |
+| `entitlements` | Qualquer entitlement. |
+| `associatedDomains` | Domínios como `applinks:example.com`. |
+| `privacyManifests` | O conteúdo do `PrivacyInfo.xcprivacy`. |
+| `googleServicesFile` | O caminho do `GoogleService-Info.plist`. |
+| `scheme` | Esquemas de URL só do iOS. |
+| `icon` | Uma imagem, um mapa com `light`, `dark` e `tinted`, ou um arquivo `.icon` do Icon Composer. |
+| `splash` | Uma [tela de abertura](#splash) só do iOS. |
+| `userInterfaceStyle` | `automatic`, `light` ou `dark`. |
+| `supportsTablet` | Se o app roda no iPad. |
+| `isTabletOnly` | Se o app roda só no iPad. |
+| `requireFullScreen` | Se o app fica fora da multitarefa do iPad. |
+| `usesNonExemptEncryption` | A resposta à pergunta sobre criptografia do App Store Connect. |
+| `target` | O nome do target do app, quando o projeto tem mais de um. |
+
+## Tela de abertura [#splash]
+
+Ficam dentro de `splash`, `android.splash` ou `ios.splash`.
+
+| Campo | Valor |
+| --- | --- |
+| `image` | A imagem. |
+| `backgroundColor` | A cor atrás dela. |
+| `imageWidth` | A largura da imagem, de 1 a 4096. |
+| `resizeMode` | `contain` ou `cover`, e `native` no Android. O padrão é `contain`. |
+| `dark` | Os mesmos campos para o modo escuro. |
+| `tabletImage` | Uma imagem para o iPad. |
+| `mdpi` a `xxxhdpi` | Uma imagem para cada densidade do Android. |
+
+## Opções de build [#build-settings]
+
+```yaml title="fuse.yaml"
+buildProperties:
+  android:
+    minSdkVersion: 26
+    enableMinifyInReleaseBuilds: true
+  ios:
+    deploymentTarget: '15.0'
+```
+
+| `buildProperties.android` | Valor |
+| --- | --- |
+| `minSdkVersion`, `targetSdkVersion`, `compileSdkVersion` | Níveis do SDK. |
+| `buildToolsVersion` | Uma versão do build tools. |
+| `enableMinifyInReleaseBuilds` | Reduz o código com o R8. |
+| `enableShrinkResourcesInReleaseBuilds` | Remove recursos sem uso. |
+| `extraProguardRules` | Regras a mais para o R8. |
+| `extraMavenRepos` | URLs de repositórios Maven. |
+
+| `buildProperties.ios` | Valor |
+| --- | --- |
+| `deploymentTarget` | A versão mais antiga do iOS. |
+| `useFrameworks` | `static` ou `dynamic`. |
+| `extraPods` | CocoaPods a adicionar. Cada um precisa de um `name`. |

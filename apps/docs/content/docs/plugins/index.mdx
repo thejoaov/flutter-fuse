@@ -1,0 +1,69 @@
+---
+title: Create a plugin
+description: Change a native file with a Dart function that runs on every prebuild.
+---
+
+Some native changes have no [config field](../configuration/fields.mdx). Editing the generated file by hand works until the next prebuild. A plugin makes the same edit from Dart, every time.
+
+You will write one that adds the camera message to `Info.plist`.
+
+## Write it
+
+```dart title="plugins/camera.dart"
+import 'package:fuse_cli/config.dart';
+
+ConfigPlugin createPlugin() => (config, mods, options) {
+  final message = options['message'] as String? ?? 'Take a photo.';
+
+  mods.withInfoPlist((plist, context) {
+    plist['NSCameraUsageDescription'] = message;
+    return plist;
+  });
+
+  return config;
+};
+```
+
+A plugin receives three things and returns the config, changed or not:
+
+- `config` has the values of `fuse.yaml`.
+- `mods` registers functions that change native files. Each one is a **mod**.
+- `options` has what the app passed to the plugin.
+
+## Register it
+
+```yaml title="fuse.yaml"
+plugins:
+  - path: ./plugins/camera.dart
+    options:
+      message: Take a profile photo.
+```
+
+A plugin without options can be just its path or package name. YAML and JSON also accept `[reference, options]`.
+
+## Check the result
+
+```sh
+dart run fuse_cli config --type introspect --json
+```
+
+Look for `modResults.ios.infoPlist.NSCameraUsageDescription`. No file has changed yet. When it looks right, generate the project:
+
+```sh
+dart run fuse_cli prebuild --platform ios
+```
+
+The value is now in `ios/Runner/Info.plist`.
+
+## Write plugins that last
+
+- **Change files only inside mods.** Fuse can evaluate the config more than once per command.
+- **Make each mod safe to run twice.** Set a value instead of appending it, so `--no-clean` does not add it again.
+- **Read plugins before you install them.** They run on your computer with your permissions, like any other dependency.
+
+## Next
+
+- [Choose the right mod](./mods.mdx)
+- [Compile your own native files](./native-sources.mdx)
+- [Publish the plugin](./publishing.mdx)
+- [See the camera example](https://github.com/thejoaov/flutter-fuse/tree/main/examples/camera)

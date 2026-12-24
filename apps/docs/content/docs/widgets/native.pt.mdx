@@ -1,0 +1,118 @@
+---
+title: Usar Swift ou Kotlin
+description: Crie um widget com WidgetKit, Glance ou RemoteViews em uma plataforma ou nas duas.
+---
+
+Um desenho não anima nem tem botões. Quando o widget precisa disso, aponte para código nativo. Você escolhe em cada plataforma, e a extensão do arquivo decide como o widget é feito.
+
+```yaml title="fuse.yaml"
+plugins:
+  - name: fuse_widgets
+    options:
+      appGroup: group.com.example.app
+      widgets:
+        # Flutter on iOS, Kotlin on Android.
+        - name: Tip
+          sizes: [small]
+          ios: lib/tip/tip_widget.dart
+          android: lib/tip/TipWidget.kt
+
+        # Only on iOS.
+        - name: Goals
+          ios: lib/goals/GoalsWidget.swift
+```
+
+| Fonte | Resultado |
+| --- | --- |
+| `.dart` | O app [desenha o widget em Flutter](./flutter.mdx). |
+| `.swift` | O seu código WidgetKit. |
+| `.kt`, `.java` | O seu código Glance ou RemoteViews. |
+| Uma pasta ou uma lista de caminhos | Código nativo em vários arquivos. |
+| Nada | Sem widget nessa plataforma. |
+
+Deixe os arquivos junto da funcionalidade a que pertencem. O Xcode e o Android Studio abrem os arquivos no lugar, então o que você muda ali é o seu próprio arquivo, e o prebuild nunca o substitui.
+
+## iOS [#ios]
+
+```swift title="lib/goals/GoalsWidget.swift"
+import SwiftUI
+import WidgetKit
+
+struct GoalsEntry: TimelineEntry {
+  let date: Date
+}
+
+struct GoalsProvider: TimelineProvider {
+  func placeholder(in context: Context) -> GoalsEntry { GoalsEntry(date: .now) }
+
+  func getSnapshot(in context: Context, completion: @escaping (GoalsEntry) -> Void) {
+    completion(GoalsEntry(date: .now))
+  }
+
+  func getTimeline(in context: Context, completion: @escaping (Timeline<GoalsEntry>) -> Void) {
+    completion(Timeline(entries: [GoalsEntry(date: .now)], policy: .never))
+  }
+}
+
+@main
+struct GoalsWidget: Widget {
+  var body: some WidgetConfiguration {
+    StaticConfiguration(kind: "Goals", provider: GoalsProvider()) { entry in
+      Text(entry.date, style: .date).padding()
+    }
+    .supportedFamilies([.systemSmall])
+  }
+}
+```
+
+O arquivo declara o widget `@main`. O Fuse adiciona uma extensão WidgetKit ao projeto do Xcode, com o nome do widget e com o time, a versão e o deployment target do app.
+
+## Android [#android]
+
+```kotlin title="lib/tip/TipWidget.kt"
+package com.example.tip
+
+import android.content.Context
+import androidx.glance.GlanceId
+import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.appwidget.GlanceAppWidgetReceiver
+import androidx.glance.appwidget.provideContent
+import androidx.glance.text.Text
+
+class TipWidget : GlanceAppWidget() {
+  override suspend fun provideGlance(context: Context, id: GlanceId) = provideContent {
+    Text("Drink water")
+  }
+}
+
+class TipReceiver : GlanceAppWidgetReceiver() {
+  override val glanceAppWidget = TipWidget()
+}
+```
+
+O Fuse adiciona o receiver ao manifesto e escreve o XML `appwidget-provider` a partir de `sizes` e `description`. Quando o código importa `androidx.glance`, ele também adiciona o Glance e o compilador do Compose. Para usar seus próprios layouts ou XML, defina `android.resources`:
+
+```yaml title="fuse.yaml"
+widgets:
+  - name: Tip
+    android:
+      source: lib/tip/android
+      resources: lib/tip/android/res
+```
+
+Se o código tiver mais de um receiver, indique qual em `android.receiver`.
+
+## Envie dados [#send-data-to-it]
+
+O `fuse_widgets` não envia dados para widgets nativos. Use o [`home_widget`](https://pub.dev/packages/home_widget), ou escreva no App Group e no SharedPreferences a partir de um [módulo nativo](../native-modules/index.mdx).
+
+## Gere os dois lados a partir do Dart [#generate-both-sides-from-dart]
+
+O `home_widget_cli` gera SwiftUI e Glance a partir de um schema em Dart. Adicione o `home_widget` ao app, o `home_widget_generator` e o `home_widget_cli` como dependências de desenvolvimento, e aponte para o schema. O Fuse roda o gerador em cada prebuild.
+
+```yaml title="fuse.yaml"
+plugins:
+  - name: fuse_widgets
+    options:
+      schema: ./home_widget
+```

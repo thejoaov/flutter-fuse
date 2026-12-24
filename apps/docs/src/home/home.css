@@ -1,0 +1,900 @@
+.home {
+  --gutter: clamp(1.25rem, 5vw, 5rem);
+  --measure: 76rem;
+  display: block;
+  /* `clip` keeps the sticky stage working, unlike `hidden`. */
+  overflow-x: clip;
+}
+
+/* Type */
+
+.home h1,
+.home h2 {
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: -0.035em;
+  line-height: 0.98;
+  text-wrap: balance;
+}
+
+.home h1 {
+  font-size: clamp(2.75rem, 7.4vw, 6.75rem);
+  max-width: 13ch;
+}
+
+.home h2 {
+  font-size: clamp(2.25rem, 5.4vw, 4.75rem);
+  max-width: 15ch;
+}
+
+.hero > p,
+.field-text {
+  font-size: clamp(1.125rem, 1.5vw, 1.375rem);
+  line-height: 1.45;
+  max-width: 36em;
+  text-wrap: pretty;
+}
+
+/* Actions */
+
+.home-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 3rem;
+  padding: 0 1.5rem;
+  border-radius: 0.5rem;
+  background: var(--color-iris);
+  color: #fff;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+
+.home-button:hover {
+  background: #4a33bf;
+}
+
+.home-button-ink {
+  background: var(--color-ink);
+}
+
+.home-button-ink:hover {
+  background: #2b2647;
+}
+
+.home-link {
+  display: inline-block;
+  padding: 0.5rem 0;
+  color: var(--color-fd-primary);
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.3em;
+}
+
+.home :is(a, button, input, pre):focus-visible {
+  outline: 3px solid var(--color-violet);
+  outline-offset: 3px;
+}
+
+.field-violet :is(a, button):focus-visible {
+  outline-color: #fff;
+}
+
+.home-install {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  min-height: 3rem;
+  border-radius: 0.5rem;
+  background: var(--color-fd-secondary);
+  color: var(--color-fd-foreground);
+}
+
+.home-install code {
+  overflow-x: auto;
+  padding: 0 0 0 1rem;
+  font-family: var(--font-mono);
+  font-size: min(0.875rem, 3.2vw);
+  white-space: nowrap;
+}
+
+.home-install button {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  cursor: pointer;
+}
+
+/* Files */
+
+.home-file {
+  --file-pad: 1.25rem;
+  min-width: 0;
+  border-radius: 0.75rem;
+  overflow: hidden;
+  background: var(--color-ink);
+  color: #c9c5dc;
+  text-align: left;
+}
+
+.home-file-light {
+  background: #fff;
+  color: #3a3556;
+}
+
+.home-file figcaption {
+  padding: 0.9rem var(--file-pad) 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: #fff;
+}
+
+.home-file-light figcaption {
+  color: var(--color-ink);
+}
+
+.home-file pre {
+  overflow-x: auto;
+  padding: 0.75rem var(--file-pad) 1.25rem;
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  font-variant-ligatures: none;
+  line-height: 1.7;
+}
+
+/* Hero */
+
+.hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.5rem;
+  padding: clamp(2.5rem, 7vh, 5rem) var(--gutter) 3.5rem;
+  text-align: center;
+}
+
+.hero-mark {
+  height: clamp(3.5rem, 9vh, 5.5rem);
+  width: auto;
+}
+
+.hero > p {
+  color: var(--color-fd-muted-foreground);
+}
+
+.hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem 1rem;
+  max-width: 100%;
+}
+
+/* Stage */
+
+.stage {
+  height: 460vh;
+}
+
+.stage-pin {
+  position: sticky;
+  top: 3.5rem;
+  display: flex;
+  flex-direction: column;
+  height: calc(100svh - 3.5rem);
+  padding: 0 var(--gutter);
+}
+
+.stage-caption {
+  flex: none;
+  display: grid;
+  place-items: center;
+  min-height: clamp(5rem, 15vh, 8rem);
+  text-align: center;
+}
+
+.stage-caption p {
+  font-family: var(--font-display);
+  font-size: clamp(1.5rem, 3vw, 2.5rem);
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.1;
+  text-wrap: balance;
+}
+
+.stage-set {
+  /* The height left for the phones decides their size. */
+  --phone: min(21vw, calc((100svh - 3.5rem - clamp(5rem, 15vh, 8rem) - 3rem) / 2.06));
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(1rem, 2.5vw, 2.5rem);
+  min-height: 0;
+  padding-bottom: 3rem;
+  perspective: 1800px;
+}
+
+.stage-phone {
+  flex: none;
+}
+
+.stage-phone-left {
+  transform-origin: 100% 50%;
+}
+
+.stage-phone-right {
+  transform-origin: 0% 50%;
+}
+
+.stage-file {
+  width: min(32rem, 42vw);
+  height: min(30rem, 100%);
+}
+
+.stage-line {
+  display: block;
+  overflow: hidden;
+  margin: 0 calc(-1 * var(--file-pad));
+  padding: 0 var(--file-pad) 0 calc(var(--file-pad) - 3px);
+  border-left: 3px solid transparent;
+  transition: background-color 0.4s, border-color 0.4s;
+}
+
+.stage-line[data-new] {
+  background: rgb(123 100 247 / 0.24);
+  border-color: var(--color-violet);
+}
+
+/* Phones. Every size inside is a share of the phone's width. */
+
+.phone {
+  width: var(--phone);
+  aspect-ratio: 1 / 2.06;
+  font-size: calc(var(--phone) / 20);
+  padding: 0.42em;
+  border-radius: 2.9em;
+  background: #0c0a17;
+  box-shadow: 0 0 0 1px #3a3458;
+}
+
+.phone-android {
+  border-radius: 2.1em;
+}
+
+.phone-screen {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+  border-radius: 2.5em;
+  color: #fff;
+  background:
+    linear-gradient(130deg, #9e8dff 0 34%, transparent 34.1%),
+    linear-gradient(130deg, #7b64f7 0 62%, #3d2ea0 62.1%);
+}
+
+.phone-android .phone-screen {
+  border-radius: 1.7em;
+  background:
+    linear-gradient(50deg, #2b2060 0 40%, transparent 40.1%),
+    linear-gradient(50deg, #4c38bd 0 68%, #8a75fb 68.1%);
+}
+
+.phone-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 1em 1.7em 0.6em;
+  font-size: 0.95em;
+  font-weight: 600;
+}
+
+.phone-battery {
+  width: 1.7em;
+  height: 0.85em;
+  border-radius: 0.25em;
+  background: currentColor;
+}
+
+.phone-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 1em 0.4em;
+  padding: 0.9em 1em;
+}
+
+.phone-app {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35em;
+}
+
+.phone-icon {
+  display: block;
+  width: 3.1em;
+  height: 3.1em;
+  border-radius: 0.8em;
+  background: rgb(255 255 255 / 0.2);
+}
+
+.phone-android .phone-icon {
+  border-radius: 50%;
+}
+
+.phone-icon-app {
+  overflow: hidden;
+  background: #fff;
+}
+
+.phone-icon-app svg {
+  width: 100%;
+  height: 100%;
+}
+
+.phone-label {
+  font-size: 0.78em;
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+.phone-label-blank {
+  width: 3em;
+  height: 0.45em;
+  margin: 0.35em 0;
+  border-radius: 1em;
+  background: rgb(255 255 255 / 0.2);
+}
+
+.phone-widget {
+  grid-column: span 2;
+  grid-row: span 2;
+  display: grid;
+  place-items: center;
+  padding: 0.9em;
+  border-radius: 1.5em;
+  background: #fff;
+  color: #000;
+  aspect-ratio: 1;
+}
+
+.phone-widget .home-ring {
+  font-size: 2.1em;
+}
+
+.phone-android .phone-widget {
+  grid-column: span 4;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.6em;
+  aspect-ratio: 2.05;
+  background: #1c1c1e;
+  color: #fff;
+}
+
+.phone-widget > span:last-child:not(.home-ring) {
+  font-size: 1.15em;
+  line-height: 1.2;
+}
+
+.phone-dock {
+  display: flex;
+  justify-content: space-between;
+  margin: auto 0.7em 0.8em;
+  padding: 0.8em;
+  border-radius: 1.8em;
+  background: rgb(255 255 255 / 0.14);
+}
+
+.phone-android .phone-dock {
+  background: none;
+}
+
+.phone-dim {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgb(12 10 23 / 0.45);
+}
+
+.phone-alert {
+  width: 78%;
+  padding: 1.2em;
+  border-radius: 1.8em;
+  background: #fff;
+  color: #181529;
+}
+
+.phone-alert strong {
+  display: block;
+  font-size: 1em;
+  line-height: 1.25;
+}
+
+.phone-alert p {
+  margin-top: 0.4em;
+  font-size: 0.95em;
+  line-height: 1.3;
+}
+
+.phone-alert div {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5em;
+  margin-top: 1em;
+}
+
+.phone-alert div span {
+  display: grid;
+  place-items: center;
+  min-height: 2.5em;
+  border-radius: 2em;
+  background: #ebe6ff;
+  font-size: 0.85em;
+  font-weight: 600;
+  line-height: 1.1;
+  text-align: center;
+}
+
+.phone-android .phone-alert div {
+  grid-template-columns: 1fr;
+}
+
+/* Rings */
+
+.home-ring {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 1;
+}
+
+.home-ring svg {
+  position: absolute;
+  inset: 0;
+}
+
+.home-ring b {
+  font-family: system-ui, sans-serif;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+/* Color fields */
+
+.field {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1.5rem;
+  padding: clamp(5rem, 13vh, 9rem) max(var(--gutter), calc((100% - var(--measure)) / 2));
+}
+
+.field-violet {
+  background: var(--color-violet);
+  color: #fff;
+}
+
+.field-ink {
+  background: var(--color-ink);
+  color: #fff;
+}
+
+.field-lilac {
+  background: var(--color-lilac);
+  color: var(--color-ink);
+}
+
+.field-ink .home-link {
+  color: var(--color-lilac);
+}
+
+.field-lilac .home-link {
+  color: #3f2ab0;
+}
+
+.field > .home-link {
+  margin-top: 1rem;
+}
+
+/* Folders */
+
+.folders {
+  display: grid;
+  grid-template-columns: minmax(12rem, 1fr) minmax(0, 2.6fr);
+  gap: 2rem clamp(1.5rem, 4vw, 4rem);
+  width: 100%;
+  margin-top: 2rem;
+}
+
+.folders h3 {
+  margin-bottom: 1rem;
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+
+.folders li {
+  width: fit-content;
+  max-width: 100%;
+  margin-bottom: 0.4rem;
+  padding: 0.35rem 0.75rem;
+  border-radius: 0.35rem;
+  background: #fff;
+  color: var(--color-ink);
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+  transform-origin: 50% 0%;
+}
+
+.folders-yours li {
+  background: var(--color-ink);
+  color: #fff;
+}
+
+.folders-pair {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1.35fr;
+  gap: 1.5rem;
+  perspective: 900px;
+}
+
+.folders-pair ul {
+  min-height: 14.5rem;
+}
+
+.folders-name {
+  margin-bottom: 0.6rem;
+  font-family: var(--font-mono);
+  font-weight: 600;
+  transition: opacity 0.3s;
+}
+
+.folders-name[data-gone] {
+  opacity: 0.55;
+  text-decoration: line-through;
+}
+
+.folders-gone {
+  position: absolute;
+  inset: 5rem 0 auto;
+  max-width: 18ch;
+  font-family: var(--font-display);
+  font-size: clamp(1.5rem, 2.6vw, 2.25rem);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.folders-gone[data-shown] {
+  opacity: 1;
+  transition: opacity 0.35s 0.65s;
+}
+
+.folders-run {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem 1rem 1rem 1.25rem;
+  border-radius: 0.75rem;
+  background: #fff;
+  color: var(--color-ink);
+}
+
+.folders-run code {
+  font-family: var(--font-mono);
+  font-size: 0.9375rem;
+}
+
+/* Widgets */
+
+.widgets {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: clamp(2rem, 4vw, 4rem);
+  align-items: center;
+  width: 100%;
+  margin-top: 2rem;
+}
+
+.widgets-shown {
+  --cell: clamp(8.5rem, 14vw, 11.5rem);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2rem 1.5rem;
+}
+
+.widgets-shown figcaption {
+  margin-top: 0.75rem;
+  color: var(--color-fd-muted-foreground);
+  font-size: 0.9375rem;
+}
+
+.widget {
+  display: grid;
+  place-items: center;
+  height: var(--cell);
+  padding: 1rem;
+  border-radius: 1.6rem;
+}
+
+.widget .home-ring {
+  width: calc(var(--cell) - 2rem);
+  font-size: calc(var(--cell) / 4.4);
+}
+
+.widget-small {
+  width: var(--cell);
+  background: #fff;
+  color: #000;
+  box-shadow: inset 0 0 0 1px #dcd6f5;
+}
+
+.widget-medium {
+  grid-template-columns: auto 1fr;
+  gap: 1.25rem;
+  width: calc(var(--cell) * 2.1);
+  background: #1c1c1e;
+  color: #fff;
+  font-size: 1.125rem;
+}
+
+.dark .widget-medium {
+  box-shadow: inset 0 0 0 1px #3a3555;
+}
+
+.widget-medium > span:last-child {
+  justify-self: start;
+}
+
+.widgets-slider {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.75rem 1rem;
+  width: calc(var(--cell) * 3.1 + 1.5rem);
+  max-width: 100%;
+  font-weight: 600;
+}
+
+.widgets-slider input {
+  grid-row: 2;
+  grid-column: 1 / -1;
+  appearance: none;
+  width: 100%;
+  height: 0.75rem;
+  border-radius: 1rem;
+  background: linear-gradient(90deg, var(--color-violet) var(--fill), var(--color-fd-accent) var(--fill));
+  cursor: grab;
+}
+
+.widgets-slider input::-webkit-slider-thumb {
+  appearance: none;
+  width: 2rem;
+  height: 2rem;
+  border: 3px solid var(--color-violet);
+  border-radius: 50%;
+  background: #fff;
+}
+
+.widgets-slider input::-moz-range-thumb {
+  width: 1.75rem;
+  height: 1.75rem;
+  border: 3px solid var(--color-violet);
+  border-radius: 50%;
+  background: #fff;
+}
+
+.widgets-slider output {
+  font-variant-numeric: tabular-nums;
+}
+
+.dark .home-file-dark {
+  box-shadow: inset 0 0 0 1px #2f2a4a;
+}
+
+/* Native modules */
+
+.triptych {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.85fr) minmax(0, 1fr);
+  align-items: stretch;
+  width: 100%;
+  margin-top: 2rem;
+  perspective: 1600px;
+}
+
+.triptych .home-file {
+  height: 100%;
+  border-radius: 0;
+}
+
+.triptych pre {
+  font-size: 0.78rem;
+}
+
+.triptych > div .home-file {
+  background: #2a2447;
+}
+
+.triptych-left {
+  transform-origin: 100% 50%;
+}
+
+.triptych-left .home-file {
+  border-radius: 0.75rem 0 0 0.75rem;
+}
+
+.triptych-right {
+  transform-origin: 0% 50%;
+}
+
+.triptych-right .home-file {
+  border-radius: 0 0.75rem 0.75rem 0;
+}
+
+.native-use {
+  width: 100%;
+  margin-top: 1.5rem;
+}
+
+.native-use p {
+  margin-bottom: 0.75rem;
+  color: var(--color-lilac);
+}
+
+.native-use code {
+  display: block;
+  overflow-x: auto;
+  padding-bottom: 0.25rem;
+  font-family: var(--font-mono);
+  font-size: clamp(0.65rem, 3.1vw, 2.1rem);
+  font-variant-ligatures: none;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+
+/* Plugins */
+
+.plugins {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: 1rem;
+  align-items: end;
+  width: 100%;
+  margin-top: 2rem;
+}
+
+/* The end */
+
+.finish {
+  align-items: center;
+  text-align: center;
+}
+
+.home-footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+  padding: 1.5rem var(--gutter) 2.5rem;
+  color: var(--color-fd-muted-foreground);
+  font-size: 0.9375rem;
+}
+
+.home-footer span {
+  margin-right: auto;
+}
+
+.home-footer a {
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}
+
+/* Small screens */
+
+@media (max-width: 860px) {
+  .stage {
+    height: 400vh;
+  }
+
+  .stage-caption {
+    min-height: 5.5rem;
+  }
+
+  .stage-set {
+    --phone: min(40vw, calc((100svh - 3.5rem - 5.5rem - 20.5rem) / 2.06));
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: auto minmax(0, 1fr);
+    align-content: start;
+    gap: 1rem;
+    padding-bottom: 1rem;
+    /* Folded phones grow down, away from the caption. */
+    perspective-origin: 50% 0;
+  }
+
+  .stage-phone-left {
+    grid-area: 1 / 1;
+    justify-self: end;
+  }
+
+  .stage-phone-right {
+    grid-area: 1 / 2;
+  }
+
+  .stage-file {
+    grid-area: 2 / 1 / 3 / 3;
+    width: 100%;
+    --file-pad: 0.75rem;
+    height: 100%;
+    max-height: 18.5rem;
+  }
+
+  .stage-file pre {
+    font-size: 0.625rem;
+    line-height: 1.5;
+    padding-top: 0.3rem;
+    padding-bottom: 0;
+  }
+
+  .folders,
+  .widgets,
+  .triptych,
+  .plugins {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .folders-yours ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 0.4rem;
+  }
+
+  .folders-pair {
+    gap: 0.75rem;
+  }
+
+  .folders-pair li {
+    padding: 0.3rem 0.5rem;
+    font-size: 0.6875rem;
+  }
+
+  .widgets-shown {
+    --cell: min(9rem, 27vw);
+    gap: 1.5rem 0.75rem;
+  }
+
+  .triptych .home-file {
+    border-radius: 0;
+  }
+
+  .triptych-left {
+    transform-origin: 50% 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stage {
+    height: auto;
+  }
+
+  .stage-pin {
+    position: static;
+    height: auto;
+    min-height: 40rem;
+  }
+}

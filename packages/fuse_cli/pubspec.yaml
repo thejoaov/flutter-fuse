@@ -3,6 +3,7 @@ description: Generate Flutter native projects from app configuration and Dart pl
 version: 0.1.0
 repository: https://github.com/thejoaov/flutter-fuse
 issue_tracker: https://github.com/thejoaov/flutter-fuse/issues
+documentation: https://thejoaov.github.io/flutter-fuse/en/docs/
 topics:
   - flutter
   - prebuild

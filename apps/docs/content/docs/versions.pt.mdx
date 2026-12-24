@@ -1,0 +1,45 @@
+---
+title: Versões
+description: Quais pacotes do Fuse e versões do Flutter funcionam juntos.
+---
+
+## Pacotes do Fuse [#fuse-packages]
+
+Cada versão minor do Fuse é um conjunto de pacotes feitos uns para os outros. Qualquer `0.1.x` funciona com qualquer outro `0.1.x`, e cada pacote recebe seus patches separadamente.
+
+| `fuse_cli` | `fuse_widgets` | Resultado |
+| --- | --- | --- |
+| 0.1.0 | 0.1.3 | Funciona. |
+| 0.1.0 | 0.2.0 | Pode quebrar. O `prebuild` e o `doctor` avisam. |
+
+Ao mudar o minor, mude todos juntos:
+
+```yaml title="pubspec.yaml"
+dependencies:
+  fuse_native: ^0.1.0
+  fuse_widgets: ^0.1.0
+dev_dependencies:
+  fuse_cli: ^0.1.0
+```
+
+## Flutter [#flutter]
+
+O Fuse é testado com o Flutter 3.47 e 3.50, e avisa quando você usa outro. O `fuse_widgets` e o `fuse_native` precisam do Flutter 3.29 ou mais novo.
+
+## Mudanças de cada versão [#changes-in-each-version]
+
+Cada pacote tem suas próprias releases no [GitHub](https://github.com/thejoaov/flutter-fuse/releases) e um changelog no pub.dev: [`fuse_cli`](https://pub.dev/packages/fuse_cli/changelog), [`fuse_widgets`](https://pub.dev/packages/fuse_widgets/changelog), [`fuse_native`](https://pub.dev/packages/fuse_native/changelog) e [`fuse_plugin_sdk`](https://pub.dev/packages/fuse_plugin_sdk/changelog).
+
+## Use uma cópia local [#use-a-local-checkout]
+
+Para testar uma mudança no próprio Fuse, aponte o app para uma cópia do repositório ao lado dele e rode `flutter pub get`:
+
+```yaml title="pubspec.yaml"
+dev_dependencies:
+  fuse_cli:
+    path: ../flutter-fuse/packages/fuse_cli
+
+dependency_overrides:
+  fuse_plugin_sdk:
+    path: ../flutter-fuse/packages/fuse_plugin_sdk
+```

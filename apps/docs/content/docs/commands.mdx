@@ -1,0 +1,95 @@
+---
+title: Commands
+description: Every command of fuse_cli and its options.
+---
+
+Run commands from the app folder with `dart run fuse_cli`. If you install the CLI globally, `fuse` runs the version your app uses.
+
+| Command | What it does |
+| --- | --- |
+| [`init`](#init) | Creates `fuse.yaml`. |
+| [`prebuild`](#prebuild) | Generates `ios/` and `android/`. |
+| [`generate`](#generate) | Updates the code of native modules. |
+| [`run:android`, `run:ios`](#run) | Runs the app. |
+| [`build`](#build) | Builds the app. |
+| [`config`](#config) | Prints the resolved config. |
+| [`doctor`](#doctor) | Checks the toolchain and the app. |
+
+`--help` shows the options of any command, and `--version` prints the version of Fuse.
+
+## init [#init]
+
+Creates `fuse.yaml` with a name and IDs based on the package name.
+
+| Option | Effect |
+| --- | --- |
+| `--import` | Reads the name, IDs and icons from the [existing native projects](./existing-app.mdx#import-the-basic-settings). |
+
+## prebuild [#prebuild]
+
+Replaces the native folders with new ones, built from the template and your config.
+
+| Option | Effect |
+| --- | --- |
+| `-p`, `--platform` | `android`, `ios` or `all`. Defaults to `all`. |
+| `--no-clean` | Applies the config to the current folders instead of replacing them. Changes from settings you removed can stay behind. |
+| `--no-install` | Skips resolving Pub, SwiftPM and CocoaPods dependencies. |
+| `--template` | A `.tar.gz` file, a GitHub repository or a pub.dev package to use [instead of the Flutter template](./existing-app.mdx#use-a-custom-template). |
+| `--skip-dependency-update` | Packages of a custom template to keep out of `pubspec.yaml`, separated by commas. |
+
+## generate [#generate]
+
+Updates the Dart, Swift and Kotlin code generated from your [native module contracts](./native-modules/index.mdx), without touching the rest of the projects. It tells you when a prebuild is needed.
+
+## run:android and run:ios [#run]
+
+Run the app with Flutter. They generate the native project first if the folder is missing.
+
+```sh
+dart run fuse_cli run:ios -d DEVICE_ID -- --release
+```
+
+`-d` picks a device. Options after `--` go to `flutter run`.
+
+## build [#build]
+
+Builds `apk`, `appbundle`, `ios` or `ipa`. It also generates a missing native project first.
+
+```sh
+dart run fuse_cli build apk -- --debug
+```
+
+Options after `--` go to `flutter build`.
+
+## config [#config]
+
+Prints the config after the file, the environment and the plugins are applied. Nothing is written to disk.
+
+```sh
+dart run fuse_cli config --type introspect --json
+```
+
+| `--type` | Shows |
+| --- | --- |
+| `public` | The config, without plugins and some native fields. |
+| `prebuild` | The config after the plugins run, with the mods they registered. |
+| `introspect` | The same, with the content that each native file would get, for the files that support it. |
+
+`--json` prints JSON, and `--full` adds file paths and project metadata.
+
+<Callout type="warn">
+  The output includes your `extra` values and plugin options. Remove secrets before you share it.
+</Callout>
+
+## doctor [#doctor]
+
+Shows which Flutter, Dart and config file Fuse uses, and warns about Fuse packages from another [minor version](./versions.mdx).
+
+## Which Flutter SDK is used
+
+Fuse takes the first one it finds:
+
+1. The path in `FUSE_FLUTTER`.
+2. The FVM link of the app.
+3. The Flutter entry in the app's `.tool-versions`.
+4. `flutter` in your `PATH`.

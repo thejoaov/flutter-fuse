@@ -1,0 +1,70 @@
+---
+title: Config in Dart
+description: Compute config values and read environment variables.
+---
+
+A YAML file cannot give the development build another name, or read a value from CI. For that, add `fuse.config.dart` next to `pubspec.yaml`:
+
+```dart title="fuse.config.dart"
+import 'dart:io';
+
+import 'package:fuse_cli/config.dart';
+
+FuseConfig configure(FuseConfigContext context) {
+  return context.config.copyWith(
+    name: Platform.environment['APP_NAME'] ?? context.config.name,
+  );
+}
+```
+
+`context.config` has the values of your static file. Return the config you want, and use `copyWith` to change only part of it. The function is synchronous. Fuse can call it more than once per command, so it must always give the same result and must not change any file.
+
+## Environment files
+
+Fuse loads these files before it reads the config. When a name repeats, the last file wins, and a variable that already exists in the environment beats all of them.
+
+| File | Use it for |
+| --- | --- |
+| `.env` | Values for every mode. |
+| `.env.<mode>` | Values for one mode. |
+| `.env.local` | Values of your computer. Not loaded in `test`. |
+| `.env.<mode>.local` | Values of your computer for one mode. |
+
+```sh title=".env.local"
+APP_NAME="Fuse Demo Local"
+```
+
+The mode is `production` for `build` and `development` for the other commands. Set `FUSE_ENV` to `development`, `production` or `test` to choose another one. Set `FUSE_NO_DOTENV=1` to load no files.
+
+## Register plugins in Dart
+
+A Dart config can add plugins too, including a function of the same file:
+
+```dart title="fuse.config.dart"
+import 'package:fuse_cli/config.dart';
+
+FuseConfig configure(FuseConfigContext context) {
+  return context.config.copyWith(
+    plugins: [
+      ...context.config.plugins,
+      PluginRegistration.direct((config, mods, options) {
+        mods.withInfoPlist((plist, context) {
+          plist['UIFileSharingEnabled'] = true;
+          return plist;
+        });
+        return config;
+      }),
+    ],
+  );
+}
+```
+
+See [Create a plugin](../plugins/index.mdx) for what the function can do.
+
+## Check the result
+
+```sh
+dart run fuse_cli config --type prebuild --json
+```
+
+[`config`](../commands.mdx#config) prints the final values without changing the native projects.

@@ -1,0 +1,60 @@
+---
+title: Atualizar os dados
+description: Decida quando redesenhar um widget, agende mudanças e limpe os dados.
+---
+
+O widget mantém o último desenho até o seu app chamar `update`. O sistema nunca pede um novo ao app.
+
+## Atualize quando os dados mudarem [#update-when-the-data-changes]
+
+Chame `update` junto do código que salva os dados, e uma vez quando o app abrir, caso a última chamada não tenha terminado:
+
+```dart title="lib/streak/streak_repository.dart"
+import 'streak_widget.dart';
+
+class StreakRepository {
+  int days = 0;
+
+  Future<void> checkIn() async {
+    days++;
+    // Save it first, then draw it.
+    await streakWidget.update(days);
+  }
+}
+```
+
+Quando duas chamadas se sobrepõem, só a última tem garantia de ser desenhada, então você não precisa esperar entre elas.
+
+## Agende o que você já sabe [#schedule-changes-you-know]
+
+Uma sequência volta a zero à meia-noite, e o app pode estar fechado nessa hora. Passe para o `update` os desenhos que vêm depois:
+
+```dart title="lib/streak/streak_schedule.dart"
+import 'streak_widget.dart';
+
+Future<void> showToday(int days) {
+  final now = DateTime.now();
+  final midnight = DateTime(now.year, now.month, now.day + 1);
+  return streakWidget.update(days, later: {midnight: 0});
+}
+```
+
+O app desenha todos agora, e o sistema troca em cada horário. O Android pode atrasar para economizar bateria.
+
+## Limpe os dados [#clear-it]
+
+Remova o desenho quando a pessoa sair da conta. O widget volta para o `placeholder`:
+
+```dart title="lib/account/sign_out.dart"
+import '../streak/streak_widget.dart';
+
+Future<void> signOut() => streakWidget.clear();
+```
+
+## Em segundo plano [#from-the-background]
+
+O `update` desenha com o Flutter, então precisa de uma engine com uma view. Chame com o app aberto. Um isolate em segundo plano, como o de uma notificação push, não tem view, e a chamada lança um `StateError`. Use `later` para o que dá para prever, ou um [widget nativo](./native.mdx) que carrega os próprios dados.
+
+## Plataformas sem desenho [#platforms-without-a-drawing]
+
+Onde o widget não tem uma fonte `.dart`, `update` e `clear` não fazem nada. O mesmo código roda em todas.

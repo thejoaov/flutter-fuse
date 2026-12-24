@@ -1,0 +1,56 @@
+---
+title: Publish a plugin
+description: Ship a plugin in a pub.dev package so other apps can use it.
+---
+
+A plugin in a package works like [one in an app](./index.mdx). Only the import and the place of the file change.
+
+## Depend on the SDK
+
+```sh
+dart pub add fuse_plugin_sdk
+```
+
+A package uses `fuse_plugin_sdk` instead of `fuse_cli`, so it does not bring the CLI to every app.
+
+## Export createPlugin
+
+```dart title="lib/fuse_plugin.dart"
+import 'package:fuse_plugin_sdk/fuse_plugin_sdk.dart';
+
+ConfigPlugin createPlugin() => createRunOncePlugin((config, mods, options) {
+  mods.withInfoPlist((plist, context) {
+    plist['NSCameraUsageDescription'] = options['message'] ?? 'Take a photo.';
+    return plist;
+  });
+  return config;
+}, 'my_camera');
+```
+
+`createRunOncePlugin` applies the plugin once, even if two others register it.
+
+Throw a `FormatException` when an option is wrong, and say how to fix it. Fuse shows the message and stops.
+
+## Let Fuse find it
+
+If your package is a Flutter plugin for Android or iOS, Fuse runs `lib/fuse_plugin.dart` as soon as an app depends on it. The app writes nothing in `fuse.yaml`.
+
+An app registers the package only to pass options, or when the package has no native code of its own:
+
+```yaml title="fuse.yaml"
+plugins:
+  - name: my_camera
+    options:
+      message: Take a profile photo.
+```
+
+To stop Fuse from running a plugin it finds, list the package:
+
+```yaml title="fuse.yaml"
+autolinking:
+  exclude: [my_camera]
+```
+
+## Choose a version of the SDK
+
+Depend on one minor version, such as `^0.1.0`. A new minor of Fuse [can break plugins](../versions.mdx), so test and release yours for each one.

@@ -1,0 +1,45 @@
+---
+title: Fix common widget problems
+description: What to check when a widget does not appear, does not change or does not build.
+---
+
+## The widget is not in the gallery
+
+- Run `dart run fuse_cli prebuild` after you change `fuse.yaml`, then build and open the app once.
+- Check that the widget has a source for that platform. A platform without one gets no widget.
+
+## It only shows the placeholder
+
+The app has not drawn it yet. Call `update` when the app starts, and check that:
+
+- the `name` in `FuseWidget` is the `name` in `fuse.yaml`;
+- the platform has a `.dart` source, since `update` does nothing for a native one;
+- on iOS, every profile includes the App Group.
+
+## It shows old data
+
+The drawing changes only when the app calls `update`. See [Update the data](./data.mdx). For a change at a known time, use `later`. The gallery can also [be behind the widget](./gallery.mdx#what-people-see).
+
+## The whole widget is one solid color on iOS
+
+The home screen is tinted and `builder` paints a background. Move that color to [`background`](./flutter.mdx#set-the-background).
+
+## Theme.of or a translation fails inside builder
+
+`builder` runs outside the tree of your app. [Bring your own theme](./flutter.mdx#bring-your-own-theme).
+
+## The prebuild stops with a message
+
+| Message | What to do |
+| --- | --- |
+| Set appGroup so the app can share it with the widget. | Add `appGroup` to the options. |
+| appGroup must start with "group." | Rename the group. |
+| has no FuseWidget with name | Use the same `name` in the Dart file and in `fuse.yaml`. |
+| Move fuse_widgets from dev_dependencies to dependencies. | Run `flutter pub remove fuse_widgets` and `flutter pub add fuse_widgets`. |
+| must be one .dart file or native files, not both. | Give each platform one kind of source. |
+| preview has no use. A Swift widget draws its own sample | Remove `preview`, or draw the sample in `getSnapshot`. |
+| must have exactly one receiver | Set `android.receiver`. |
+
+## "this Flutter engine has no view"
+
+`update` ran in a background isolate. [Call it from the running app](./data.mdx#from-the-background).

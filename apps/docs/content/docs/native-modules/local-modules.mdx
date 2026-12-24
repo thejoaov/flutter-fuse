@@ -1,0 +1,60 @@
+---
+title: Share a local module
+description: Move native code to a package inside your app.
+---
+
+When two features need the same native code, or you want it apart from the app, move it to a package. The contract, the Swift file and the Kotlin file [stay the same](./index.mdx).
+
+<Files>
+  <Folder name="modules" defaultOpen>
+    <Folder name="battery" defaultOpen>
+      <File name="pubspec.yaml" />
+      <Folder name="lib" defaultOpen>
+        <File name="battery.dart" />
+        <Folder name="src" defaultOpen>
+          <File name="battery.native.dart" />
+        </Folder>
+      </Folder>
+      <Folder name="ios" defaultOpen>
+        <File name="Battery.swift" />
+      </Folder>
+      <Folder name="android" defaultOpen>
+        <File name="Battery.kt" />
+      </Folder>
+    </Folder>
+  </Folder>
+</Files>
+
+```yaml title="modules/battery/pubspec.yaml"
+name: battery
+publish_to: none
+environment:
+  sdk: ^3.7.0
+dependencies:
+  flutter:
+    sdk: flutter
+  fuse_native: ^0.1.0
+```
+
+```dart title="modules/battery/lib/battery.dart"
+export 'src/battery.g.dart';
+```
+
+Add the package to the app and generate the native projects again:
+
+```sh
+flutter pub add 'battery:{path: modules/battery}'
+dart run fuse_cli prebuild
+```
+
+```dart
+import 'package:battery/battery.dart';
+
+final level = await const Battery().level();
+```
+
+Fuse compiles everything in the `ios/` and `android/` folders of the module into the app. They can hold more files, images and an Android `res` folder. The module needs no podspec, `Package.swift`, `build.gradle` or plugin class.
+
+A module cannot declare permissions or native dependencies yet. Set permissions in [`fuse.yaml`](../configuration/index.mdx#permissions), and add dependencies with a [plugin](../plugins/index.mdx).
+
+See the [complete example](https://github.com/thejoaov/flutter-fuse/tree/main/examples/native_modules).

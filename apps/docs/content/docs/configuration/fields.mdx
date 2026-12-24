@@ -1,0 +1,109 @@
+---
+title: Config fields
+description: Every field you can set in fuse.yaml.
+---
+
+The same names work in YAML, TOML and JSON. Only the IDs of the platforms you generate are required. Leave the rest out to keep what the Flutter template has.
+
+## App
+
+| Field | Value |
+| --- | --- |
+| `name` | The name under the icon. Defaults to the package name in `pubspec.yaml`. |
+| `version` | An exact version for both platforms. Defaults to the [Flutter version](./index.mdx#version-and-build-number). |
+| `scheme` | A URL scheme or a list of them. |
+| `orientation` | `default`, `portrait` or `landscape`. |
+| `platforms` | The platforms to generate: `android`, `ios` or both. Defaults to both. |
+| `icon` | An image for every icon of the app. |
+| `splash` | The [splash screen](#splash). |
+| `primaryColor` | The primary color of the Android theme. |
+| `locales` | Language tags, each with [translated strings](./index.mdx#translated-name-and-strings) or a JSON file. |
+| `plugins` | The [plugins](../plugins/index.mdx) to run. |
+| `autolinking.exclude` | Packages whose plugin Fuse must not [find by itself](../plugins/publishing.mdx#let-fuse-find-it). |
+| `extra` | Anything else that your plugins or Dart config read. |
+
+## Android
+
+These go under `android`.
+
+| Field | Value |
+| --- | --- |
+| `package` | Required. The application ID. |
+| `versionCode` | A positive integer. Defaults to the Flutter build number. |
+| `permissions` | Short names such as `CAMERA`, or full names. |
+| `blockedPermissions` | Permissions to remove, even if a dependency adds them. |
+| `intentFilters` | A list of filters with `action`, `category`, `data` and `autoVerify`. |
+| `scheme` | URL schemes only for Android. |
+| `icon` | An icon only for Android. |
+| `adaptiveIcon` | `foregroundImage`, `backgroundImage`, `monochromeImage` and `backgroundColor`. |
+| `splash` | A [splash screen](#splash) only for Android. |
+| `allowBackup` | Whether Android backs up the data of the app. |
+| `predictiveBackGestureEnabled` | Whether the app uses the predictive back gesture. |
+| `softwareKeyboardLayoutMode` | `resize` or `pan`. |
+| `googleServicesFile` | The path of `google-services.json`. |
+
+## iOS
+
+These go under `ios`.
+
+| Field | Value |
+| --- | --- |
+| `bundleIdentifier` | Required. The bundle ID. |
+| `buildNumber` | An exact build number. Defaults to the Flutter build number. |
+| `version` | A version only for iOS. |
+| `appleTeamId` | The team that signs the app. |
+| `deploymentTarget` | The oldest iOS version the app supports, such as `'15.0'`. |
+| `infoPlist` | Any `Info.plist` key. |
+| `entitlements` | Any entitlement. |
+| `associatedDomains` | Domains such as `applinks:example.com`. |
+| `privacyManifests` | The content of `PrivacyInfo.xcprivacy`. |
+| `googleServicesFile` | The path of `GoogleService-Info.plist`. |
+| `scheme` | URL schemes only for iOS. |
+| `icon` | An image, a map with `light`, `dark` and `tinted`, or an Icon Composer `.icon` bundle. |
+| `splash` | A [splash screen](#splash) only for iOS. |
+| `userInterfaceStyle` | `automatic`, `light` or `dark`. |
+| `supportsTablet` | Whether the app runs on iPad. |
+| `isTabletOnly` | Whether the app runs only on iPad. |
+| `requireFullScreen` | Whether the app opts out of iPad multitasking. |
+| `usesNonExemptEncryption` | The answer to the encryption question of App Store Connect. |
+| `target` | The name of the application target, when the project has more than one. |
+
+## Splash [#splash]
+
+These go under `splash`, `android.splash` or `ios.splash`.
+
+| Field | Value |
+| --- | --- |
+| `image` | The image. |
+| `backgroundColor` | The color behind it. |
+| `imageWidth` | The width of the image, from 1 to 4096. |
+| `resizeMode` | `contain` or `cover`, and `native` on Android. Defaults to `contain`. |
+| `dark` | The same fields for dark mode. |
+| `tabletImage` | An image for iPad. |
+| `mdpi` to `xxxhdpi` | An image for each Android density. |
+
+## Build settings
+
+```yaml title="fuse.yaml"
+buildProperties:
+  android:
+    minSdkVersion: 26
+    enableMinifyInReleaseBuilds: true
+  ios:
+    deploymentTarget: '15.0'
+```
+
+| `buildProperties.android` | Value |
+| --- | --- |
+| `minSdkVersion`, `targetSdkVersion`, `compileSdkVersion` | SDK levels. |
+| `buildToolsVersion` | A version of the build tools. |
+| `enableMinifyInReleaseBuilds` | Shrinks the code with R8. |
+| `enableShrinkResourcesInReleaseBuilds` | Removes unused resources. |
+| `extraProguardRules` | Rules to add for R8. |
+| `extraMavenRepos` | URLs of Maven repositories. |
+
+| `buildProperties.ios` | Value |
+| --- | --- |
+| `deploymentTarget` | The oldest iOS version. |
+| `useFrameworks` | `static` or `dynamic`. |
+| `extraPods` | CocoaPods to add. Each needs a `name`. |

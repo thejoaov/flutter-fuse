@@ -1,0 +1,45 @@
+---
+title: Versions
+description: Which Fuse packages and Flutter versions work together.
+---
+
+## Fuse packages
+
+Each minor version of Fuse is a set of packages made for each other. Any `0.1.x` works with any other `0.1.x`, and each package gets its patches on its own.
+
+| `fuse_cli` | `fuse_widgets` | Result |
+| --- | --- | --- |
+| 0.1.0 | 0.1.3 | Works. |
+| 0.1.0 | 0.2.0 | May break. `prebuild` and `doctor` warn about it. |
+
+Move all of them together when you change the minor:
+
+```yaml title="pubspec.yaml"
+dependencies:
+  fuse_native: ^0.1.0
+  fuse_widgets: ^0.1.0
+dev_dependencies:
+  fuse_cli: ^0.1.0
+```
+
+## Flutter
+
+Fuse is tested with Flutter 3.47 and 3.50, and warns when you use another one. `fuse_widgets` and `fuse_native` need Flutter 3.29 or later.
+
+## Changes in each version
+
+Each package has its own releases on [GitHub](https://github.com/thejoaov/flutter-fuse/releases) and a changelog on pub.dev: [`fuse_cli`](https://pub.dev/packages/fuse_cli/changelog), [`fuse_widgets`](https://pub.dev/packages/fuse_widgets/changelog), [`fuse_native`](https://pub.dev/packages/fuse_native/changelog) and [`fuse_plugin_sdk`](https://pub.dev/packages/fuse_plugin_sdk/changelog).
+
+## Use a local checkout
+
+To try a change in Fuse itself, point your app to a checkout next to it and run `flutter pub get`:
+
+```yaml title="pubspec.yaml"
+dev_dependencies:
+  fuse_cli:
+    path: ../flutter-fuse/packages/fuse_cli
+
+dependency_overrides:
+  fuse_plugin_sdk:
+    path: ../flutter-fuse/packages/fuse_plugin_sdk
+```
