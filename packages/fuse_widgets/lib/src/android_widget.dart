@@ -10,7 +10,12 @@ import 'widget_options.dart';
 const _owner = 'fuse_widgets';
 const _library = 'com.thejoaov.fuse_widgets';
 const _previewSuffix = '_preview';
-const _glance = 'androidx.glance:glance-appwidget:1.2.0';
+const _glance = [
+  'androidx.glance:glance-appwidget:1.2.0',
+  // Glance asks for 2.7.1, whose database loses its constructor to R8 in
+  // release builds with Android Gradle Plugin 9.
+  'androidx.work:work-runtime:2.11.2',
+];
 
 /// Declares the receiver of every widget with an Android source.
 void attachAndroidReceivers(XmlDocument manifest, List<WidgetSource> widgets) {
@@ -94,7 +99,7 @@ List<AndroidSources> androidWidgetSources(List<WidgetSource> widgets) => [
           folders: sources.code,
           resources: widget.resources,
           compose: sources.usesGlance,
-          dependencies: [if (sources.usesGlance) _glance],
+          dependencies: [if (sources.usesGlance) ..._glance],
         ),
 ];
 

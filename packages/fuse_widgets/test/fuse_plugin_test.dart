@@ -568,6 +568,7 @@ public class Streak extends AppWidgetProvider {}
       );
       expect(result, contains('java.srcDir("../../lib/streak")'));
       expect(result, contains('glance-appwidget'));
+      expect(result, contains('work-runtime:2.11.2'));
       expect(attachWidgets(result, widgets, native), result);
     });
 
