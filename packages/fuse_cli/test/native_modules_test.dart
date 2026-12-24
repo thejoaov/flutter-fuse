@@ -322,6 +322,38 @@ abstract interface class DemoSpec { Future<int> one(); }
       expect(writeIosModules(ios, discover()), isFalse);
     });
 
+    test('uses the Android package of the resolved fuse_native', () {
+      writeBattery();
+      final android = Directory(p.join(root.path, 'android'));
+      String generated() {
+        writeAndroidModules(android, discover(['fuse_native']));
+        return file(
+          'android/app/src/main/kotlin/fuse_native/generated/FuseModules.kt',
+        ).readAsStringSync();
+      }
+
+      for (final library in [nativeLibrary, 'com.example.older']) {
+        write(
+          'fuse_native/pubspec.yaml',
+          'name: fuse_native\nflutter:\n  plugin:\n    platforms:\n'
+              '      android:\n        package: $library\n',
+        );
+        expect(
+          generated(),
+          allOf(
+            contains('package $library.generated\n'),
+            contains('import $library.NativeContext\n'),
+            contains('import $library.NativeModules\n'),
+          ),
+        );
+      }
+    });
+
+    test('fuse_native declares the package that Fuse generates for', () {
+      final spec = File('../fuse_native/pubspec.yaml').readAsStringSync();
+      expect(spec, contains('package: $nativeLibrary\n'));
+    });
+
     test('removes the native code with the last module', () {
       writeBattery();
       final ios = Directory(p.join(root.path, 'ios'));

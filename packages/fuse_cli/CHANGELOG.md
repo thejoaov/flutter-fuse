@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.1
+
+- Support the new Android package of `fuse_native` 0.1.1. `fuse_native` 0.1.0 still works.
+
 ## 0.1.0
 
 - Find `*.native.dart` contracts of `fuse_native` in the app and its local packages, and generate the Dart, Swift and Kotlin code that connects them.

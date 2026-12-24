@@ -1,6 +1,6 @@
 name: fuse_native
 description: Write Swift and Kotlin next to your Dart code. Fuse generates the class or widget that connects them.
-version: 0.1.0
+version: 0.1.1
 repository: https://github.com/thejoaov/flutter-fuse
 issue_tracker: https://github.com/thejoaov/flutter-fuse/issues
 documentation: https://thejoaov.github.io/flutter-fuse/en/docs/native-modules/
@@ -23,7 +23,7 @@ flutter:
   plugin:
     platforms:
       android:
-        package: com.thejoaov.fuse_native
+        package: com.fuse.fuse_native
         pluginClass: FuseNativePlugin
       ios:
         pluginClass: FuseNativePlugin

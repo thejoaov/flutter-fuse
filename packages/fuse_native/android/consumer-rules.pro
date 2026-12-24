@@ -1,2 +1,2 @@
 # FuseNativePlugin finds this class by name.
--keep class com.thejoaov.fuse_native.generated.FuseModules { <init>(); }
+-keep class com.fuse.fuse_native.generated.FuseModules { <init>(); }

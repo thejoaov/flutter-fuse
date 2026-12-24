@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.1
+
+- Rename the Android package of `fuse_native` to `com.fuse.fuse_native`. This release has `fuse_cli` and `fuse_native`, and they must be updated together. See the [package changelog](packages/fuse_native/CHANGELOG.md).
+
 ## 0.1.0
 
 - Write Swift and Kotlin next to your Dart code with the new `fuse_native` package. Fuse generates the Dart class or widget, compiles the native files and connects them. See the [native modules guide](https://thejoaov.github.io/flutter-fuse/en/docs/native-modules/).

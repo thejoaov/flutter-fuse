@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 
 import '../config_io.dart';
 import 'contract.dart';
+import 'kotlin_writer.dart' show nativeLibrary;
 
 /// A contract with the native files that implement it.
 final class NativeUnit {
@@ -51,6 +52,7 @@ final class NativeModuleSet {
     this.androidFiles,
     this.androidFolders,
     this.androidResources,
+    this.androidLibrary,
     this.warnings,
   );
 
@@ -68,6 +70,9 @@ final class NativeModuleSet {
   /// The `android` folders of local modules.
   final List<Directory> androidFolders;
   final List<Directory> androidResources;
+
+  /// The Android package of the `fuse_native` that the app uses.
+  final String androidLibrary;
 
   /// Problems that do not stop the app from building.
   final List<String> warnings;
@@ -208,8 +213,20 @@ NativeModuleSet discoverNativeModules(
     androidFiles,
     androidFolders,
     androidResources,
+    _androidLibrary(packages),
     warnings,
   );
+}
+
+/// Reads the Android package from `fuse_native`, because 0.1.0 has another one.
+String _androidLibrary(PackageConfig packages) {
+  final package = packages['fuse_native'];
+  if (package == null || package.root.scheme != 'file') return nativeLibrary;
+  Object? value = readPubspec(Directory.fromUri(package.root));
+  for (final key in ['flutter', 'plugin', 'platforms', 'android', 'package']) {
+    value = value is Map ? value[key] : null;
+  }
+  return value is String ? value : nativeLibrary;
 }
 
 List<File> _contracts(Directory lib) {

@@ -91,7 +91,7 @@ Future<String> batteryText() async {
 - Fuse creates one object per module and keeps it while the Flutter engine lives.
 - Functions run on the main thread. They can be `async` in Swift and are `suspend` in Kotlin, so move long work to another thread or dispatcher.
 - An error you throw arrives in Dart as a `PlatformException`.
-- The Kotlin constructor takes a `Context` or nothing. When you need the activity, take a `NativeContext` from `com.thejoaov.fuse_native` and read `activity`, which is null while the app has none.
+- The Kotlin constructor takes a `Context` or nothing. When you need the activity, take a `NativeContext` from `com.fuse.fuse_native` and read `activity`, which is null while the app has none.
 
 ## Next
 
