@@ -13,3 +13,6 @@ build/
 .DS_Store
 .flutter-plugins
 .flutter-plugins-dependencies
+
+# Temporary files
+/tmp/
