@@ -1,125 +1,78 @@
-name: Publish to pub.dev
+name: Release a package
 
+# Each package has its own versions, tags and GitHub releases.
+# The tag pattern of a package on pub.dev is `<package>-v{{version}}`.
 on:
   push:
     tags:
-      - 'v[0-9]+.[0-9]+.[0-9]+'
+      - 'fuse_*-v[0-9]+.[0-9]+.[0-9]+'
 
 permissions:
   contents: read
 
 concurrency:
-  group: pub-dev-${{ github.ref }}
+  group: release-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  validate:
-    uses: ./.github/workflows/ci.yml
-
   prepare:
-    name: Prepare tagged release
-    needs: validate
+    name: Check the tag
     runs-on: ubuntu-latest
     outputs:
-      sdk: ${{ steps.plan.outputs.sdk }}
-      packages: ${{ steps.plan.outputs.packages }}
+      package: ${{ steps.plan.outputs.package }}
       version: ${{ steps.plan.outputs.version }}
+      state: ${{ steps.plan.outputs.state }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Check tag and pub.dev availability
-        id: plan
-        shell: bash
+      - name: The tagged commit must be on main
         run: |
-          if [[ ! "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
-            echo "::error::Expected a stable release tag such as v0.0.1."
-            exit 1
-          fi
           if ! git merge-base --is-ancestor HEAD refs/remotes/origin/main; then
             echo "::error::The tagged commit must be on main."
             exit 1
           fi
-
-          version="${GITHUB_REF_NAME#v}"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-
-          pending=()
-          first_releases=()
-          for manifest in packages/*/pubspec.yaml; do
-            package="$(basename "$(dirname "$manifest")")"
-            declared="$(awk '$1 == "version:" { print $2 }' "$manifest")"
-            if [[ "$declared" != "$version" ]]; then
-              echo "::error file=$manifest::Expected version $version, found $declared."
-              exit 1
-            fi
-
-            api="https://pub.dev/api/packages/$package"
-            case "$(curl -sS --retry 3 --max-time 20 -o /dev/null -w '%{http_code}' "$api")" in
-              404) state=first_release ;;
-              200)
-                case "$(curl -sS --retry 3 --max-time 20 -o /dev/null -w '%{http_code}' "$api/versions/$version")" in
-                  404) state=publish ;;
-                  200) state=published ;;
-                  *) echo "::error::Could not check $package@$version on pub.dev."; exit 1 ;;
-                esac
-                ;;
-              *) echo "::error::Could not check $package on pub.dev."; exit 1 ;;
-            esac
-
-            if [[ "$package" == fuse_plugin_sdk ]]; then
-              echo "sdk=$state" >> "$GITHUB_OUTPUT"
-            elif [[ "$state" == publish ]]; then
-              pending+=("$package")
-            fi
-            if [[ "$state" == first_release ]]; then
-              first_releases+=("$package")
-            fi
-            echo "- \`$package@$version\` — $state" >> "$GITHUB_STEP_SUMMARY"
-          done
-
-          echo "packages=$(jq -cn '$ARGS.positional' --args "${pending[@]}")" >> "$GITHUB_OUTPUT"
-          echo "first_releases=${first_releases[*]}" >> "$GITHUB_OUTPUT"
-
-      - name: Build tagged source archives
-        run: ./tool/package.sh "$RUNNER_TEMP/fuse-release"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: fuse-${{ github.ref_name }}
-          path: ${{ runner.temp }}/fuse-release/*.tar.gz
-          if-no-files-found: error
-
+      - name: Check the version, changelog and pub.dev
+        id: plan
+        shell: bash
+        run: ./tool/release_plan.sh "$GITHUB_REF_NAME" | tee -a "$GITHUB_OUTPUT" "$GITHUB_STEP_SUMMARY"
       - name: Explain first publication
-        if: steps.plan.outputs.first_releases != ''
+        if: steps.plan.outputs.state == 'first_release'
         run: |
           cat >> "$GITHUB_STEP_SUMMARY" <<'EOF_SUMMARY'
 
           ### First publication
 
-          pub.dev requires a manual first publication for each new package. Check
-          out this tag locally and publish `fuse_plugin_sdk` before the other packages.
+          pub.dev requires a manual first publication for each new package.
 
-          Run `dart pub publish --dry-run` in each package, followed by
-          `dart pub publish` when ready. Wait until the SDK version is available
-          on pub.dev before validating and publishing the others.
-
-          In each package's pub.dev admin page, enable publishing from GitHub
-          Actions for this repository with the tag pattern `v{{version}}`.
+          1. Check out this tag and run `dart pub publish` in the package.
+          2. In its pub.dev admin page, enable publishing from GitHub Actions for
+             this repository, with the tag pattern `<package>-v{{version}}`.
+          3. Run this workflow again to create the GitHub release.
           EOF_SUMMARY
 
-  publish-sdk:
-    name: Publish fuse_plugin_sdk
+  validate:
     needs: prepare
-    if: needs.prepare.outputs.sdk == 'publish'
+    if: needs.prepare.outputs.state != 'published'
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    name: Publish to pub.dev
+    needs: [prepare, validate]
+    if: needs.prepare.outputs.state == 'publish'
     runs-on: ubuntu-latest
     permissions:
       contents: read
       id-token: write
+    env:
+      PACKAGE: ${{ needs.prepare.outputs.package }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Wait for the Fuse packages it depends on
+        run: ./tool/wait_for_dependencies.sh "$PACKAGE"
       - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
         with:
           sdk: '3.14.3'
@@ -128,45 +81,39 @@ jobs:
         with:
           flutter-version: '3.50.3'
           cache: true
-      - run: dart pub publish --force
-        working-directory: packages/fuse_plugin_sdk
+      - run: dart pub -C "packages/$PACKAGE" publish --force
 
-  # The CLI and every plugin depend on the SDK version published above.
-  publish:
-    name: Publish ${{ matrix.package }}
-    needs: [prepare, publish-sdk]
+  release:
+    name: Create the GitHub release
+    needs: [prepare, publish]
     if: >-
       !cancelled() &&
       needs.prepare.result == 'success' &&
-      needs.prepare.outputs.sdk != 'first_release' &&
-      needs.prepare.outputs.packages != '[]' &&
-      (needs.publish-sdk.result == 'success' || needs.publish-sdk.result == 'skipped')
+      (needs.publish.result == 'success' || needs.prepare.outputs.state == 'published')
     runs-on: ubuntu-latest
     permissions:
-      contents: read
-      id-token: write
-    strategy:
-      fail-fast: false
-      matrix:
-        package: ${{ fromJSON(needs.prepare.outputs.packages) }}
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PACKAGE: ${{ needs.prepare.outputs.package }}
+      VERSION: ${{ needs.prepare.outputs.version }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
-        with:
-          sdk: '3.14.3'
-      # The workspace has Flutter packages. setup-dart stays for its pub.dev token.
-      - uses: subosito/flutter-action@v2
-        with:
-          flutter-version: '3.50.3'
-          cache: true
-      - name: Wait for the SDK version
-        env:
-          RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+      - name: Create the release from the changelog
         run: |
-          url="https://pub.dev/api/packages/fuse_plugin_sdk/versions/$RELEASE_VERSION"
-          curl --fail --silent --show-error --retry 12 --retry-all-errors \
-            --retry-delay 5 --max-time 10 --retry-max-time 90 --output /dev/null "$url"
-      - run: dart pub publish --force
-        working-directory: packages/${{ matrix.package }}
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            echo "The release already exists."
+            exit 0
+          fi
+          ./tool/release_notes.sh "$PACKAGE" "$VERSION" > "$RUNNER_TEMP/notes.md"
+          printf '\n[%s %s on pub.dev](https://pub.dev/packages/%s/versions/%s)\n' \
+            "$PACKAGE" "$VERSION" "$PACKAGE" "$VERSION" >> "$RUNNER_TEMP/notes.md"
+          ./tool/package.sh "$RUNNER_TEMP/archives" "$PACKAGE"
+          # The repository shows one release as the latest. Keep it on the CLI.
+          latest=false
+          if [ "$PACKAGE" = fuse_cli ]; then latest=true; fi
+          gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP"/archives/*.tar.gz \
+            --verify-tag --title "$PACKAGE $VERSION" \
+            --notes-file "$RUNNER_TEMP/notes.md" --latest="$latest"
