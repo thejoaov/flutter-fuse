@@ -11,15 +11,17 @@ plugins:
     options:
       appGroup: group.com.example.app
       widgets:
+        # Swift on iOS, Kotlin on Android.
+        - name: Goals
+          sizes: [small]
+          ios: lib/goals/GoalsWidget.swift
+          android: lib/goals/GoalsWidget.kt
+
         # Flutter on iOS, Kotlin on Android.
         - name: Tip
           sizes: [small]
           ios: lib/tip/tip_widget.dart
           android: lib/tip/TipWidget.kt
-
-        # Only on iOS.
-        - name: Goals
-          ios: lib/goals/GoalsWidget.swift
 ```
 
 | Source | Result |
@@ -40,17 +42,23 @@ import WidgetKit
 
 struct GoalsEntry: TimelineEntry {
   let date: Date
+  let done: Int
+
+  static var current: GoalsEntry {
+    let data = UserDefaults(suiteName: "group.com.example.app")
+    return GoalsEntry(date: .now, done: data?.integer(forKey: "done") ?? 0)
+  }
 }
 
 struct GoalsProvider: TimelineProvider {
-  func placeholder(in context: Context) -> GoalsEntry { GoalsEntry(date: .now) }
+  func placeholder(in context: Context) -> GoalsEntry { .current }
 
   func getSnapshot(in context: Context, completion: @escaping (GoalsEntry) -> Void) {
-    completion(GoalsEntry(date: .now))
+    completion(.current)
   }
 
   func getTimeline(in context: Context, completion: @escaping (Timeline<GoalsEntry>) -> Void) {
-    completion(Timeline(entries: [GoalsEntry(date: .now)], policy: .never))
+    completion(Timeline(entries: [.current], policy: .never))
   }
 }
 
@@ -58,37 +66,51 @@ struct GoalsProvider: TimelineProvider {
 struct GoalsWidget: Widget {
   var body: some WidgetConfiguration {
     StaticConfiguration(kind: "Goals", provider: GoalsProvider()) { entry in
-      Text(entry.date, style: .date).padding()
+      Text("\(entry.done) goals done").padding()
     }
     .supportedFamilies([.systemSmall])
   }
 }
 ```
 
-The source declares the `@main` widget. Fuse adds a WidgetKit extension to the Xcode project, named after the widget, with the team, version and deployment target of the app.
+The entry reads the number that the app [saves in the App Group](#send-data-to-it). The source declares the `@main` widget. Fuse adds a WidgetKit extension to the Xcode project, named after the widget, with the team, version and deployment target of the app.
 
 ## Android
 
-```kotlin title="lib/tip/TipWidget.kt"
-package com.example.tip
+```kotlin title="lib/goals/GoalsWidget.kt"
+package com.example.goals
 
 import android.content.Context
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
 import androidx.glance.GlanceId
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.provideContent
 import androidx.glance.text.Text
+import kotlinx.coroutines.flow.first
 
-class TipWidget : GlanceAppWidget() {
-  override suspend fun provideGlance(context: Context, id: GlanceId) = provideContent {
-    Text("Drink water")
+val Context.goals by preferencesDataStore("goals")
+val doneKey = longPreferencesKey("done")
+
+class GoalsWidget : GlanceAppWidget() {
+  override suspend fun provideGlance(context: Context, id: GlanceId) {
+    val saved = context.goals.data.first()
+    provideContent {
+      val goals by context.goals.data.collectAsState(saved)
+      Text("${goals[doneKey] ?: 0} goals done")
+    }
   }
 }
 
-class TipReceiver : GlanceAppWidgetReceiver() {
-  override val glanceAppWidget = TipWidget()
+class GoalsReceiver : GlanceAppWidgetReceiver() {
+  override val glanceAppWidget = GoalsWidget()
 }
 ```
+
+The widget reads the number from a DataStore, which comes with Glance. Collect it inside `provideContent`: Glance keeps a widget running for a while, and does not call `provideGlance` again on each update.
 
 Fuse adds the receiver to the manifest and writes the `appwidget-provider` XML from `sizes` and `description`. When the code imports `androidx.glance`, it adds Glance and the Compose compiler too. To bring your own layouts or XML, set `android.resources`:
 
@@ -104,7 +126,66 @@ If the code has more than one receiver, name one in `android.receiver`.
 
 ## Send data to it
 
-`fuse_widgets` does not send data to native widgets. Use [`home_widget`](https://pub.dev/packages/home_widget), or write to the App Group and to SharedPreferences from a [native module](../native-modules/index.mdx).
+The easiest way is [`fuse_native`](../native-modules/index.mdx): write one function in Swift and Kotlin next to the widget, and call it from Dart. The function saves the data where the widget reads it, and asks the system to redraw.
+
+```sh
+flutter pub add fuse_native
+```
+
+Describe the function in Dart:
+
+```dart title="lib/goals/goals_store.native.dart"
+import 'package:fuse_native/fuse_native.dart';
+
+@NativeModule()
+abstract class GoalsStoreSpec {
+  /// Saves how many goals are done and updates the widget.
+  Future<void> save(int done);
+}
+```
+
+Then implement it on each platform:
+
+```swift title="lib/goals/GoalsStore.swift"
+import WidgetKit
+
+final class GoalsStore: GoalsStoreSpec {
+  func save(done: Int) {
+    UserDefaults(suiteName: "group.com.example.app")?.set(done, forKey: "done")
+    WidgetCenter.shared.reloadTimelines(ofKind: "Goals")
+  }
+}
+```
+
+```kotlin title="lib/goals/GoalsStore.kt"
+package com.example.goals
+
+import android.content.Context
+import androidx.datastore.preferences.core.edit
+import androidx.glance.appwidget.updateAll
+
+class GoalsStore(private val context: Context) : GoalsStoreSpec {
+  override suspend fun save(done: Long) {
+    context.goals.edit { it[doneKey] = done }
+    GoalsWidget().updateAll(context)
+  }
+}
+```
+
+Run `dart run fuse_cli prebuild`, and call it when the data changes:
+
+```dart title="lib/goals/finish_goal.dart"
+import 'goals_store.g.dart';
+
+Future<void> finishGoal(int done) async {
+  // Save it in the app first, then update the widget.
+  await const GoalsStore().save(done);
+}
+```
+
+The widget and the app must use the same App Group, the one in `appGroup`.
+
+If you prefer a ready-made package, [`home_widget`](https://pub.dev/packages/home_widget) also saves data for both platforms.
 
 ## Generate both sides from Dart
 
