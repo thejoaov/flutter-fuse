@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.0
+
+- Release with the other packages of Fuse 0.2. The API does not change.
+
 ## 0.1.0
 
 - Add `withIosSources` and `withAndroidSources`, which compile Swift, Kotlin and other native files of the app where they are.

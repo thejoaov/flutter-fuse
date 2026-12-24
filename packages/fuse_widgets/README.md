@@ -68,4 +68,4 @@ Continue with the documentation:
 
 ## Versions
 
-Use the same minor version of every Fuse package. For example, any 0.1.x of `fuse_widgets` works with any 0.1.x of `fuse_cli`.
+Use the same minor version of every Fuse package. For example, any 0.2.x of `fuse_widgets` works with any 0.2.x of `fuse_cli`.

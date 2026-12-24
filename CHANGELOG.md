@@ -1,8 +1,9 @@
 # Changelog
 
-## 0.1.1
+## 0.2.0
 
-- Rename the Android package of `fuse_native` to `com.fuse.fuse_native`. This release has `fuse_cli` and `fuse_native`, and they must be updated together. See the [package changelog](packages/fuse_native/CHANGELOG.md).
+- **Breaking on Android:** rename the packages of `fuse_native` and `fuse_widgets` to `com.fuse.fuse_native` and `com.fuse.fuse_widgets`. This removes the widgets drawn in Flutter that people already have on the home screen. See [Move from 0.1 to 0.2](https://thejoaov.github.io/flutter-fuse/en/docs/versions/#move-to-0-2).
+- Fix release builds with a Glance widget, which closed on launch with Android Gradle Plugin 9.
 
 ## 0.1.0
 

@@ -8,7 +8,7 @@ import 'package:xml/xml.dart';
 import 'widget_options.dart';
 
 const _owner = 'fuse_widgets';
-const _library = 'com.thejoaov.fuse_widgets';
+const _library = 'com.fuse.fuse_widgets';
 const _previewSuffix = '_preview';
 const _glance = [
   'androidx.glance:glance-appwidget:1.2.0',

@@ -126,10 +126,9 @@ void writeAndroidModules(Directory native, NativeModuleSet modules) {
   for (final unit in units) {
     write('${unit.contract.spec}.g', kotlinContract(unit));
   }
-  final library = modules.androidLibrary;
-  write('FuseModules', kotlinModules(units, library: library));
+  write('FuseModules', kotlinModules(units));
   if (units.any((unit) => unit.contract.isView)) {
-    write('ComposePlatformView', composeHost(library: library));
+    write('ComposePlatformView', composeHost);
   }
 }
 

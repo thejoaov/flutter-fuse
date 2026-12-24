@@ -1,4 +1,4 @@
-package com.thejoaov.fuse_widgets;
+package com.fuse.fuse_widgets;
 
 import android.content.ComponentName;
 import android.content.Context;

@@ -3,7 +3,7 @@ import { useCopyButton } from 'fumadocs-ui/utils/use-copy-button';
 import { Check, Copy as CopyIcon } from 'lucide-react';
 import type { Copy } from './copy';
 
-const command = "flutter pub add 'dev:fuse_cli@^0.1.0'";
+const command = "flutter pub add 'dev:fuse_cli@^0.2.0'";
 
 export function Install({ copy }: { copy: Copy['hero'] }) {
   const [copied, onCopy] = useCopyButton(() => navigator.clipboard.writeText(command));

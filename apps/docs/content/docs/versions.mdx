@@ -5,24 +5,32 @@ description: Which Fuse packages and Flutter versions work together.
 
 ## Fuse packages
 
-Each minor version of Fuse is a set of packages made for each other. Any `0.1.x` works with any other `0.1.x`, and each package gets its patches on its own.
+Each minor version of Fuse is a set of packages made for each other. Any `0.2.x` works with any other `0.2.x`, and each package gets its patches on its own.
 
 | `fuse_cli` | `fuse_widgets` | Result |
 | --- | --- | --- |
-| 0.1.0 | 0.1.3 | Works. |
-| 0.1.0 | 0.2.0 | May break. `prebuild` and `doctor` warn about it. |
-
-There is one exception: `fuse_native` 0.1.1 needs `fuse_cli` 0.1.1 or later.
+| 0.2.0 | 0.2.3 | Works. |
+| 0.2.0 | 0.3.0 | May break. `prebuild` and `doctor` warn about it. |
 
 Move all of them together when you change the minor:
 
 ```yaml title="pubspec.yaml"
 dependencies:
-  fuse_native: ^0.1.0
-  fuse_widgets: ^0.1.0
+  fuse_native: ^0.2.0
+  fuse_widgets: ^0.2.0
 dev_dependencies:
-  fuse_cli: ^0.1.0
+  fuse_cli: ^0.2.0
 ```
+
+## Move from 0.1 to 0.2 [#move-to-0-2]
+
+Version 0.2 changes names on Android. iOS and your Dart code stay the same.
+
+1. Change every Fuse package in `pubspec.yaml` to `^0.2.0`. If you publish a plugin, change its `fuse_plugin_sdk` too.
+2. If your Kotlin code uses `NativeContext`, import `com.fuse.fuse_native.NativeContext`.
+3. Run `dart run fuse_cli prebuild`.
+
+On Android, widgets [drawn in Flutter](./widgets/flutter.mdx) leave the home screen when people update the app, and they have to add them again. Android identifies a widget by its class, and the class has a new name. Widgets in Kotlin or Java stay.
 
 ## Flutter
 

@@ -17,7 +17,7 @@ Fuse was inspired by Expo Prebuild and aims to match its SDK 58 features whereve
 In a Flutter app, add [fuse_cli](https://pub.dev/packages/fuse_cli) as a development dependency and create the configuration.
 
 ```sh
-flutter pub add 'dev:fuse_cli@^0.1.0'
+flutter pub add 'dev:fuse_cli@^0.2.0'
 dart run fuse_cli init
 ```
 

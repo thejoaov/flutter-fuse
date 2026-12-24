@@ -64,4 +64,4 @@ This package needs an app that generates its native projects with Fuse. It requi
 
 ## Versions
 
-Use the same minor version of every Fuse package. For example, any 0.1.x of `fuse_native` works with any 0.1.x of `fuse_cli`.
+Use the same minor version of every Fuse package. For example, any 0.2.x of `fuse_native` works with any 0.2.x of `fuse_cli`.

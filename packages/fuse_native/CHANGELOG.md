@@ -1,9 +1,9 @@
 # Changelog
 
-## 0.1.1
+## 0.2.0
 
 - **Breaking on Android:** the package is now `com.fuse.fuse_native`. If your Kotlin code uses `NativeContext`, import `com.fuse.fuse_native.NativeContext`.
-- This version needs `fuse_cli` 0.1.1 or later. Update both, then run `dart run fuse_cli prebuild`.
+- Use `^0.2.0` for every Fuse package, then run `dart run fuse_cli prebuild`.
 
 ## 0.1.0
 

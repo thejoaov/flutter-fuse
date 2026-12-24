@@ -1,8 +1,9 @@
 # Changelog
 
-## 0.1.1
+## 0.2.0
 
-- Support the new Android package of `fuse_native` 0.1.1. `fuse_native` 0.1.0 still works.
+- Generate Kotlin code for the new Android package of `fuse_native` 0.2.0.
+- Use `^0.2.0` for every Fuse package.
 
 ## 0.1.0
 
