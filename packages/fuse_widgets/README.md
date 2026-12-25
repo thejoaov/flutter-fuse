@@ -60,7 +60,8 @@ Continue with the documentation:
 
 - [Draw a widget in Flutter](https://thejoaov.github.io/flutter-fuse/en/docs/widgets/flutter/), and what an image cannot do.
 - [Update the data](https://thejoaov.github.io/flutter-fuse/en/docs/widgets/data/), also at a time you know in advance.
-- [Use Swift or Kotlin](https://thejoaov.github.io/flutter-fuse/en/docs/widgets/native/) on one platform or both.
+- [Use Swift or Kotlin](https://thejoaov.github.io/flutter-fuse/en/docs/widgets/native/) on one platform or both, and send it data from Dart.
+- [Add a button](https://thejoaov.github.io/flutter-fuse/en/docs/widgets/buttons/) that works with the app closed.
 - [Show a sample in the widget gallery](https://thejoaov.github.io/flutter-fuse/en/docs/widgets/gallery/).
 - [Sign for release](https://thejoaov.github.io/flutter-fuse/en/docs/widgets/signing/).
 - [Every option](https://thejoaov.github.io/flutter-fuse/en/docs/widgets/options/).

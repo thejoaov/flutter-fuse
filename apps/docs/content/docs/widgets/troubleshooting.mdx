@@ -20,6 +20,14 @@ The app has not drawn it yet. Call `update` when the app starts, and check that:
 
 The drawing changes only when the app calls `update`. See [Update the data](./data.mdx). For a change at a known time, use `later`. The gallery can also [be behind the widget](./gallery.mdx#what-people-see).
 
+## A native widget shows no data
+
+Check that the `data` in `fuse.yaml`, the name in `FuseWidgetData` and the name in Swift or Kotlin are the same, and that the app called `update` at least once. On iOS, `entry.data` is also nil when a key is missing or has another type than the `Codable` struct. [Make new keys optional](./native.mdx#read-it-on-ios).
+
+## A button changes the widget late in the iOS simulator
+
+In the simulator of iOS 27.2, a widget can show the result of a tap only on the next tap, or after you leave the page and come back. It happens with any widget, also without Fuse. The data is right.
+
 ## The whole widget is one solid color on iOS
 
 The home screen is tinted and `builder` paints a background. Move that color to [`background`](./flutter.mdx#set-the-background).
@@ -38,6 +46,9 @@ The home screen is tinted and `builder` paints a background. Move that color to 
 | Move fuse_widgets from dev_dependencies to dependencies. | Run `flutter pub remove fuse_widgets` and `flutter pub add fuse_widgets`. |
 | must be one .dart file or native files, not both. | Give each platform one kind of source. |
 | preview has no use. A Swift widget draws its own sample | Remove `preview`, or draw the sample in `getSnapshot`. |
+| must use kind: | Use the `name` in `fuse.yaml` as the `kind` of the Swift widget. |
+| remove @main from the widgets | With `iosBundle`, Fuse writes the entry point. |
+| data has no use. A widget drawn in Flutter gets its data from FuseWidget.update. | Remove `data`, or use a native source. |
 | must have exactly one receiver | Set `android.receiver`. |
 
 ## "this Flutter engine has no view"

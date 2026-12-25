@@ -53,8 +53,8 @@ Future<void> signOut() => streakWidget.clear();
 
 ## Em segundo plano [#from-the-background]
 
-O `update` desenha com o Flutter, então precisa de uma engine com uma view. Chame com o app aberto. Um isolate em segundo plano, como o de uma notificação push, não tem view, e a chamada lança um `StateError`. Use `later` para o que dá para prever, ou um [widget nativo](./native.mdx) que carrega os próprios dados.
+O `update` desenha com o Flutter, então precisa de uma engine com uma view. Chame com o app aberto. Um isolate em segundo plano, como o de uma notificação push, não tem view, e a chamada lança um `StateError`. Use `later` para o que dá para prever, ou um [widget nativo](./native.mdx#send-data-to-it), que aceita dados enviados em segundo plano.
 
 ## Plataformas sem desenho [#platforms-without-a-drawing]
 
-Onde o widget não tem uma fonte `.dart`, `update` e `clear` não fazem nada. O mesmo código roda em todas.
+Onde o widget não tem uma fonte `.dart`, `update` e `clear` não fazem nada. O mesmo código roda em todas. Um widget nativo recebe os dados pelo [`FuseWidgetData`](./native.mdx#send-data-to-it).

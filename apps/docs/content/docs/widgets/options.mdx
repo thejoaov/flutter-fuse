@@ -8,7 +8,8 @@ description: Every option of the fuse_widgets plugin.
 | Option | Value |
 | --- | --- |
 | `widgets` | The widgets, with the fields below. |
-| `appGroup` | The App Group that the app and its widgets share on iOS. Starts with `group.`. Required for a `.dart` source on iOS. |
+| `appGroup` | The App Group that the app and its widgets share on iOS. Starts with `group.`. Required on iOS for a `.dart` source and for `data`. |
+| `iosBundle` | Puts [all the iOS widgets in one extension](./native.mdx#put-the-ios-widgets-in-one-extension) with this name. A map with `name`, `deploymentTarget` and `buildSettings` also works. |
 | `schema` | A file or folder of [`home_widget_generator`](./native.mdx#generate-both-sides-from-dart). |
 
 ## Each widget
@@ -17,6 +18,7 @@ description: Every option of the fuse_widgets plugin.
 | --- | --- |
 | `name` | Required. Letters and digits. It names the Xcode target and ends the bundle ID, as in `com.example.app.StreakWidget`. |
 | `ios`, `android` | The [source](./native.mdx): a path, a list of paths, or a map with `source` and the fields below. |
+| `data` | The [data that a native widget reads](./native.mdx#send-data-to-it): a name or a list of names. |
 | `displayName` | The title in the gallery. Defaults to `name`. |
 | `description` | The text in the gallery. |
 | `sizes` | `small`, `medium` and `large`. Defaults to small and medium. Android starts with the first one. |
@@ -30,6 +32,8 @@ description: Every option of the fuse_widgets plugin.
 | `ios.deploymentTarget` | The oldest iOS version of the widget. Defaults to the one of the app. |
 | `ios.buildSettings` | Xcode build settings to add to the extension. |
 
+With `iosBundle`, set both there instead.
+
 ## Only on Android
 
 | Field | Value |
@@ -38,4 +42,4 @@ description: Every option of the fuse_widgets plugin.
 | `android.receiver` | The receiver class, when the code has more than one. |
 | `android.info` | The `appwidget-provider` resource, when there is more than one. |
 
-The Dart class `FuseWidget` is documented on [pub.dev](https://pub.dev/documentation/fuse_widgets/latest/fuse_widgets/FuseWidget-class.html).
+The Dart classes, `FuseWidget` and `FuseWidgetData`, are documented on [pub.dev](https://pub.dev/documentation/fuse_widgets/latest/fuse_widgets/).

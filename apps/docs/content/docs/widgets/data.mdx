@@ -53,8 +53,8 @@ Future<void> signOut() => streakWidget.clear();
 
 ## From the background
 
-`update` draws with Flutter, so it needs an engine with a view. Call it from the running app. A background isolate, such as one from a push notification, has no view and the call throws a `StateError`. Use `later` for what you can predict, or a [native widget](./native.mdx) that loads its own data.
+`update` draws with Flutter, so it needs an engine with a view. Call it from the running app. A background isolate, such as one from a push notification, has no view and the call throws a `StateError`. Use `later` for what you can predict, or a [native widget](./native.mdx#send-data-to-it), whose data you can send from the background.
 
 ## Platforms without a drawing
 
-Where the widget has no `.dart` source, `update` and `clear` do nothing. The same code runs everywhere.
+Where the widget has no `.dart` source, `update` and `clear` do nothing. The same code runs everywhere. A native widget gets its data from [`FuseWidgetData`](./native.mdx#send-data-to-it).

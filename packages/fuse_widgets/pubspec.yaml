@@ -1,6 +1,6 @@
 name: fuse_widgets
 description: Home screen widgets for Flutter apps built with Fuse. Draw them in Flutter, or point at a Swift or Kotlin file, per platform.
-version: 0.2.0
+version: 0.2.1
 repository: https://github.com/thejoaov/flutter-fuse
 issue_tracker: https://github.com/thejoaov/flutter-fuse/issues
 documentation: https://thejoaov.github.io/flutter-fuse/en/docs/widgets/

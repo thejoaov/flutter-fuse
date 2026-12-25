@@ -20,6 +20,14 @@ O app ainda não desenhou. Chame `update` quando o app abrir e confira se:
 
 O desenho só muda quando o app chama `update`. Veja [Atualizar os dados](./data.mdx). Para uma mudança com hora marcada, use `later`. A galeria também pode [ficar atrás do widget](./gallery.mdx#what-people-see).
 
+## Um widget nativo não mostra dados [#a-native-widget-shows-no-data]
+
+Confira se o `data` no `fuse.yaml`, o nome no `FuseWidgetData` e o nome no Swift ou no Kotlin são iguais, e se o app chamou `update` ao menos uma vez. No iOS, o `entry.data` também é nil quando falta uma chave ou ela tem outro tipo na struct `Codable`. [Deixe as chaves novas opcionais](./native.mdx#read-it-on-ios).
+
+## Um botão muda o widget com atraso no simulador do iOS [#a-button-changes-the-widget-late-in-the-ios-simulator]
+
+No simulador do iOS 27.2, um widget pode mostrar o resultado de um toque só no toque seguinte, ou depois que você sai da página e volta. Acontece com qualquer widget, mesmo sem o Fuse. Os dados estão certos.
+
 ## O widget inteiro fica de uma cor só no iOS [#the-whole-widget-is-one-solid-color-on-ios]
 
 A tela de início está colorida e o `builder` pinta um fundo. Passe essa cor para o [`background`](./flutter.mdx#set-the-background).
@@ -38,6 +46,9 @@ O `builder` roda fora da árvore do app. [Leve o seu tema](./flutter.mdx#bring-y
 | Move fuse_widgets from dev_dependencies to dependencies. | Rode `flutter pub remove fuse_widgets` e `flutter pub add fuse_widgets`. |
 | must be one .dart file or native files, not both. | Use um só tipo de fonte em cada plataforma. |
 | preview has no use. A Swift widget draws its own sample | Remova o `preview`, ou desenhe o exemplo em `getSnapshot`. |
+| must use kind: | Use o `name` do `fuse.yaml` como `kind` do widget em Swift. |
+| remove @main from the widgets | Com o `iosBundle`, o Fuse escreve o ponto de entrada. |
+| data has no use. A widget drawn in Flutter gets its data from FuseWidget.update. | Remova o `data`, ou use uma fonte nativa. |
 | must have exactly one receiver | Defina `android.receiver`. |
 
 ## "this Flutter engine has no view" [#this-flutter-engine-has-no-view]

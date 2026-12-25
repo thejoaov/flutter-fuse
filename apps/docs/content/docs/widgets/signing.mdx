@@ -34,6 +34,8 @@ A CI job that uses its own profiles needs one for the app and one for each widge
 </dict>
 ```
 
+With [`iosBundle`](./native.mdx#put-the-ios-widgets-in-one-extension), all the widgets share one extension. Register `com.example.app.HomeWidgets`, with the name of the bundle, in place of one App ID per widget.
+
 <Callout type="warn">
   Renaming a widget changes its App ID. You need a new profile, and people lose the widget they had on the home screen.
 </Callout>

@@ -171,6 +171,18 @@ void main() {
           'sizes': ['huge'],
         },
       ),
+      (
+        'data that no widget of the name could read',
+        {'name': 'Streak', 'ios': _dart, 'android': _dart, 'data': 'streak'},
+      ),
+      (
+        'an invalid data name',
+        {'name': 'Streak', 'ios': _swift, 'data': '../streak'},
+      ),
+      (
+        'an empty list of data',
+        {'name': 'Streak', 'ios': _swift, 'data': <String>[]},
+      ),
     ]) {
       test('reject $label', () {
         expect(() => parse([widget]), throwsFormatException);
@@ -189,6 +201,72 @@ void main() {
           throwsFormatException,
         );
       }
+    });
+
+    test('read one data name or a list', () {
+      for (final (value, expected) in [
+        ('goals', ['goals']),
+        (['goals', 'streak', 'goals'], ['goals', 'streak']),
+        (null, <String>[]),
+      ]) {
+        final widget =
+            parse([
+              {'name': 'Streak', 'ios': _swift, 'data': value},
+            ]).widgets.single;
+        expect(widget.data, expected);
+      }
+    });
+
+    test('need an app group and the package at run time for data', () {
+      const widget = {'name': 'Streak', 'ios': _swift, 'data': 'goals'};
+      expect(
+        () => WidgetsOptions.parse({
+          'widgets': [widget],
+        }),
+        throwsFormatException,
+      );
+      WidgetsOptions.parse({
+        'widgets': [
+          {'name': 'Streak', 'android': _kotlin, 'data': 'goals'},
+        ],
+      });
+      write('pubspec.yaml', 'dev_dependencies:\n  fuse_widgets: ^1.0.0\n');
+      expect(() => resolve(widget), throwsFormatException);
+    });
+
+    test('read a bundle by name or with its settings', () {
+      WidgetsOptions bundle(Object? value, [Object? ios = _swift]) =>
+          WidgetsOptions.parse({
+            'iosBundle': value,
+            'widgets': [
+              {'name': 'Streak', 'ios': ios},
+            ],
+          });
+      expect(bundle(null).iosBundle, isNull);
+      expect(bundle('HomeWidgets').iosBundle!.name, 'HomeWidgets');
+      final full =
+          bundle({
+            'name': 'HomeWidgets',
+            'deploymentTarget': 17.0,
+            'buildSettings': {'SWIFT_VERSION': 6},
+          }).iosBundle!;
+      expect(full.deploymentTarget, '17.0');
+      expect(full.buildSettings, {'SWIFT_VERSION': '6'});
+
+      for (final value in [
+        'Home Widgets',
+        'StreakWidget',
+        <String, Object?>{},
+      ]) {
+        expect(() => bundle(value), throwsFormatException, reason: '$value');
+      }
+      expect(
+        () => bundle('HomeWidgets', {
+          'source': _swift,
+          'deploymentTarget': '17.0',
+        }),
+        throwsFormatException,
+      );
     });
 
     test('reject sources that are missing or outside the app', () {
@@ -258,17 +336,38 @@ void main() {
   });
 
   group('iOS', () {
-    String attach(String project, List<WidgetSource> widgets) {
+    const bundle = (
+      name: 'HomeWidgets',
+      deploymentTarget: null,
+      buildSettings: <String, String>{},
+    );
+
+    String attach(
+      String project,
+      List<WidgetSource> widgets, {
+      BundleOptions? bundle,
+    }) {
       final parsed = Pbxproj.parse(project, path: 'project.pbxproj');
-      attachIosWidgets(parsed, widgets, _config);
+      attachIosWidgets(parsed, widgets, _config, bundle: bundle);
       return parsed.toString();
     }
 
-    void writeSupport(List<WidgetSource> widgets) => writeIosSupportFiles(
-      Directory(p.join(root.path, 'ios')),
-      widgets,
-      _group,
-    );
+    void writeSupport(List<WidgetSource> widgets, {BundleOptions? bundle}) =>
+        writeIosSupportFiles(
+          Directory(p.join(root.path, 'ios')),
+          widgets,
+          _group,
+          bundle: bundle,
+        );
+
+    String widget(String name, {String before = ''}) => '''
+import WidgetKit
+${before}struct ${name}Widget: Widget {
+  var body: some WidgetConfiguration {
+    StaticConfiguration(kind: "$name", provider: Provider()) { _ in }
+  }
+}
+''';
 
     test('embeds the extension before Thin Binary', () {
       final result = attach(_project, resolve({'ios': _swift}));
@@ -424,6 +523,154 @@ void main() {
       });
       describeIosWidgets(infoPlist, parse([]));
       expect(infoPlist, isEmpty);
+    });
+
+    test('gives the data to every native widget that reads it', () {
+      write(_swift, widget('Streak'));
+      write('lib/AddGoal.swift', widget('AddGoal'));
+      write('lib/Tip.swift', widget('Tip'));
+      final options = parse([
+        {
+          'name': 'Streak',
+          'ios': _swift,
+          'data': ['streak', 'goals'],
+        },
+        {'name': 'AddGoal', 'ios': 'lib/AddGoal.swift', 'data': 'goals'},
+        {'name': 'Tip', 'ios': 'lib/Tip.swift'},
+        {'name': 'Water', 'android': _kotlin, 'data': 'goals'},
+      ]);
+      final infoPlist = <String, Object?>{};
+      describeIosWidgets(infoPlist, options);
+      expect(infoPlist['FuseWidgets'], {
+        'appGroup': _group,
+        'sizes': <String, Object?>{},
+        'data': {
+          'streak': ['Streak'],
+          'goals': ['Streak', 'AddGoal'],
+        },
+      });
+
+      final widgets = options.resolve(root);
+      writeSupport(widgets);
+      for (final target in ['StreakWidget', 'AddGoalWidget']) {
+        final swift = read('ios/$target/FuseWidgetData.swift');
+        expect(swift, contains('appGroup = "$_group"'));
+        expect(swift, contains('"goals": ["Streak", "AddGoal"],'));
+      }
+      expect(
+        File(
+          p.join(root.path, 'ios/TipWidget/FuseWidgetData.swift'),
+        ).existsSync(),
+        isFalse,
+      );
+      expect(
+        'path = StreakWidget/FuseWidgetData.swift;'.allMatches(
+          attach(_project, widgets),
+        ),
+        hasLength(1),
+      );
+    });
+
+    test('asks for the kind that an update reloads', () {
+      write(_swift, widget('Other'));
+      expect(
+        () => attach(_project, resolve({'ios': _swift, 'data': 'streak'})),
+        throwsA(
+          isA<FormatException>().having(
+            (error) => error.message,
+            'message',
+            contains('kind: "Streak"'),
+          ),
+        ),
+      );
+    });
+
+    group('with a bundle', () {
+      List<WidgetSource> both() => parse([
+        {'name': 'Streak', 'ios': _swift, 'data': 'streak'},
+        {
+          'name': 'Tip',
+          'ios': 'lib/tip.dart',
+          'sizes': ['small'],
+          'preview': 'assets/tip.png',
+        },
+        {'name': 'Water', 'android': _kotlin},
+      ]).resolve(root);
+
+      setUp(() {
+        write(_swift, widget('Streak', before: '@available(iOS 17, *)\n'));
+        write('lib/tip.dart', "FuseWidget<int>(name: 'Tip')");
+        write('assets/tip.png', 'tip');
+      });
+
+      test('puts every widget in one extension', () {
+        final project = attach(_project, both(), bundle: bundle);
+        expect(
+          'productType = "com.apple.product-type.app-extension"'.allMatches(
+            project,
+          ),
+          hasLength(1),
+        );
+        expect(
+          project,
+          contains('PRODUCT_BUNDLE_IDENTIFIER = dev.example.HomeWidgets;'),
+        );
+        for (final file in [
+          '../$_swift',
+          'HomeWidgets/TipWidget.swift',
+          'HomeWidgets/FuseWidgetData.swift',
+          'HomeWidgets/HomeWidgets.swift',
+          'HomeWidgets/preview_Tip_small_light.png',
+        ]) {
+          expect(project, contains('path = $file;'));
+        }
+        expect(attach(project, both(), bundle: bundle), project);
+        // Dropping the bundle leaves nothing of it behind.
+        expect(attach(project, both()), attach(_project, both()));
+      });
+
+      test('writes one entry point', () {
+        writeSupport(both(), bundle: bundle);
+        final main = read('ios/HomeWidgets/HomeWidgets.swift');
+        expect(main, contains('@main'));
+        expect(main, contains('TipWidget()'));
+        expect(
+          main,
+          matches(RegExp(r'if #available\(iOS 17, \*\) \{\s+StreakWidget\(\)')),
+        );
+        final tip = read('ios/HomeWidgets/TipWidget.swift');
+        expect(tip, isNot(contains('@main')));
+        expect(tip, contains('preview_Tip'));
+        expect(read('ios/HomeWidgets/preview_Tip_small_light.png'), 'tip');
+      });
+
+      test('uses the bundle that the app wrote', () {
+        write(
+          _swift,
+          '${widget('Streak')}\n@main\nstruct Mine: WidgetBundle {}\n',
+        );
+        final project = attach(_project, both(), bundle: bundle);
+        expect(project, isNot(contains('HomeWidgets/HomeWidgets.swift')));
+      });
+
+      test('explains a second entry point and a missing widget', () {
+        write(_swift, widget('Streak', before: '@main\n'));
+        expect(
+          () => attach(_project, both(), bundle: bundle),
+          throwsA(
+            isA<FormatException>().having(
+              (error) => error.message,
+              'message',
+              contains('remove @main'),
+            ),
+          ),
+        );
+        write(_swift, 'let kind = "Streak"');
+        expect(
+          () => writeSupport(both(), bundle: bundle),
+          throwsFormatException,
+        );
+      });
     });
 
     test('explains sources it cannot build', () {
@@ -652,6 +899,28 @@ public class Streak extends AppWidgetProvider {}
         isNot(contains('preview')),
       );
       expect(attach(plain).toXmlString(), isNot(contains('preview')));
+    });
+
+    test('gives the data to native widgets', () {
+      final widgets = resolve({
+        'android': _kotlin,
+        'data': ['goals', 'streak'],
+      });
+      expect(
+        attach(widgets).toXmlString(),
+        contains('fuse_widgets.data" android:value="goals,streak"'),
+      );
+      const helper = '$main/kotlin/fuse_widgets/FuseWidgetGlance.kt';
+      writeAndroidSupportFiles(native, widgets);
+      expect(read(helper), contains('fun fuseWidgetData(name: String)'));
+
+      // Java and RemoteViews read FuseWidgetData, without Compose.
+      write(_kotlin, 'package a\nclass Streak : AppWidgetProvider() {}');
+      writeAndroidSupportFiles(
+        native,
+        resolve({'android': _kotlin, 'data': 'goals'}),
+      );
+      expect(File(p.join(root.path, helper)).existsSync(), isFalse);
     });
 
     test('ignores widgets of the other platform', () {

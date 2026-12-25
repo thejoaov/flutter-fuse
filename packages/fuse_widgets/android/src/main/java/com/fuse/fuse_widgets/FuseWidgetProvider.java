@@ -18,10 +18,6 @@ import android.view.View;
 import android.widget.RemoteViews;
 import androidx.annotation.RequiresApi;
 import java.io.File;
-import java.io.FileInputStream;
-import java.io.IOException;
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -49,7 +45,7 @@ public abstract class FuseWidgetProvider extends AppWidgetProvider {
   private static void preview(Context context, AppWidgetManager manager, ComponentName receiver) {
     WidgetInfo widget = WidgetInfo.of(context, receiver);
     File folder = widget.folder(context);
-    JSONObject manifest = read(new File(folder, "manifest.json"));
+    JSONObject manifest = FuseWidgetData.load(new File(folder, "manifest.json"));
     if (manifest == null || !widget.hasPreview) {
       manager.removeWidgetPreview(receiver, AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN);
       return;
@@ -109,7 +105,7 @@ public abstract class FuseWidgetProvider extends AppWidgetProvider {
     if (ids.length == 0) return;
     WidgetInfo widget = WidgetInfo.of(context, receiver);
     File folder = widget.folder(context);
-    JSONObject manifest = read(new File(folder, "manifest.json"));
+    JSONObject manifest = FuseWidgetData.load(new File(folder, "manifest.json"));
     for (int id : ids) {
       RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.fuse_widget);
       views.setTextViewText(R.id.fuse_widget_title, widget.title);
@@ -231,21 +227,5 @@ public abstract class FuseWidgetProvider extends AppWidgetProvider {
     intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
     return PendingIntent.getActivity(
         context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-  }
-
-  private static JSONObject read(File file) {
-    if (!file.exists()) return null;
-    try (InputStream input = new FileInputStream(file)) {
-      byte[] bytes = new byte[(int) file.length()];
-      int length = 0;
-      while (length < bytes.length) {
-        int count = input.read(bytes, length, bytes.length - length);
-        if (count < 0) break;
-        length += count;
-      }
-      return new JSONObject(new String(bytes, 0, length, StandardCharsets.UTF_8));
-    } catch (IOException | JSONException error) {
-      return null;
-    }
   }
 }

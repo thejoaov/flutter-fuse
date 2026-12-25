@@ -1,6 +1,6 @@
 ---
 title: Use Swift or Kotlin
-description: Build a widget with WidgetKit, Glance or RemoteViews on one platform or both.
+description: Build a widget with WidgetKit, Glance or RemoteViews, and send it data from Dart.
 ---
 
 A drawing cannot animate or hold buttons. When a widget needs that, point to native code. You choose for each platform, and the file extension decides how the widget is built.
@@ -11,15 +11,18 @@ plugins:
     options:
       appGroup: group.com.example.app
       widgets:
+        # Swift on iOS, Kotlin on Android.
+        - name: Goals
+          sizes: [small]
+          data: goals
+          ios: lib/goals/GoalsWidget.swift
+          android: lib/goals/GoalsWidget.kt
+
         # Flutter on iOS, Kotlin on Android.
         - name: Tip
           sizes: [small]
           ios: lib/tip/tip_widget.dart
           android: lib/tip/TipWidget.kt
-
-        # Only on iOS.
-        - name: Goals
-          ios: lib/goals/GoalsWidget.swift
 ```
 
 | Source | Result |
@@ -32,45 +35,76 @@ plugins:
 
 Keep the files next to the feature they belong to. Xcode and Android Studio open them in place, so what you change there is your own file, and a prebuild never replaces it.
 
-## iOS
+## Send data to it
+
+`data` in `fuse.yaml` names what the widget reads. Save it from Dart with `FuseWidgetData` and the same name:
+
+```dart title="lib/goals/goals_widgets.dart"
+import 'package:fuse_widgets/fuse_widgets.dart';
+
+const goalsWidgets = FuseWidgetData('goals');
+
+Future<void> showGoals(int done, int total) =>
+    goalsWidgets.update({'done': done, 'total': total});
+```
+
+`update` saves the data and reloads every widget that lists that name, on both platforms. Several widgets can read the same data, and one widget can read a list of names. Call it when the data changes, and once when the app starts.
+
+The data is a map with what JSON can hold. A `DateTime` goes as milliseconds, and an object goes through its `toJson`.
+
+`fuse_widgets` must be a regular dependency, because the app uses it while it runs.
+
+## Read it on iOS
 
 ```swift title="lib/goals/GoalsWidget.swift"
 import SwiftUI
 import WidgetKit
 
-struct GoalsEntry: TimelineEntry {
-  let date: Date
+struct Goals: Codable {
+  var done: Int
+  var total: Int
 }
 
-struct GoalsProvider: TimelineProvider {
-  func placeholder(in context: Context) -> GoalsEntry { GoalsEntry(date: .now) }
-
-  func getSnapshot(in context: Context, completion: @escaping (GoalsEntry) -> Void) {
-    completion(GoalsEntry(date: .now))
-  }
-
-  func getTimeline(in context: Context, completion: @escaping (Timeline<GoalsEntry>) -> Void) {
-    completion(Timeline(entries: [GoalsEntry(date: .now)], policy: .never))
-  }
-}
+let goals = FuseWidgetData<Goals>("goals")
 
 @main
 struct GoalsWidget: Widget {
   var body: some WidgetConfiguration {
-    StaticConfiguration(kind: "Goals", provider: GoalsProvider()) { entry in
-      Text(entry.date, style: .date).padding()
+    StaticConfiguration(
+      kind: "Goals", provider: goals.provider(sample: Goals(done: 3, total: 5))
+    ) { entry in
+      GoalsView(goals: entry.data)
     }
     .supportedFamilies([.systemSmall])
   }
 }
+
+struct GoalsView: View {
+  let goals: Goals?
+
+  var body: some View {
+    let text = Text(goals.map { "\($0.done) of \($0.total)" } ?? "Open the app")
+    if #available(iOS 17, *) {
+      text.contentTransition(.numericText()).containerBackground(.background, for: .widget)
+    } else {
+      text.padding()
+    }
+  }
+}
 ```
 
-The source declares the `@main` widget. Fuse adds a WidgetKit extension to the Xcode project, named after the widget, with the team, version and deployment target of the app.
+Declare the keys that the widget uses in a `Codable` struct. Fuse adds the `FuseWidgetData` type to the widget, so there is nothing to import and the App Group stays in `fuse.yaml`. A `Date` in the struct reads a `DateTime`.
 
-## Android
+`entry.data` is nil before the first `update`, after a `clear`, and when the saved data does not fit the struct. Make new keys optional, because after an app update the widget can run with the data that the old version saved. The gallery shows `sample` while there is no data.
 
-```kotlin title="lib/tip/TipWidget.kt"
-package com.example.tip
+The `kind` must be the `name` in `fuse.yaml`, so an update finds the widget. The source declares the `@main` widget. Fuse adds a WidgetKit extension to the Xcode project, named after the widget, with the team, version and deployment target of the app.
+
+To write your own timeline provider, use `goals.entries()`, which includes the scheduled changes, or `goals.read()`.
+
+## Read it on Android
+
+```kotlin title="lib/goals/GoalsWidget.kt"
+package com.example.goals
 
 import android.content.Context
 import androidx.glance.GlanceId
@@ -78,16 +112,26 @@ import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.provideContent
 import androidx.glance.text.Text
+import com.fuse.fuse_widgets.fuseWidgetData
 
-class TipWidget : GlanceAppWidget() {
+class GoalsWidget : GlanceAppWidget() {
   override suspend fun provideGlance(context: Context, id: GlanceId) = provideContent {
-    Text("Drink water")
+    val goals = fuseWidgetData("goals")
+    Text(goals?.let { "${it.optInt("done")} of ${it.optInt("total")}" } ?: "Open the app")
   }
 }
 
-class TipReceiver : GlanceAppWidgetReceiver() {
-  override val glanceAppWidget = TipWidget()
+class GoalsReceiver : GlanceAppWidgetReceiver() {
+  override val glanceAppWidget = GoalsWidget()
 }
+```
+
+Call `fuseWidgetData` inside `provideContent`. Glance keeps a widget running for a while, and does not call `provideGlance` again on each update. It returns a `JSONObject`, or null when there is no data. Read it with `optInt` and `optString`, which accept a missing key.
+
+With RemoteViews, read it in `onUpdate`:
+
+```java title="lib/goals/GoalsWidget.java"
+JSONObject goals = new FuseWidgetData(context, "goals").read();
 ```
 
 Fuse adds the receiver to the manifest and writes the `appwidget-provider` XML from `sizes` and `description`. When the code imports `androidx.glance`, it adds Glance and the Compose compiler too. To bring your own layouts or XML, set `android.resources`:
@@ -102,9 +146,97 @@ widgets:
 
 If the code has more than one receiver, name one in `android.receiver`.
 
-## Send data to it
+## Schedule changes and clear it
 
-`fuse_widgets` does not send data to native widgets. Use [`home_widget`](https://pub.dev/packages/home_widget), or write to the App Group and to SharedPreferences from a [native module](../native-modules/index.mdx).
+`later` works as in a [drawn widget](./data.mdx#schedule-changes-you-know). The system switches at each time, even with the app closed:
+
+```dart title="lib/goals/goals_today.dart"
+import 'goals_widgets.dart';
+
+Future<void> showToday(int done, int total) {
+  final now = DateTime.now();
+  final midnight = DateTime(now.year, now.month, now.day + 1);
+  return goalsWidgets.update(
+    {'done': done, 'total': total},
+    later: {
+      midnight: {'done': 0, 'total': total},
+    },
+  );
+}
+```
+
+iOS switches on time. Android can be up to ten minutes late.
+
+Call `goalsWidgets.clear()` when the person signs out. The widgets reload without data.
+
+Both calls also work in a [background isolate](./data.mdx#from-the-background), because they draw nothing.
+
+## Add a button
+
+A native widget can [act on a tap without opening the app](./buttons.mdx).
+
+## Show it on the lock screen
+
+On iOS 16 and later, a Swift widget can go on the lock screen. Return these families in `supportedFamilies`, and choose the layout with `@Environment(\.widgetFamily)`:
+
+```swift
+private var families: [WidgetFamily] {
+  if #available(iOS 16, *) {
+    return [.systemSmall, .accessoryCircular, .accessoryRectangular, .accessoryInline]
+  }
+  return [.systemSmall]
+}
+```
+
+`sizes` in `fuse.yaml` does not change a Swift widget.
+
+## Put the iOS widgets in one extension
+
+Each iOS widget is an extension with its own App ID. With many widgets, `iosBundle` puts all of them in one, so there is a single [App ID and profile](./signing.mdx) to look after:
+
+```yaml title="fuse.yaml"
+plugins:
+  - name: fuse_widgets
+    options:
+      appGroup: group.com.example.app
+      iosBundle: HomeWidgets
+      widgets:
+        - name: Goals
+          data: goals
+          ios: lib/goals/GoalsWidget.swift
+        - name: Streak
+          ios: lib/streak/streak_widget.dart
+```
+
+Remove `@main` from the widgets. Fuse writes the `WidgetBundle` with all of them, in the order of the list. To write it yourself, keep one `@main` struct of type `WidgetBundle` in the sources.
+
+The widgets are now compiled together, so two files cannot declare the same type unless it is `private`. A type that several widgets use goes in one file, listed in `ios` of each one.
+
+<Callout type="warn">
+  Choose this before the first release. In an app that people already use, the widgets they placed go blank, and they have to add them again.
+</Callout>
+
+## Replace a drawing with native code
+
+Keep the `name` and change the source. On iOS, the widget stays where people placed it.
+
+On Android, the system knows a widget by its receiver class. Give yours the one that Fuse generated, which is the name of the widget followed by `Widget`:
+
+```kotlin title="lib/tip/TipWidget.kt"
+package com.fuse.fuse_widgets.generated
+
+import androidx.glance.appwidget.GlanceAppWidgetReceiver
+
+class TipWidget : GlanceAppWidgetReceiver() {
+  override val glanceAppWidget = TipContent()
+}
+```
+
+With another class, people have to add the widget again.
+
+## Call other native code
+
+`FuseWidgetData` covers what a widget shows. To run Swift or Kotlin of your own from Dart, for example to save in a database that the widget opens, write a function with [`fuse_native`](../native-modules/index.mdx).
 
 ## Generate both sides from Dart
 

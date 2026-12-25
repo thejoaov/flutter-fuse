@@ -7,6 +7,9 @@ import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.os.Bundle;
 import java.io.File;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 
 /** A widget as the prebuild declared it in the manifest. */
 final class WidgetInfo {
@@ -30,8 +33,29 @@ final class WidgetInfo {
     hasPreview = data.getBoolean("fuse_widgets.preview");
   }
 
-  /** Returns the widget called {@code name}, or null when Android has none. */
+  /** Returns the widget drawn in Flutter called {@code name}, or null when Android has none. */
   static WidgetInfo named(Context context, String name) {
+    for (ActivityInfo info : receivers(context)) {
+      if (name.equals(info.metaData.getString("fuse_widgets.name"))) {
+        return new WidgetInfo(context, info);
+      }
+    }
+    return null;
+  }
+
+  /** The receivers of the native widgets that read the data called {@code name}. */
+  static List<ComponentName> reading(Context context, String name) {
+    List<ComponentName> found = new ArrayList<>();
+    for (ActivityInfo info : receivers(context)) {
+      String data = info.metaData.getString("fuse_widgets.data");
+      if (data != null && Arrays.asList(data.split(",")).contains(name)) {
+        found.add(new ComponentName(context, info.name));
+      }
+    }
+    return found;
+  }
+
+  private static List<ActivityInfo> receivers(Context context) {
     try {
       PackageInfo app =
           context
@@ -39,13 +63,12 @@ final class WidgetInfo {
               .getPackageInfo(
                   context.getPackageName(),
                   PackageManager.GET_RECEIVERS | PackageManager.GET_META_DATA);
-      if (app.receivers == null) return null;
+      List<ActivityInfo> found = new ArrayList<>();
+      if (app.receivers == null) return found;
       for (ActivityInfo info : app.receivers) {
-        if (info.metaData != null && name.equals(info.metaData.getString("fuse_widgets.name"))) {
-          return new WidgetInfo(context, info);
-        }
+        if (info.metaData != null) found.add(info);
       }
-      return null;
+      return found;
     } catch (PackageManager.NameNotFoundException error) {
       throw new IllegalStateException(error);
     }
