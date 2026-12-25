@@ -31,6 +31,10 @@ plugins:
           ios: lib/tip/tip_widget.dart
           android: lib/tip/TipWidget.kt
 
-        # Native, and only on iOS.
+        # Native on both platforms, with data and a button.
         - name: Goals
+          description: Goals of the day.
+          sizes: [small]
+          data: goals
           ios: lib/goals/GoalsWidget.swift
+          android: lib/goals/GoalsWidget.kt

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1
+
+- Send data from Dart to widgets in Swift, Kotlin and Java with `FuseWidgetData` and the `data` option. One update reloads every widget that reads it, and `later` schedules changes with the app closed.
+- Handle buttons of native widgets in Dart. A widget keeps each tap with `send`, shows the result at once with `change`, and the app gets it from `listen`, also after it was closed.
+- Put all the iOS widgets in one extension with `iosBundle`.
+
 ## 0.2.0
 
 - **Breaking on Android:** the package is now `com.fuse.fuse_widgets`. Widgets drawn in Flutter leave the home screen when people update the app, and they have to add them again. Widgets in Kotlin or Java stay.

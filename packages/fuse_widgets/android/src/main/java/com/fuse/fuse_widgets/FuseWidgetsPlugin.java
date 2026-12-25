@@ -2,6 +2,8 @@ package com.fuse.fuse_widgets;
 
 import android.appwidget.AppWidgetManager;
 import android.content.Context;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.SizeF;
 import androidx.annotation.NonNull;
 import io.flutter.embedding.engine.plugins.FlutterPlugin;
@@ -13,8 +15,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Tells Dart what to draw and redraws the widgets. */
-public final class FuseWidgetsPlugin implements FlutterPlugin, MethodChannel.MethodCallHandler {
+/** Tells Dart what to draw, redraws the widgets and carries their data and actions. */
+public final class FuseWidgetsPlugin
+    implements FlutterPlugin, MethodChannel.MethodCallHandler, FuseWidgetData.Listener {
   /** Sharper images cost memory the launcher does not have to spare. */
   private static final float MAX_PIXEL_RATIO = 3;
 
@@ -26,15 +29,30 @@ public final class FuseWidgetsPlugin implements FlutterPlugin, MethodChannel.Met
     context = binding.getApplicationContext();
     channel = new MethodChannel(binding.getBinaryMessenger(), "fuse_widgets");
     channel.setMethodCallHandler(this);
+    FuseWidgetData.addListener(this);
   }
 
   @Override
   public void onDetachedFromEngine(@NonNull FlutterPluginBinding binding) {
+    FuseWidgetData.removeListener(this);
     channel.setMethodCallHandler(null);
   }
 
   @Override
+  public void onData(String name) {}
+
+  /** Taps arrive on the threads of the widgets. */
+  @Override
+  public void onAction(String name) {
+    new Handler(Looper.getMainLooper()).post(() -> channel.invokeMethod("action", name));
+  }
+
+  @Override
   public void onMethodCall(@NonNull MethodCall call, @NonNull MethodChannel.Result result) {
+    if (call.arguments instanceof Map) {
+      onDataCall(call, result);
+      return;
+    }
     WidgetInfo widget = WidgetInfo.named(context, (String) call.arguments);
     switch (call.method) {
       case "describe":
@@ -42,6 +60,33 @@ public final class FuseWidgetsPlugin implements FlutterPlugin, MethodChannel.Met
         break;
       case "reload":
         if (widget != null) FuseWidgetProvider.redraw(context, widget.receiver);
+        result.success(null);
+        break;
+      default:
+        result.notImplemented();
+    }
+  }
+
+  private void onDataCall(MethodCall call, MethodChannel.Result result) {
+    FuseWidgetData data = new FuseWidgetData(context, call.<String>argument("name"));
+    if (!data.isRead()) {
+      result.success(null);
+      return;
+    }
+    switch (call.method) {
+      case "updateData":
+        data.update(call.argument("entries"));
+        result.success(null);
+        break;
+      case "clearData":
+        data.clear();
+        result.success(null);
+        break;
+      case "nextAction":
+        result.success(data.next());
+        break;
+      case "removeAction":
+        data.remove(call.argument("id"));
         result.success(null);
         break;
       default:

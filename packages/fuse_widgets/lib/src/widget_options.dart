@@ -5,10 +5,20 @@ import 'package:yaml/yaml.dart';
 
 /// The options accepted by the plugin registration.
 final class WidgetsOptions {
-  const WidgetsOptions({this.appGroup, this.schema, this.widgets = const []});
+  const WidgetsOptions({
+    this.appGroup,
+    this.schema,
+    this.iosBundle,
+    this.widgets = const [],
+  });
 
   factory WidgetsOptions.parse(Map<String, Object?> options) {
-    _knownKeys(options, 'options', {'appGroup', 'schema', 'widgets'});
+    _knownKeys(options, 'options', {
+      'appGroup',
+      'schema',
+      'iosBundle',
+      'widgets',
+    });
     final appGroup = _string(options, 'appGroup', 'options');
     if (appGroup != null && !appGroup.startsWith('group.')) {
       throw FormatException(
@@ -36,9 +46,17 @@ final class WidgetsOptions {
           'Set appGroup so the app can share it with the widget.',
         );
       }
+      if (appGroup == null && widget.ios != null && widget.data.isNotEmpty) {
+        throw FormatException(
+          'fuse_widgets: ${widget.name} reads data on iOS. '
+          'Set appGroup so the app can share it with the widget.',
+        );
+      }
     }
+    final iosBundle = _bundle(options['iosBundle'], widgets);
     return WidgetsOptions(
       appGroup: appGroup,
+      iosBundle: iosBundle,
       schema: _string(options, 'schema', 'options'),
       widgets: widgets,
     );
@@ -50,14 +68,27 @@ final class WidgetsOptions {
   /// A `home_widget_generator` schema file or folder.
   final String? schema;
 
+  /// The one extension that holds every iOS widget. Null when each has its own.
+  final BundleOptions? iosBundle;
+
   final List<WidgetOptions> widgets;
 
   /// Locates and checks the sources of every widget.
   List<WidgetSource> resolve(Directory root) {
-    if (widgets.any((widget) => widget.usesFlutter)) _checkDependency(root);
+    if (widgets.any((widget) => widget.usesFlutter || widget.data.isNotEmpty)) {
+      _checkDependency(root);
+    }
     return [for (final widget in widgets) WidgetSource(root, widget)];
   }
 }
+
+/// The iOS extension that holds several widgets.
+typedef BundleOptions =
+    ({
+      String name,
+      String? deploymentTarget,
+      Map<String, String> buildSettings,
+    });
 
 /// A home screen size, with its iOS family and Android grid cells.
 enum WidgetSize {
@@ -84,6 +115,7 @@ final class WidgetOptions {
     this.description,
     this.placeholder,
     this.previews = const {},
+    this.data = const [],
     this.ios,
     this.android,
   });
@@ -101,6 +133,7 @@ final class WidgetOptions {
       'description',
       'placeholder',
       'preview',
+      'data',
       'sizes',
       'ios',
       'android',
@@ -130,15 +163,20 @@ final class WidgetOptions {
         'own sample in getSnapshot.',
       );
     }
-    final buildSettings = ios?['buildSettings'] ?? const <String, Object?>{};
-    if (buildSettings is! Map<Object?, Object?>) {
-      throw const FormatException(
-        'fuse_widgets: ios.buildSettings must be a map.',
+    final sizes = _sizes(map['sizes'], name);
+    final data = _data(map['data'], name);
+    if (data.isNotEmpty &&
+        [ios, android].nonNulls.every(
+          (platform) => p.extension('${platform['source']}') == '.dart',
+        )) {
+      throw FormatException(
+        'fuse_widgets: data in $name has no use. A widget drawn in Flutter gets '
+        'its data from FuseWidget.update.',
       );
     }
-    final sizes = _sizes(map['sizes'], name);
     return WidgetOptions._(
       name: name,
+      data: data,
       sizes: sizes,
       previews: _previews(map['preview'], sizes, name),
       displayName: _string(map, 'displayName', name),
@@ -150,10 +188,7 @@ final class WidgetOptions {
               : IosOptions._(
                 _sources(ios, '$name.ios', native: '.swift', other: _android),
                 deploymentTarget: ios['deploymentTarget']?.toString(),
-                buildSettings: {
-                  for (final entry in buildSettings.entries)
-                    '${entry.key}': '${entry.value}',
-                },
+                buildSettings: _buildSettings(ios, '$name.ios'),
               ),
       android:
           android == null
@@ -178,6 +213,9 @@ final class WidgetOptions {
 
   /// The sample images of the widget gallery, by size.
   final Map<WidgetSize, PreviewOptions> previews;
+
+  /// The names of the `FuseWidgetData` that the native code reads.
+  final List<String> data;
 
   /// The sizes to offer. Android adds the widget in the first one.
   final List<WidgetSize> sizes;
@@ -311,7 +349,8 @@ void _checkDependency(Directory root) {
     'dev_dependencies': {'fuse_widgets': _},
   }) {
     throw const FormatException(
-      'fuse_widgets: widgets drawn in Flutter need the package at run time. '
+      'fuse_widgets: widgets drawn in Flutter, or with data, need the package at '
+      'run time. '
       'Move fuse_widgets from dev_dependencies to dependencies.',
     );
   }
@@ -381,6 +420,71 @@ List<String> _sources(
     }
   }
   return sources;
+}
+
+/// Reads `data`: one name or a list of them.
+List<String> _data(Object? value, String owner) {
+  if (value == null) return const [];
+  final names = value is List<Object?> ? value : [value];
+  if (names.isEmpty ||
+      names.any(
+        (name) =>
+            name is! String ||
+            !RegExp(r'^[A-Za-z][A-Za-z0-9_]*$').hasMatch(name),
+      )) {
+    throw FormatException(
+      'fuse_widgets: data in $owner must be a name, or a list of names, with '
+      'letters, digits and underscores.',
+    );
+  }
+  return {...names.cast<String>()}.toList();
+}
+
+Map<String, String> _buildSettings(Map<String, Object?> map, String owner) {
+  final value = map['buildSettings'] ?? const <String, Object?>{};
+  if (value is! Map<Object?, Object?>) {
+    throw FormatException(
+      'fuse_widgets: buildSettings in $owner must be a map.',
+    );
+  }
+  return {for (final entry in value.entries) '${entry.key}': '${entry.value}'};
+}
+
+/// Reads `iosBundle`: a name, or a map with `name`.
+BundleOptions? _bundle(Object? value, List<WidgetOptions> widgets) {
+  if (value == null) return null;
+  final map =
+      value is Map<Object?, Object?>
+          ? value.cast<String, Object?>()
+          : {'name': value};
+  _knownKeys(map, 'iosBundle', {'name', 'deploymentTarget', 'buildSettings'});
+  final name = _string(map, 'name', 'iosBundle');
+  if (name == null || !RegExp(r'^[A-Za-z][A-Za-z0-9]*$').hasMatch(name)) {
+    throw FormatException(
+      'fuse_widgets: iosBundle needs a name with letters and digits, found "$name".',
+    );
+  }
+  for (final widget in widgets) {
+    if (widget.ios case IosOptions(
+      :final deploymentTarget,
+      :final buildSettings,
+    ) when deploymentTarget != null || buildSettings.isNotEmpty) {
+      throw FormatException(
+        'fuse_widgets: ${widget.name} shares its extension. Set '
+        'deploymentTarget and buildSettings in iosBundle.',
+      );
+    }
+    if (widget.ios != null && widget.target == name) {
+      throw FormatException(
+        'fuse_widgets: iosBundle and a widget are both named $name.',
+      );
+    }
+  }
+  return (
+    name: name,
+    deploymentTarget: map['deploymentTarget']?.toString(),
+    buildSettings: _buildSettings(map, 'iosBundle'),
+  );
 }
 
 List<WidgetSize> _sizes(Object? value, String owner) {

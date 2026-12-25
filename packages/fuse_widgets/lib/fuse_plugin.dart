@@ -29,6 +29,9 @@ import 'src/widget_options.dart';
 ///
 /// - `widgets`: maps with a `name` and an `ios` source, an `android` source or
 ///   both. A platform without a source gets no widget.
+///   Native widgets list in `data` the names of the `FuseWidgetData` they read.
+/// - `iosBundle`: the name of one iOS extension for all the widgets, instead of
+///   one per widget.
 /// - `appGroup`: the App Group shared by the iOS app and its widgets.
 /// - `schema`: a `home_widget_generator` schema to generate on each prebuild.
 ///
@@ -56,6 +59,7 @@ ConfigPlugin createPlugin() => createRunOncePlugin((config, mods, options) {
       project,
       settings.resolve(context.projectRoot),
       context.config,
+      bundle: settings.iosBundle,
     );
     return project;
   });
@@ -80,6 +84,7 @@ ConfigPlugin createPlugin() => createRunOncePlugin((config, mods, options) {
       context.platformRoot,
       settings.resolve(context.projectRoot),
       settings.appGroup,
+      bundle: settings.iosBundle,
     ),
   );
 
