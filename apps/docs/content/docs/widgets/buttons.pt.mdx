@@ -1,0 +1,131 @@
+---
+title: Adicionar um botão
+description: Aja em um toque no widget nativo com o app fechado e trate no Dart.
+---
+
+Um botão em um [widget Swift ou Kotlin](./native.mdx) roda código nativo, e o app pode estar fechado nessa hora. Por isso o widget faz duas coisas: mostra o resultado na hora e guarda a ação até o app poder tratar no Dart.
+
+Este guia parte do widget `Goals` de [Usar Swift ou Kotlin](./native.mdx), que lê os dados `goals`.
+
+## Envie a ação [#send-the-action]
+
+Coloque o botão em um arquivo novo em cada plataforma e liste junto do widget:
+
+```yaml title="fuse.yaml"
+widgets:
+  - name: Goals
+    sizes: [small]
+    data: goals
+    ios: [lib/goals/GoalsWidget.swift, lib/goals/FinishGoal.swift]
+    android: [lib/goals/GoalsWidget.kt, lib/goals/FinishGoal.kt]
+```
+
+### iOS [#ios]
+
+Botões em widgets precisam do iOS 17. Em versões mais antigas, um toque abre o app.
+
+```swift title="lib/goals/FinishGoal.swift"
+import AppIntents
+import SwiftUI
+import WidgetKit
+
+@available(iOS 17, *)
+struct FinishGoal: AppIntent {
+  static let title: LocalizedStringResource = "Finish a goal"
+
+  func perform() async throws -> some IntentResult {
+    goals.send("finish", ["amount": 1])
+    goals.change { $0.done += 1 }
+    return .result()
+  }
+}
+
+@available(iOS 17, *)
+struct FinishButton: View {
+  var body: some View {
+    Button("Finish one", intent: FinishGoal())
+  }
+}
+```
+
+Coloque o `FinishButton()` na view, dentro de `if #available(iOS 17, *)`.
+
+### Android [#android]
+
+```kotlin title="lib/goals/FinishGoal.kt"
+package com.example.goals
+
+import android.content.Context
+import androidx.compose.runtime.Composable
+import androidx.glance.Button
+import androidx.glance.GlanceId
+import androidx.glance.action.ActionParameters
+import androidx.glance.appwidget.action.ActionCallback
+import androidx.glance.appwidget.action.actionRunCallback
+import com.fuse.fuse_widgets.FuseWidgetData
+
+class FinishGoal : ActionCallback {
+  override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+    val goals = FuseWidgetData(context, "goals")
+    goals.send("finish", mapOf("amount" to 1))
+    goals.change { it.put("done", it.optInt("done") + 1) }
+  }
+}
+
+@Composable
+fun FinishButton() = Button("Finish one", actionRunCallback<FinishGoal>())
+```
+
+Coloque o `FinishButton()` no conteúdo do widget.
+
+### O que as duas chamadas fazem [#what-the-two-calls-do]
+
+| Chamada | Efeito |
+| --- | --- |
+| `send` | Guarda uma ação com um nome e valores, como `amount`, até o app tratar. |
+| `change` | Muda os dados e recarrega todos os widgets que os leem. O próximo `update` do app substitui a mudança. |
+
+As duas não fazem nada quando não há dados, antes do primeiro `update` ou depois de um `clear`.
+
+## Trate no Dart [#handle-it-in-dart]
+
+```dart title="lib/goals/goals_repository.dart"
+import 'package:fuse_widgets/fuse_widgets.dart';
+
+const _widgets = FuseWidgetData('goals');
+
+class GoalsRepository {
+  // Keep both in your database, in one write.
+  int done = 0;
+  final _handled = <String>{};
+
+  /// Call it once, when the app starts.
+  Future<void> start() async {
+    _widgets.listen((action) async {
+      if (action.name == 'finish' && _handled.add(action.id)) {
+        done += action.values['amount']! as int;
+      }
+      await _show();
+    });
+    await _show();
+  }
+
+  Future<void> _show() => _widgets.update({'done': done, 'total': 5});
+}
+```
+
+O `listen` recebe as ações que esperaram com o app fechado e depois cada toque novo com o app rodando. Elas chegam uma de cada vez, em ordem. Cada ação tem um `name`, `values`, o `time` do toque e um `id`.
+
+O widget já mostra a própria mudança, então salve a ação antes de chamar `update`. Um `update` com o número antigo faz o widget voltar a ele por um momento.
+
+O Fuse não abre o app em um toque. Quando a ação precisa chegar a um servidor, envie de dentro do handler, na próxima vez que o app abrir.
+
+## Quando algo falha [#when-something-fails]
+
+Uma ação sai da fila quando o handler termina. Se o handler lançar um erro, essa ação e as seguintes esperam, e chegam de novo no próximo toque ou quando o app voltar para a frente. O erro vai para o `FlutterError.onError`.
+
+O app também pode fechar no meio do handler, e então a ação chega de novo. Salve o `id` junto com o resultado, como no exemplo, e pule os que você já conhece.
+
+## Quando a pessoa sai da conta [#when-the-person-signs-out]
+
+O `clear` remove os dados e as ações que esperam. Uma ação nunca chega à próxima conta, nem a de um toque feito no mesmo instante. Para manter o que foi feito offline, trate as ações antes de chamar `clear`.

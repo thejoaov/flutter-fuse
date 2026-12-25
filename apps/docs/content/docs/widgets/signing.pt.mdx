@@ -34,6 +34,8 @@ Um job de CI que usa os próprios perfis precisa de um para o app e um para cada
 </dict>
 ```
 
+Com o [`iosBundle`](./native.mdx#put-the-ios-widgets-in-one-extension), todos os widgets dividem uma extensão. Registre `com.example.app.HomeWidgets`, com o nome do bundle, no lugar de um App ID por widget.
+
 <Callout type="warn">
   Mudar o nome de um widget muda o App ID. Você precisa de um perfil novo, e as pessoas perdem o widget que tinham na tela de início.
 </Callout>
