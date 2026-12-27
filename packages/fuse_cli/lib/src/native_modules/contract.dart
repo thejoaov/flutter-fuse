@@ -111,17 +111,149 @@ final class NativeContract {
 List<NativeContract> parseContracts(String source, {required String path}) =>
     _ContractParser(source, path).parse();
 
-/// The names of the classes that [source] declares.
+/// The names of the top-level classes that [source] declares.
 Set<String> declaredClasses(String source) {
   final tokens = _ContractParser(source, '')._tokens;
-  return {
-    for (final (index, token) in tokens.indexed)
-      if (token.text == 'class')
-        // A class can have a constant primary constructor.
-        tokens[index + 1].text == 'const'
-            ? tokens[index + 2].text
-            : tokens[index + 1].text,
-  };
+  final classes = <String>{};
+  var braceDepth = 0;
+  for (var index = 0; index < tokens.length; index++) {
+    final text = tokens[index].text;
+    if (text == '{') {
+      braceDepth++;
+    } else if (text == '}') {
+      if (braceDepth > 0) braceDepth--;
+    } else if (braceDepth == 0 && text == 'class') {
+      // A class can have a constant primary constructor.
+      final nameIndex =
+          index + 1 < tokens.length && tokens[index + 1].text == 'const'
+              ? index + 2
+              : index + 1;
+      if (nameIndex < tokens.length && tokens[nameIndex].text.isNotEmpty) {
+        classes.add(tokens[nameIndex].text);
+      }
+    }
+  }
+  return classes;
+}
+
+/// The contracts from [contracts] that [source] declares a concrete web
+/// implementation for.
+///
+/// Modules must extend, mix in, or implement [NativeContract.spec] (for
+/// example `class Battery implements BatterySpec`). Views must extend
+/// `StatelessWidget` or `StatefulWidget`.
+Set<String> webImplementations(
+  String source,
+  Iterable<NativeContract> contracts,
+) {
+  final byName = {for (final contract in contracts) contract.name: contract};
+  if (byName.isEmpty) return const {};
+  final tokens = _ContractParser(source, '')._tokens;
+  final found = <String>{};
+  var braceDepth = 0;
+
+  int skipBalanced(int start, String open, String close) {
+    var depth = 0;
+    var index = start;
+    while (index < tokens.length && tokens[index].text.isNotEmpty) {
+      final text = tokens[index].text;
+      if (text == open) {
+        depth++;
+      } else if (text == close) {
+        depth--;
+        if (depth == 0) return index + 1;
+      }
+      index++;
+    }
+    return index;
+  }
+
+  bool isAbstractClass(int classIndex) {
+    const modifiers = {
+      'abstract',
+      'base',
+      'final',
+      'interface',
+      'mixin',
+      'sealed',
+    };
+    for (var i = classIndex - 1; i >= 0; i--) {
+      final text = tokens[i].text;
+      if (!modifiers.contains(text)) return false;
+      if (text == 'abstract' || text == 'sealed') return true;
+    }
+    return false;
+  }
+
+  for (var index = 0; index < tokens.length; index++) {
+    final text = tokens[index].text;
+    if (text == '{') {
+      braceDepth++;
+      continue;
+    }
+    if (text == '}') {
+      if (braceDepth > 0) braceDepth--;
+      continue;
+    }
+    if (braceDepth != 0 || text != 'class' || isAbstractClass(index)) continue;
+    // A class can have a constant primary constructor.
+    var cursor =
+        index + 1 < tokens.length && tokens[index + 1].text == 'const'
+            ? index + 2
+            : index + 1;
+    if (cursor >= tokens.length) break;
+    final name = tokens[cursor].text;
+    final contract = byName[name];
+    if (contract == null) continue;
+    cursor++;
+
+    String? clause;
+    var expectType = false;
+    while (cursor < tokens.length) {
+      final current = tokens[cursor].text;
+      if (current.isEmpty || current == '{' || current == ';') break;
+      if (current == '(') {
+        cursor = skipBalanced(cursor, '(', ')');
+      } else if (current == '<') {
+        cursor = skipBalanced(cursor, '<', '>');
+      } else if (current == '[') {
+        cursor = skipBalanced(cursor, '[', ']');
+      } else if (current == 'extends' ||
+          current == 'with' ||
+          current == 'implements') {
+        clause = current;
+        expectType = true;
+        cursor++;
+      } else if (current == '=') {
+        clause = 'extends';
+        expectType = true;
+        cursor++;
+      } else if (current == ',') {
+        expectType = true;
+        cursor++;
+      } else if (expectType && clause != null) {
+        var typeName = current;
+        while (cursor + 2 < tokens.length && tokens[cursor + 1].text == '.') {
+          cursor += 2;
+          typeName = tokens[cursor].text;
+        }
+        final matches =
+            contract.isView
+                ? clause == 'extends' &&
+                    (typeName == 'StatelessWidget' ||
+                        typeName == 'StatefulWidget')
+                : typeName == contract.spec;
+        if (matches) found.add(name);
+        expectType = false;
+        cursor++;
+      } else {
+        cursor++;
+      }
+    }
+    // Step back one so the loop processes the closing token (`{` or `;`).
+    index = cursor - 1;
+  }
+  return found;
 }
 
 final class _Token {
@@ -142,12 +274,18 @@ final class _ContractParser {
     while (true) {
       final match = _lexer.allMatches(source, end).firstOrNull;
       if (match == null) break;
-      final text = match[0]!;
-      end = text == '/*' ? _commentEnd(match.start) : match.end;
+      final raw = match[0]!;
+      final isString = _isStringStart(match.start);
+      end = switch (raw) {
+        '/*' => _commentEnd(match.start),
+        _ when isString => _stringEnd(match.start),
+        _ => match.end,
+      };
+      final text = source.substring(match.start, end);
       if (text.startsWith('///')) {
         docs.add(text.trimRight());
       } else if (!text.startsWith('//') && !text.startsWith('/*')) {
-        _tokens.add(_Token(text, match.start, match.end, docs));
+        _tokens.add(_Token(text, match.start, end, docs));
         docs = [];
       }
     }
@@ -169,8 +307,67 @@ final class _ContractParser {
     return source.length;
   }
 
+  bool _isStringStart(int index) {
+    final char = source[index];
+    if (char == "'" || char == '"') return true;
+    return char == 'r' &&
+        index + 1 < source.length &&
+        (source[index + 1] == "'" || source[index + 1] == '"');
+  }
+
+  /// Where the string literal at [start] ends, including any `${...}` inside.
+  int _stringEnd(int start) {
+    final raw = source[start] == 'r';
+    var index = raw ? start + 1 : start;
+    final quote = source[index];
+    final triple =
+        index + 2 < source.length &&
+        source[index + 1] == quote &&
+        source[index + 2] == quote;
+    final delimiter = triple ? quote * 3 : quote;
+    index += delimiter.length;
+    while (index < source.length) {
+      if (source.startsWith(delimiter, index)) return index + delimiter.length;
+      if (!raw && source[index] == r'\') {
+        index += 2;
+      } else if (!raw && source.startsWith(r'${', index)) {
+        index = _interpolationEnd(index + 2);
+      } else {
+        index++;
+      }
+    }
+    return source.length;
+  }
+
+  /// Where `${...}` ends, starting right after `${`.
+  int _interpolationEnd(int start) {
+    var index = start;
+    var depth = 0;
+    while (index < source.length) {
+      final char = source[index];
+      if (source.startsWith('/*', index)) {
+        index = _commentEnd(index);
+      } else if (source.startsWith('//', index)) {
+        final lineEnd = source.indexOf('\n', index + 2);
+        index = lineEnd == -1 ? source.length : lineEnd + 1;
+      } else if (_isStringStart(index)) {
+        index = _stringEnd(index);
+      } else if (char == '{') {
+        depth++;
+        index++;
+      } else if (char == '}') {
+        if (depth == 0) return index + 1;
+        depth--;
+        index++;
+      } else {
+        index++;
+      }
+    }
+    return source.length;
+  }
+
   static final _lexer = RegExp(
-    r"""///[^\r\n]*|//[^\r\n]*|/\*|r?'{3}[\s\S]*?'{3}|r?"{3}[\s\S]*?"{3}|r?"(?:\\.|[^"\\\r\n])*"|r?'(?:\\.|[^'\\\r\n])*'|[A-Za-z_$][\w$]*|\d[\w.]*|\S""",
+    r"""///[^\r\n]*|//[^\r\n]*|/\*|r?'{3}|r?"{3}|r?'|r?"|[A-Za-z_$][\w$]*|\d[\w.]*|\S""",
   );
   static final _identifier = RegExp(r'^[A-Za-z_$][\w$]*$');
 

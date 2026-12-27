@@ -42,11 +42,26 @@ void main() {
     for (final (source, message) in [
       ("'why'", 'why'),
       ('17', '17'),
+      ('null', null),
+      ('undefined', null),
+      ('17n', '17'),
+      ("Symbol('mark')", 'Symbol(mark)'),
       ('({name: 3})', null),
       ('Object.create(null)', null),
+      (
+        '({get name() { throw new Error("bad name"); }, '
+            'get message() { throw new Error("bad message"); }})',
+        null,
+      ),
     ]) {
       expect(const Vault().reject(source), _failsWith('Error', message));
     }
+    expect(
+      const Vault().reject(
+        '({name: "CustomError", get message() { throw new Error("boom"); }})',
+      ),
+      _failsWith('CustomError', null),
+    );
   });
 
   // Fails in WebAssembly on Flutter 3.29, where Dart hides these errors.

@@ -26,20 +26,50 @@ import 'package:flutter/services.dart';
 /// `Error`. That includes text and numbers that Dart throws, because JavaScript
 /// builds cannot tell who threw them.
 PlatformException? browserFailure(Object error) {
+  if (error is NullRejectionException) {
+    // Dart 3.7 WebAssembly always sets `isUndefined` to false, so return no
+    // message for both `null` and `undefined` rejections.
+    return PlatformException(code: 'Error');
+  }
   if (error is String || error is num || error is bool) {
     return PlatformException(code: 'Error', message: '$error');
+  }
+  // In JavaScript, symbols and BigInts are primitives rather than JSObject.
+  // In WebAssembly, they already pass the JSObject check below.
+  if (identical(0, 0.0)) {
+    // ignore: invalid_runtime_check_with_js_interop_types
+    final value = error as JSAny;
+    if (value.typeofEquals('symbol') || value.typeofEquals('bigint')) {
+      return PlatformException(code: 'Error', message: _describe(error));
+    }
   }
   // Dart objects are never a JSObject, on both compilers.
   // ignore: invalid_runtime_check_with_js_interop_types
   if (error is! JSObject) return null;
-  String? read(String property) => switch (error[property]) {
-    final value? when value.isA<JSString>() => (value as JSString).toDart,
-    _ => null,
-  };
+  String? read(String property) {
+    try {
+      return switch (error[property]) {
+        final value? when value.isA<JSString>() => (value as JSString).toDart,
+        _ => null,
+      };
+    } catch (_) {
+      return null;
+    }
+  }
+
   return PlatformException(
     code: read('name') ?? 'Error',
     // An object may have no text. Primitive values get here in WebAssembly.
     message:
-        read('message') ?? (error.typeofEquals('object') ? null : '$error'),
+        read('message') ??
+        (error.typeofEquals('object') ? null : _describe(error)),
   );
+}
+
+String? _describe(Object error) {
+  try {
+    return '$error';
+  } catch (_) {
+    return null;
+  }
 }

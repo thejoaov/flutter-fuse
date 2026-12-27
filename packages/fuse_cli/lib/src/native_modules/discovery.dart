@@ -114,7 +114,9 @@ NativeModuleSet discoverNativeModules(
       final parsed = parseContracts(file.readAsStringSync(), path: label);
       final web = File('${_stem(file)}.web.dart');
       final webClasses =
-          web.existsSync() ? declaredClasses(web.readAsStringSync()) : null;
+          web.existsSync()
+              ? webImplementations(web.readAsStringSync(), parsed)
+              : null;
       for (final contract in parsed) {
         final name = contract.name;
         if (found[name] case final other?) {
@@ -161,9 +163,13 @@ NativeModuleSet discoverNativeModules(
         }
         // Never an error: the file can be older than the web support of Fuse.
         if (!onWeb && webClasses != null) {
+          final expected =
+              contract.isView
+                  ? 'extending StatelessWidget or StatefulWidget'
+                  : 'implementing ${contract.spec}';
           warnings.add(
-            '${p.basename(web.path)} has no class $name, so $name throws an '
-            'UnsupportedError on the web.',
+            '${p.basename(web.path)} has no class $name $expected, so $name '
+            'throws an UnsupportedError on the web.',
           );
         }
         for (final (platform, source, extension) in [

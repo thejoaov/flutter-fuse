@@ -289,22 +289,89 @@ abstract interface class DemoSpec { Future<int> one(); }
 
     test('finds a class with any modifiers', () {
       expect(
-        declaredClasses('final class A {} class const B(); mixin class C {}'),
+        declaredClasses(
+          'final class A {} class const B(); mixin class C {} '
+          "final label = '\${'class Fake {}'}';",
+        ),
         {'A', 'B', 'C'},
       );
     });
 
-    test('explains a missing class', () {
+    test('verifies that a web class matches the contract', () {
+      final module = _one('Future<void> run();');
+      final view = _one('String get label;', view: true);
+      expect(
+        webImplementations(
+          'final label = "\${\'class Demo implements DemoSpec {}\'}";',
+          [module],
+        ),
+        isEmpty,
+      );
+      expect(webImplementations('class Demo {}', [module]), isEmpty);
+      expect(
+        webImplementations('class Demo implements OtherSpec {}', [module]),
+        isEmpty,
+      );
+      expect(
+        webImplementations('class Demo<T extends DemoSpec> {}', [module]),
+        isEmpty,
+      );
+      expect(
+        webImplementations('abstract class Demo implements DemoSpec {}', [
+          module,
+        ]),
+        isEmpty,
+      );
+      expect(
+        webImplementations('sealed class Demo implements DemoSpec {}', [
+          module,
+        ]),
+        isEmpty,
+      );
+      expect(
+        webImplementations('final class Demo implements spec.DemoSpec {}', [
+          module,
+        ]),
+        {'Demo'},
+      );
+      expect(
+        webImplementations(
+          'class const Demo() extends Base with Mix implements Other, DemoSpec;',
+          [module],
+        ),
+        {'Demo'},
+      );
+      expect(webImplementations('class Demo {}', [view]), isEmpty);
+      expect(
+        webImplementations('class Demo implements StatelessWidget {}', [view]),
+        isEmpty,
+      );
+      expect(
+        webImplementations('class Demo extends w.StatefulWidget {}', [view]),
+        {'Demo'},
+      );
+    });
+
+    test('ignores an existing web file that does not match the contract', () {
       writeBattery();
-      write(
-        'lib/battery/battery.web.dart',
+      final config = PackageConfig([
+        Package('fuse_native', Directory(p.join(root.path, 'native')).uri),
+      ]);
+      write('native/pubspec.yaml', 'name: fuse_native\nversion: 0.2.0\n');
+      for (final unrelated in [
         '// class Battery\n/* /* */ class Battery */\n'
             "class BatteryWeb { var it = 'class Battery'; }",
-      );
-      // The file may have another purpose, so iOS and Android still build.
-      final modules = discover();
-      expect(modules.warnings.single, contains('has no class Battery'));
-      expect(modules.units.single.web, isNull);
+        'class Battery {}',
+        "final label = '\${'class Battery'}';",
+      ]) {
+        write('lib/battery/battery.web.dart', unrelated);
+        // The file may have another purpose, so iOS and Android still build,
+        // even with fuse_native 0.2.0.
+        final modules = discoverNativeModules(root, config);
+        expect(modules.warnings.single, contains('has no class Battery'));
+        expect(modules.units.single.web, isNull);
+        expect(dartLibrary(modules.units), isNot(contains('battery.web.dart')));
+      }
       file('lib/battery/Battery.swift').deleteSync();
       file('lib/battery/Battery.kt').deleteSync();
       expect(
