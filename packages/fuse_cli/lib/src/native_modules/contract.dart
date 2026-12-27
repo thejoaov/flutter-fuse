@@ -136,20 +136,20 @@ Set<String> declaredClasses(String source) {
   return classes;
 }
 
-/// The contracts from [contracts] that [source] declares a concrete web
-/// implementation for.
-///
-/// Modules must import the contract library (checked via [isContractImport])
-/// and declare a concrete class that extends, mixes in, or implements
-/// [NativeContract.spec] directly or through a base class in the same file.
-/// Views must import Flutter widgets and declare a concrete class that extends
-/// `StatelessWidget` or `StatefulWidget` directly or through a base class in
-/// the same file.
-/// Reads a `part` directive [uri] relative to [base] and returns its content
-/// and canonical URI, or null if it cannot be read.
+/// Reads a `part` directive or imported library [uri] relative to [base] and
+/// returns its content and canonical URI, or null if it cannot be read.
 typedef PartResolver =
     ({String content, Uri uri})? Function(String uri, Uri base);
 
+/// The contracts from [contracts] that [source] declares a concrete web
+/// implementation for.
+///
+/// Modules must import the contract library (directly or through re-exports)
+/// and declare a concrete class with a callable unnamed constructor that
+/// extends, mixes in, or implements [NativeContract.spec] directly or through
+/// a local or imported base class. Views must import Flutter widgets (directly
+/// or through re-exports) and declare a concrete class whose unnamed
+/// constructor matches the named arguments emitted by the generated wrapper.
 Set<String> webImplementations(
   String source,
   Iterable<NativeContract> contracts, {
@@ -332,13 +332,20 @@ Set<String> webImplementations(
   }
 
   bool hasCallableConstructor(
+    _LibraryInfo scopeLibrary,
     _ClassHeader header,
     NativeContract contract,
-    List<_ClassHeader> scopeClasses,
     Set<String> visiting, {
+    required ({_LibraryInfo library, _ClassHeader header})? Function(
+      String rawUri,
+      Uri base,
+      String symbol,
+      Set<String> visiting,
+    )
+    findImported,
     bool generativeOnly = false,
   }) {
-    if (!visiting.add(header.name)) return false;
+    if (!visiting.add('${scopeLibrary.uri}::${header.name}')) return false;
     final expectedNamed =
         contract.isView
             ? {
@@ -348,26 +355,48 @@ Set<String> webImplementations(
             : const <String>{};
     if (header.isMixinApp) {
       final base =
-          header.supers
-              .where((ref) => ref.clause == 'extends' && ref.prefix == null)
-              .firstOrNull;
+          header.supers.where((ref) => ref.clause == 'extends').firstOrNull;
       if (base != null) {
-        final target =
-            scopeClasses
-                .where((item) => item.name == base.typeName)
-                .firstOrNull;
-        if (target != null) {
-          // Mixin applications only forward generative constructors.
-          return hasCallableConstructor(
-            target,
-            contract,
-            scopeClasses,
-            visiting,
-            generativeOnly: true,
+        if (base.prefix == null &&
+            scopeLibrary.localTypes.contains(base.typeName)) {
+          final target =
+              scopeLibrary.classes
+                  .where((item) => item.name == base.typeName)
+                  .firstOrNull;
+          if (target != null) {
+            // Mixin applications only forward generative constructors.
+            return hasCallableConstructor(
+              scopeLibrary,
+              target,
+              contract,
+              visiting,
+              findImported: findImported,
+              generativeOnly: true,
+            );
+          }
+          return false;
+        }
+        for (final imp in scopeLibrary.imports) {
+          if (!imp.exposes(base.typeName, base.prefix)) continue;
+          final imported = findImported(
+            imp.uri,
+            scopeLibrary.uri,
+            base.typeName,
+            {},
           );
+          if (imported != null) {
+            return hasCallableConstructor(
+              imported.library,
+              imported.header,
+              contract,
+              visiting,
+              findImported: findImported,
+              generativeOnly: true,
+            );
+          }
         }
       }
-      // Cannot verify an imported base class without resolving its library.
+      // Cannot verify an unresolvable base class without its library.
       return false;
     }
     final list = header.tokens;
@@ -812,6 +841,8 @@ Set<String> webImplementations(
     }
     final lib = loadLibrary(rawUri, base);
     if (lib == null || !visiting.add('${lib.uri}#$symbol')) return false;
+    // A library's own declaration shadows any re-export of the same name.
+    if (lib.localTypes.contains(symbol)) return false;
     for (final exp in lib.exports) {
       if (!exp.exposes(symbol, null)) continue;
       if (isMatchingWidgetOrContract(
@@ -838,6 +869,7 @@ Set<String> webImplementations(
     for (final header in lib.classes) {
       if (header.name == symbol) return (library: lib, header: header);
     }
+    if (lib.localTypes.contains(symbol)) return null;
     for (final exp in lib.exports) {
       if (!exp.exposes(symbol, null)) continue;
       final found = findExportedClass(exp.uri, lib.uri, symbol, visiting);
@@ -900,7 +932,13 @@ Set<String> webImplementations(
           !header.isAbstract &&
           header.name == contract.name &&
           classMatchesContract(rootLibrary, header, contract, {}) &&
-          hasCallableConstructor(header, contract, rootLibrary.classes, {}),
+          hasCallableConstructor(
+            rootLibrary,
+            header,
+            contract,
+            {},
+            findImported: findExportedClass,
+          ),
     )) {
       found.add(contract.name);
     }

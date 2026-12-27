@@ -839,6 +839,41 @@ abstract interface class DemoSpec { Future<int> one(); }
       );
     });
 
+    test('rejects a barrel that shadows its re-exported contract', () {
+      writeBattery();
+      write(
+        'lib/battery/barrel.dart',
+        "export 'battery.native.dart';\nabstract class BatterySpec {}\n",
+      );
+      write(
+        'lib/battery/battery.web.dart',
+        "import 'barrel.dart';\nclass Battery implements BatterySpec {}",
+      );
+      final modules = discover();
+      expect(modules.warnings.single, contains('has no class Battery'));
+      expect(modules.units.single.web, isNull);
+    });
+
+    test('accepts a mixin application extending an imported base', () {
+      writeBattery();
+      write(
+        'lib/battery/shared.dart',
+        "import 'battery.native.dart';\n"
+            'class Base implements BatterySpec {\n'
+            '  Base();\n'
+            '  @override\n'
+            '  Future<int?> level({bool exact = false}) async => 100;\n'
+            '}\n',
+      );
+      write(
+        'lib/battery/battery.web.dart',
+        "import 'shared.dart' as shared;\n"
+            'mixin Behavior {}\n'
+            'class Battery = shared.Base with Behavior;',
+      );
+      expect(describeNativeModules(discover()), 'Battery (iOS, Android, web)');
+    });
+
     test('warns when only some contracts of a file are there', () {
       writeBattery();
       write(
