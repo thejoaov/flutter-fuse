@@ -30,6 +30,9 @@ class Vault implements VaultSpec {
       throw PlatformException(code: 'Locked', message: 'Try later.');
 
   @override
+  Future<void> throwList() async => throw <String>['failure'];
+
+  @override
   Future<void> browserFailure({required bool later}) async {
     const error = "new DOMException('Not now.', 'NotAllowedError')";
     if (!later) _eval('(() => { throw $error; })()');

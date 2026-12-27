@@ -113,9 +113,29 @@ NativeModuleSet discoverNativeModules(
       final label = p.relative(file.path, from: root.path);
       final parsed = parseContracts(file.readAsStringSync(), path: label);
       final web = File('${_stem(file)}.web.dart');
+      final libDir = p.join(package.path, 'lib');
+      final packageName = readPubspec(package)['name'];
+      final packageUri =
+          packageName is String && p.isWithin(libDir, file.path)
+              ? 'package:$packageName/'
+                  '${p.posix.joinAll(p.split(p.relative(file.path, from: libDir)))}'
+              : null;
+      bool isContractImport(String uri) {
+        if (uri == packageUri) return true;
+        if (uri.contains(':')) return false;
+        return p.equals(
+          p.normalize(p.join(web.parent.path, uri)),
+          p.normalize(file.path),
+        );
+      }
+
       final webClasses =
           web.existsSync()
-              ? webImplementations(web.readAsStringSync(), parsed)
+              ? webImplementations(
+                web.readAsStringSync(),
+                parsed,
+                isContractImport: isContractImport,
+              )
               : null;
       for (final contract in parsed) {
         final name = contract.name;

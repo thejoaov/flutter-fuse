@@ -1,11 +1,29 @@
 @TestOn('browser')
 library;
 
+import 'dart:js_interop';
+
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'demo.g.dart';
+
+@JS('eval')
+external JSAny? _eval(String source);
+
+Future<bool> _hidesSyncJsErrors() async {
+  // JavaScript builds always receive the thrown JavaScript value.
+  if (identical(0, 0.0)) return false;
+  // Dart 3.7 WebAssembly (Flutter 3.29) hides synchronous JavaScript throws
+  // and also cannot distinguish `undefined` from `null` in promise rejections.
+  try {
+    await (_eval('Promise.reject(undefined)')! as JSPromise).toDart;
+    return false;
+  } on NullRejectionException catch (error) {
+    return !error.isUndefined;
+  }
+}
 
 Matcher _failsWith(String code, String? message) => throwsA(
   isA<PlatformException>()
@@ -29,6 +47,7 @@ void main() {
 
   test('keeps the failures of the implementation', () {
     expect(const Vault().lock(), _failsWith('Locked', 'Try later.'));
+    expect(const Vault().throwList(), throwsA(equals(<String>['failure'])));
   });
 
   test('names the errors of a promise', () {
@@ -64,13 +83,19 @@ void main() {
     );
   });
 
-  // Fails in WebAssembly on Flutter 3.29, where Dart hides these errors.
-  test('names the errors that JavaScript throws at once', () {
+  test('names the errors that JavaScript throws at once', () async {
+    final hidden = await _hidesSyncJsErrors();
+    final opaque = throwsA(
+      isA<Object>().having((error) => '$error', 'toString', 'JavaScriptError'),
+    );
     expect(
       const Vault().browserFailure(later: false),
-      _failsWith('NotAllowedError', 'Not now.'),
+      hidden ? opaque : _failsWith('NotAllowedError', 'Not now.'),
     );
-    expect(const WebModule().run(), _failsWith('SyntaxError', 'Broken.'));
+    expect(
+      const WebModule().run(),
+      hidden ? opaque : _failsWith('SyntaxError', 'Broken.'),
+    );
   });
 
   test(

@@ -67,7 +67,7 @@ dart run fuse_cli generate
 flutter run -d chrome
 ```
 
-You do not need a prebuild, because the web file is not part of a native project. Fuse does not generate the `web/` folder. If your app has none, run `flutter create --platforms=web .`.
+You do not need a prebuild, because the web file is not part of a native project. Fuse does not generate the `web/` folder, and `platforms` in `fuse.yaml` still accepts only `ios` and `android`; Fuse discovers web implementations from their companion `*.web.dart` files. If your app has no `web/` folder, run `flutter create --platforms=web .`.
 
 The code works in JavaScript and in WebAssembly builds (`flutter build web --wasm`). Use `dart:js_interop` and [`package:web`](https://pub.dev/packages/web), because `dart:html` does not compile to WebAssembly. Only web builds compile this file, so it can import both without any effect on iOS and Android.
 
@@ -75,7 +75,7 @@ The code works in JavaScript and in WebAssembly builds (`flutter build web --was
 
 What you throw arrives in the app as it is. Throw a `PlatformException` whose `code` is the name of the Swift or Kotlin error, and the app handles the three platforms the same way.
 
-Errors of the browser also arrive as a `PlatformException`. The `code` is their name, such as `NotAllowedError`, or `Error` when JavaScript throws something else. The exception is Flutter 3.29 with WebAssembly, where an error that JavaScript throws before it returns a promise arrives as an `Error` without a name. To handle one of them inside the module, read it with `browserFailure`:
+Errors of the browser also arrive as a `PlatformException`. The `code` is their name, such as `NotAllowedError`, or `Error` when JavaScript throws something else (`null` and `undefined` arrive with no message). In JavaScript builds, Dart shares `String`, `num`, `bool`, `List`, `TypedData`, and `ByteBuffer` with JavaScript: strings, numbers, and booleans become `PlatformException(code: 'Error')`, while lists and byte buffers are left as they are. The exception is Flutter 3.29 with WebAssembly, where an error that JavaScript throws before it returns a promise arrives as an opaque `JavaScriptError`. To handle a browser error inside the module, read it with `browserFailure`:
 
 ```sh
 flutter pub add web

@@ -1,5 +1,6 @@
 import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
+import 'dart:typed_data';
 
 import 'package:flutter/services.dart';
 
@@ -22,9 +23,22 @@ import 'package:flutter/services.dart';
 /// They are not a Dart [Exception], and their Dart types differ between
 /// JavaScript and WebAssembly builds.
 ///
-/// JavaScript can throw any value. One that is not an error has the code
-/// `Error`. That includes text and numbers that Dart throws, because JavaScript
-/// builds cannot tell who threw them.
+/// JavaScript can throw any value. Values shared between Dart and JavaScript
+/// follow a fixed policy on both compilers where detectable:
+///
+/// - `null` and `undefined` promise rejections become `PlatformException(code: 'Error')`
+///   with no message.
+/// - `String`, `num`, `bool`, `Symbol`, and `BigInt` become
+///   `PlatformException(code: 'Error')` with their text as message. In
+///   JavaScript builds, this also applies to strings, numbers, and booleans
+///   thrown by Dart because both share one representation.
+/// - [List], [TypedData], and [ByteBuffer] are left as they are so throwing a
+///   Dart list or byte buffer in JavaScript does not get rewritten.
+/// - Browser errors (`DOMException`, `Error`, and other JS objects) become
+///   `PlatformException(code: name ?? 'Error', message: message)`.
+///
+/// Always throw a `PlatformException` or another Dart `Exception`/`Error` from
+/// a web module for predictable failures across JS and WebAssembly.
 PlatformException? browserFailure(Object error) {
   if (error is NullRejectionException) {
     // Dart 3.7 WebAssembly always sets `isUndefined` to false, so return no
@@ -34,6 +48,9 @@ PlatformException? browserFailure(Object error) {
   if (error is String || error is num || error is bool) {
     return PlatformException(code: 'Error', message: '$error');
   }
+  // In JavaScript, Dart lists and typed data are JS arrays, so leave them
+  // alone instead of rewriting a thrown Dart value into a PlatformException.
+  if (error is List || error is TypedData || error is ByteBuffer) return null;
   // In JavaScript, symbols and BigInts are primitives rather than JSObject.
   // In WebAssembly, they already pass the JSObject check below.
   if (identical(0, 0.0)) {
@@ -43,7 +60,7 @@ PlatformException? browserFailure(Object error) {
       return PlatformException(code: 'Error', message: _describe(error));
     }
   }
-  // Dart objects are never a JSObject, on both compilers.
+  // Dart objects other than the shared types above are never a JSObject.
   // ignore: invalid_runtime_check_with_js_interop_types
   if (error is! JSObject) return null;
   String? read(String property) {

@@ -37,6 +37,12 @@ class Vault implements VaultSpec {
   }
 
   @override
+  Future<void> throwList() async {
+    if ($flutter.kIsWeb) return _web.run(($module) => $module.throwList());
+    await _native.invoke('throwList');
+  }
+
+  @override
   Future<void> browserFailure({required bool later}) async {
     if ($flutter.kIsWeb) return _web.run(($module) => $module.browserFailure(later: later));
     await _native.invoke('browserFailure', {'later': later});

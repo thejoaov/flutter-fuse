@@ -250,7 +250,8 @@ abstract interface class DemoSpec { Future<int> one(); }
   });
 
   group('the web', () {
-    const web = 'class Battery implements BatterySpec {}';
+    const web =
+        "import 'battery.native.dart';\nclass Battery implements BatterySpec {}";
 
     test('uses the Dart file next to the contract', () {
       writeBattery();
@@ -300,54 +301,150 @@ abstract interface class DemoSpec { Future<int> one(); }
     test('verifies that a web class matches the contract', () {
       final module = _one('Future<void> run();');
       final view = _one('String get label;', view: true);
+      bool isDemo(String uri) => uri == 'demo.native.dart';
+      Set<String> check(String source, List<NativeContract> contracts) =>
+          webImplementations(source, contracts, isContractImport: isDemo);
+
       expect(
-        webImplementations(
+        check(
+          "import 'demo.native.dart';\n"
           'final label = "\${\'class Demo implements DemoSpec {}\'}";',
           [module],
         ),
         isEmpty,
       );
-      expect(webImplementations('class Demo {}', [module]), isEmpty);
       expect(
-        webImplementations('class Demo implements OtherSpec {}', [module]),
+        check("import 'demo.native.dart';\nclass Demo {}", [module]),
         isEmpty,
       );
       expect(
-        webImplementations('class Demo<T extends DemoSpec> {}', [module]),
-        isEmpty,
-      );
-      expect(
-        webImplementations('abstract class Demo implements DemoSpec {}', [
+        check("import 'other.dart';\nclass Demo implements DemoSpec {}", [
           module,
         ]),
         isEmpty,
       );
       expect(
-        webImplementations('sealed class Demo implements DemoSpec {}', [
+        check(
+          "import 'other.dart' as site;\n"
+          'class Demo implements site.DemoSpec {}',
+          [module],
+        ),
+        isEmpty,
+      );
+      expect(
+        check(
+          "import 'demo.native.dart';\n"
+          "import 'other.dart' as site;\n"
+          'class Demo implements site.DemoSpec {}',
+          [module],
+        ),
+        isEmpty,
+      );
+      expect(
+        check(
+          "import 'demo.native.dart' hide DemoSpec;\n"
+          'class Demo implements DemoSpec {}',
+          [module],
+        ),
+        isEmpty,
+      );
+      expect(
+        check(
+          "import 'demo.native.dart' show OtherSpec;\n"
+          'class Demo implements DemoSpec {}',
+          [module],
+        ),
+        isEmpty,
+      );
+      expect(
+        check(
+          "import 'demo.native.dart';\nclass Demo implements OtherSpec {}",
+          [module],
+        ),
+        isEmpty,
+      );
+      expect(
+        check("import 'demo.native.dart';\nclass Demo<T extends DemoSpec> {}", [
           module,
         ]),
         isEmpty,
       );
       expect(
-        webImplementations('final class Demo implements spec.DemoSpec {}', [
-          module,
-        ]),
+        check(
+          "import 'demo.native.dart';\n"
+          'abstract class Demo implements DemoSpec {}',
+          [module],
+        ),
+        isEmpty,
+      );
+      expect(
+        check(
+          "import 'demo.native.dart';\n"
+          'sealed class Demo implements DemoSpec {}',
+          [module],
+        ),
+        isEmpty,
+      );
+      expect(
+        check(
+          "import 'demo.native.dart' as spec;\n"
+          'final class Demo implements spec.DemoSpec {}',
+          [module],
+        ),
         {'Demo'},
       );
       expect(
-        webImplementations(
+        check(
+          "import 'demo.native.dart';\n"
+          'abstract class Base implements DemoSpec {}\n'
+          'class Demo extends Base {}',
+          [module],
+        ),
+        {'Demo'},
+      );
+      expect(
+        check(
+          "import 'demo.native.dart';\n"
+          'final label = "\${// note\r\'text\'}";\n'
           'class const Demo() extends Base with Mix implements Other, DemoSpec;',
           [module],
         ),
         {'Demo'},
       );
-      expect(webImplementations('class Demo {}', [view]), isEmpty);
       expect(
-        webImplementations('class Demo implements StatelessWidget {}', [view]),
+        check("import 'package:flutter/widgets.dart';\nclass Demo {}", [view]),
         isEmpty,
       );
       expect(
-        webImplementations('class Demo extends w.StatefulWidget {}', [view]),
+        check(
+          "import 'other.dart' as w;\nclass Demo extends w.StatefulWidget {}",
+          [view],
+        ),
+        isEmpty,
+      );
+      expect(
+        check(
+          "import 'package:flutter/widgets.dart';\n"
+          'class Demo implements StatelessWidget {}',
+          [view],
+        ),
+        isEmpty,
+      );
+      expect(
+        check(
+          "import 'package:flutter/widgets.dart' as w;\n"
+          'class Demo extends w.StatefulWidget {}',
+          [view],
+        ),
+        {'Demo'},
+      );
+      expect(
+        check(
+          "import 'package:flutter/material.dart';\n"
+          'abstract class BaseDemo extends StatelessWidget {}\n'
+          'class Demo extends BaseDemo {}',
+          [view],
+        ),
         {'Demo'},
       );
     });
@@ -363,6 +460,7 @@ abstract interface class DemoSpec { Future<int> one(); }
             "class BatteryWeb { var it = 'class Battery'; }",
         'class Battery {}',
         "final label = '\${'class Battery'}';",
+        "import 'site.dart' as site;\nclass Battery implements site.BatterySpec {}",
       ]) {
         write('lib/battery/battery.web.dart', unrelated);
         // The file may have another purpose, so iOS and Android still build,

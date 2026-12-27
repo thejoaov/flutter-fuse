@@ -139,18 +139,23 @@ Set<String> declaredClasses(String source) {
 /// The contracts from [contracts] that [source] declares a concrete web
 /// implementation for.
 ///
-/// Modules must extend, mix in, or implement [NativeContract.spec] (for
-/// example `class Battery implements BatterySpec`). Views must extend
-/// `StatelessWidget` or `StatefulWidget`.
+/// Modules must import the contract library (checked via [isContractImport])
+/// and declare a concrete class that extends, mixes in, or implements
+/// [NativeContract.spec] directly or through a base class in the same file.
+/// Views must import Flutter widgets and declare a concrete class that extends
+/// `StatelessWidget` or `StatefulWidget` directly or through a base class in
+/// the same file.
 Set<String> webImplementations(
   String source,
-  Iterable<NativeContract> contracts,
-) {
-  final byName = {for (final contract in contracts) contract.name: contract};
-  if (byName.isEmpty) return const {};
+  Iterable<NativeContract> contracts, {
+  required bool Function(String uri) isContractImport,
+}) {
+  final list = contracts.toList();
+  if (list.isEmpty) return const {};
   final tokens = _ContractParser(source, '')._tokens;
-  final found = <String>{};
-  var braceDepth = 0;
+  final contractImports = <_Import>[];
+  final widgetImports = <_Import>[];
+  final classes = <_ClassHeader>[];
 
   int skipBalanced(int start, String open, String close) {
     var depth = 0;
@@ -185,6 +190,67 @@ Set<String> webImplementations(
     return false;
   }
 
+  _Import? parseImport(int start) {
+    if (start + 1 >= tokens.length) return null;
+    final uri = _unquote(tokens[start + 1].text);
+    if (uri == null) return null;
+    var cursor = start + 2;
+    String? prefix;
+    var deferred = false;
+    Set<String>? show;
+    final hide = <String>{};
+
+    while (cursor < tokens.length) {
+      final current = tokens[cursor].text;
+      if (current.isEmpty || current == ';') break;
+      if (current == 'if') {
+        cursor++;
+        if (cursor < tokens.length && tokens[cursor].text == '(') {
+          cursor = skipBalanced(cursor, '(', ')');
+        }
+        if (cursor < tokens.length && _unquote(tokens[cursor].text) != null) {
+          cursor++;
+        }
+      } else if (current == 'deferred') {
+        deferred = true;
+        cursor++;
+      } else if (current == 'as') {
+        cursor++;
+        if (cursor < tokens.length && tokens[cursor].text.isNotEmpty) {
+          prefix = tokens[cursor].text;
+          cursor++;
+        }
+      } else if (current == 'show' || current == 'hide') {
+        final isShow = current == 'show';
+        final names = <String>{};
+        cursor++;
+        while (cursor < tokens.length) {
+          final item = tokens[cursor].text;
+          if (item.isEmpty || item == ';' || item == 'show' || item == 'hide') {
+            break;
+          }
+          if (item != ',') names.add(item);
+          cursor++;
+        }
+        if (isShow) {
+          show = show == null ? names : show.intersection(names);
+        } else {
+          hide.addAll(names);
+        }
+      } else {
+        cursor++;
+      }
+    }
+    if (deferred) return null;
+    return _Import(uri, prefix: prefix, show: show, hide: hide);
+  }
+
+  bool isWidgetUri(String uri) =>
+      uri == 'package:flutter/widgets.dart' ||
+      uri == 'package:flutter/material.dart' ||
+      uri == 'package:flutter/cupertino.dart';
+
+  var braceDepth = 0;
   for (var index = 0; index < tokens.length; index++) {
     final text = tokens[index].text;
     if (text == '{') {
@@ -195,7 +261,17 @@ Set<String> webImplementations(
       if (braceDepth > 0) braceDepth--;
       continue;
     }
-    if (braceDepth != 0 || text != 'class' || isAbstractClass(index)) continue;
+    if (braceDepth != 0) continue;
+    if (text == 'import') {
+      final parsed = parseImport(index);
+      if (parsed != null) {
+        if (isContractImport(parsed.uri)) contractImports.add(parsed);
+        if (isWidgetUri(parsed.uri)) widgetImports.add(parsed);
+      }
+      continue;
+    }
+    if (text != 'class') continue;
+    final isAbstract = isAbstractClass(index);
     // A class can have a constant primary constructor.
     var cursor =
         index + 1 < tokens.length && tokens[index + 1].text == 'const'
@@ -203,10 +279,10 @@ Set<String> webImplementations(
             : index + 1;
     if (cursor >= tokens.length) break;
     final name = tokens[cursor].text;
-    final contract = byName[name];
-    if (contract == null) continue;
+    if (name.isEmpty) continue;
     cursor++;
 
+    final supers = <_SuperRef>[];
     String? clause;
     var expectType = false;
     while (cursor < tokens.length) {
@@ -232,28 +308,127 @@ Set<String> webImplementations(
         expectType = true;
         cursor++;
       } else if (expectType && clause != null) {
+        String? qualifier;
         var typeName = current;
-        while (cursor + 2 < tokens.length && tokens[cursor + 1].text == '.') {
+        if (cursor + 2 < tokens.length && tokens[cursor + 1].text == '.') {
+          qualifier = current;
           cursor += 2;
           typeName = tokens[cursor].text;
+          while (cursor + 2 < tokens.length && tokens[cursor + 1].text == '.') {
+            cursor += 2;
+            typeName = tokens[cursor].text;
+          }
         }
-        final matches =
-            contract.isView
-                ? clause == 'extends' &&
-                    (typeName == 'StatelessWidget' ||
-                        typeName == 'StatefulWidget')
-                : typeName == contract.spec;
-        if (matches) found.add(name);
+        supers.add(_SuperRef(clause, qualifier, typeName));
         expectType = false;
         cursor++;
       } else {
         cursor++;
       }
     }
+    classes.add(_ClassHeader(name, isAbstract: isAbstract, supers: supers));
     // Step back one so the loop processes the closing token (`{` or `;`).
     index = cursor - 1;
   }
+
+  final found = <String>{};
+  for (final contract in list) {
+    final matching = <String>{};
+    bool isDirectSeed(_SuperRef ref) =>
+        contract.isView
+            ? ref.clause == 'extends' &&
+                (ref.typeName == 'StatelessWidget' ||
+                    ref.typeName == 'StatefulWidget') &&
+                widgetImports.any(
+                  (imp) => imp.exposes(ref.typeName, ref.prefix),
+                )
+            : ref.typeName == contract.spec &&
+                contractImports.any(
+                  (imp) => imp.exposes(contract.spec, ref.prefix),
+                );
+
+    for (final header in classes) {
+      if (header.supers.any(isDirectSeed)) matching.add(header.name);
+    }
+    var changed = true;
+    while (changed) {
+      changed = false;
+      for (final header in classes) {
+        if (matching.contains(header.name)) continue;
+        final inheritsMatch = header.supers.any(
+          (ref) =>
+              ref.prefix == null &&
+              (!contract.isView || ref.clause == 'extends') &&
+              matching.contains(ref.typeName),
+        );
+        if (inheritsMatch) {
+          matching.add(header.name);
+          changed = true;
+        }
+      }
+    }
+    if (classes.any(
+      (header) =>
+          !header.isAbstract &&
+          header.name == contract.name &&
+          matching.contains(header.name),
+    )) {
+      found.add(contract.name);
+    }
+  }
   return found;
+}
+
+String? _unquote(String token) {
+  final body = token.startsWith('r') ? token.substring(1) : token;
+  for (final delimiter in const ["'''", '"""', "'", '"']) {
+    if (body.length >= delimiter.length * 2 &&
+        body.startsWith(delimiter) &&
+        body.endsWith(delimiter)) {
+      return body.substring(delimiter.length, body.length - delimiter.length);
+    }
+  }
+  return null;
+}
+
+final class _Import {
+  const _Import(
+    this.uri, {
+    required this.prefix,
+    required this.show,
+    required this.hide,
+  });
+
+  final String uri;
+  final String? prefix;
+  final Set<String>? show;
+  final Set<String> hide;
+
+  bool exposes(String name, String? qualifier) {
+    if (qualifier != prefix) return false;
+    if (show != null && !show!.contains(name)) return false;
+    return !hide.contains(name);
+  }
+}
+
+final class _SuperRef {
+  const _SuperRef(this.clause, this.prefix, this.typeName);
+
+  final String clause;
+  final String? prefix;
+  final String typeName;
+}
+
+final class _ClassHeader {
+  const _ClassHeader(
+    this.name, {
+    required this.isAbstract,
+    required this.supers,
+  });
+
+  final String name;
+  final bool isAbstract;
+  final List<_SuperRef> supers;
 }
 
 final class _Token {
@@ -348,8 +523,13 @@ final class _ContractParser {
       if (source.startsWith('/*', index)) {
         index = _commentEnd(index);
       } else if (source.startsWith('//', index)) {
-        final lineEnd = source.indexOf('\n', index + 2);
-        index = lineEnd == -1 ? source.length : lineEnd + 1;
+        var lineEnd = index + 2;
+        while (lineEnd < source.length &&
+            source[lineEnd] != '\n' &&
+            source[lineEnd] != '\r') {
+          lineEnd++;
+        }
+        index = lineEnd;
       } else if (_isStringStart(index)) {
         index = _stringEnd(index);
       } else if (char == '{') {
