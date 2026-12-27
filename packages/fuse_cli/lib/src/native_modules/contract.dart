@@ -296,21 +296,8 @@ Set<String> webImplementations(
     );
   }
 
-  String joinTypeTokens(List<_Token> tokens, int start, int end) {
-    final out = StringBuffer();
-    String? prev;
-    for (var i = start; i < end; i++) {
-      final t = tokens[i].text;
-      if (prev != null &&
-          !const {',', '>', '?', '.', ')', ']'}.contains(t) &&
-          !const {'<', '.', '(', '['}.contains(prev)) {
-        out.write(' ');
-      }
-      out.write(t);
-      prev = t;
-    }
-    return out.toString();
-  }
+  String joinTypeTokens(List<_Token> tokens, int start, int end) =>
+      _joinTypeTokens(tokens, start, end);
 
   String substituteTypeParams(String type, Map<String, String> env) {
     if (env.isEmpty) return type;
@@ -334,8 +321,13 @@ Set<String> webImplementations(
     );
   }
 
-  bool isPropertyAssignable(ContractType expected, String rawParam) {
-    final param = normalizeType(rawParam);
+  bool isPropertyAssignable(
+    ContractType expected,
+    String rawParam, {
+    String Function(String)? resolveType,
+  }) {
+    final effective = resolveType != null ? resolveType(rawParam) : rawParam;
+    final param = normalizeType(effective);
     if (param == null || param == 'dynamic' || param == 'Object?') return true;
     final paramNullable = param.endsWith('?');
     if (expected.nullable && !paramNullable) return false;
@@ -343,15 +335,22 @@ Set<String> webImplementations(
     final paramBase =
         paramNullable ? param.substring(0, param.length - 1) : param;
     if (expected.kind == ContractKind.bytes) {
-      if (paramBase == 'List') return true;
+      if (paramBase == 'List' || paramBase == 'Iterable') return true;
       final generic = splitGeneric(paramBase);
       if (generic != null &&
-          generic.head == 'List' &&
+          (generic.head == 'List' || generic.head == 'Iterable') &&
           generic.args.length == 1) {
         return isPropertyAssignable(
           const ContractType(ContractKind.integer),
           generic.args.first,
+          resolveType: resolveType,
         );
+      }
+      if (paramBase == 'Set' ||
+          paramBase == 'Map' ||
+          paramBase.startsWith('Set<') ||
+          paramBase.startsWith('Map<')) {
+        return false;
       }
     }
     if (expected.kind == ContractKind.list ||
@@ -359,9 +358,13 @@ Set<String> webImplementations(
       final generic = splitGeneric(paramBase);
       if (generic != null) {
         if (expected.kind == ContractKind.list &&
-            generic.head == 'List' &&
+            (generic.head == 'List' || generic.head == 'Iterable') &&
             generic.args.length == 1) {
-          return isPropertyAssignable(expected.item!, generic.args.first);
+          return isPropertyAssignable(
+            expected.item!,
+            generic.args.first,
+            resolveType: resolveType,
+          );
         }
         if (expected.kind == ContractKind.map &&
             generic.head == 'Map' &&
@@ -374,28 +377,45 @@ Set<String> webImplementations(
               key == 'Object?' ||
               key == 'dynamic';
           if (!keyOk) return false;
-          return isPropertyAssignable(expected.item!, generic.args.last);
+          return isPropertyAssignable(
+            expected.item!,
+            generic.args.last,
+            resolveType: resolveType,
+          );
         }
         if (expected.kind == ContractKind.list &&
-            (generic.head == 'Map' || isKnownSimpleType(generic.head))) {
+            (generic.head == 'Map' ||
+                generic.head == 'Set' ||
+                isKnownSimpleType(generic.head))) {
           return false;
         }
         if (expected.kind == ContractKind.map &&
-            (generic.head == 'List' || isKnownSimpleType(generic.head))) {
+            (generic.head == 'List' ||
+                generic.head == 'Iterable' ||
+                generic.head == 'Set' ||
+                isKnownSimpleType(generic.head))) {
           return false;
         }
       }
-      if (paramBase == 'List' || paramBase == 'Map') {
-        return paramBase ==
-            (expected.kind == ContractKind.list ? 'List' : 'Map');
+      if (paramBase == 'List' ||
+          paramBase == 'Iterable' ||
+          paramBase == 'Set' ||
+          paramBase == 'Map') {
+        return expected.kind == ContractKind.list
+            ? (paramBase == 'List' || paramBase == 'Iterable')
+            : paramBase == 'Map';
       }
       if (isKnownSimpleType(paramBase)) return false;
       return true;
     }
     final expBase = expected.required.dart;
     if (paramBase == 'List' ||
+        paramBase == 'Iterable' ||
+        paramBase == 'Set' ||
         paramBase == 'Map' ||
         paramBase.startsWith('List<') ||
+        paramBase.startsWith('Iterable<') ||
+        paramBase.startsWith('Set<') ||
         paramBase.startsWith('Map<')) {
       return false;
     }
@@ -433,15 +453,24 @@ Set<String> webImplementations(
           return isCallbackParamAssignable(generic.args.last, target.item!);
         }
         if (target.kind == ContractKind.list &&
-            (generic.head == 'Map' || isKnownSimpleType(generic.head))) {
+            (generic.head == 'Map' ||
+                generic.head == 'Iterable' ||
+                generic.head == 'Set' ||
+                isKnownSimpleType(generic.head))) {
           return false;
         }
         if (target.kind == ContractKind.map &&
-            (generic.head == 'List' || isKnownSimpleType(generic.head))) {
+            (generic.head == 'List' ||
+                generic.head == 'Iterable' ||
+                generic.head == 'Set' ||
+                isKnownSimpleType(generic.head))) {
           return false;
         }
       }
-      if (paramBase == 'List' || paramBase == 'Map') {
+      if (paramBase == 'List' ||
+          paramBase == 'Iterable' ||
+          paramBase == 'Set' ||
+          paramBase == 'Map') {
         return paramBase == (target.kind == ContractKind.list ? 'List' : 'Map');
       }
       // `Uint8List` implements `List<int>`.
@@ -452,8 +481,12 @@ Set<String> webImplementations(
       return true;
     }
     if (paramBase == 'List' ||
+        paramBase == 'Iterable' ||
+        paramBase == 'Set' ||
         paramBase == 'Map' ||
         paramBase.startsWith('List<') ||
+        paramBase.startsWith('Iterable<') ||
+        paramBase.startsWith('Set<') ||
         paramBase.startsWith('Map<')) {
       return false;
     }
@@ -739,7 +772,12 @@ Set<String> webImplementations(
                 : fieldTypes[thisFieldNames[key]!]));
     for (final entry in properties.entries) {
       final paramType = typeOf(entry.key);
-      if (paramType != null && !isPropertyAssignable(entry.value, paramType)) {
+      if (paramType != null &&
+          !isPropertyAssignable(
+            entry.value,
+            paramType,
+            resolveType: resolveEventType,
+          )) {
         return false;
       }
     }
@@ -783,6 +821,7 @@ Set<String> webImplementations(
     isCoreObjectExport,
     required bool Function(String rawUri) isWidgetImport,
     bool generativeOnly = false,
+    bool factoryOnly = false,
   }) {
     if (!visiting.add('${scopeLibrary.uri}::${header.name}')) return false;
     final flutterCallbacks = <String, _FunctionTypedef>{
@@ -812,7 +851,12 @@ Set<String> webImplementations(
       return expanded;
     }
 
-    String resolveEventType(String rawParam, [Set<String>? seen]) {
+    String resolveEventType(
+      String rawParam, [
+      _LibraryInfo? activeLib,
+      Set<String>? seen,
+    ]) {
+      final lib = activeLib ?? scopeLibrary;
       final trimmed = rawParam.trim();
       if (trimmed.isEmpty || RegExp(r'\bFunction\b').hasMatch(trimmed)) {
         return trimmed;
@@ -840,27 +884,29 @@ Set<String> webImplementations(
         return trimmed;
       }
       final visited = seen ?? <String>{};
-      if (!visited.add('${scopeLibrary.uri}::$headPart::$outerNullable')) {
+      if (!visited.add('${lib.uri}::$headPart::$outerNullable')) {
         return trimmed;
       }
-      if (prefix == null && scopeLibrary.localTypes.contains(symbol)) {
-        final localDef = scopeLibrary.functionTypedefs[symbol];
+      if (prefix == null && lib.localTypes.contains(symbol)) {
+        final localDef = lib.functionTypedefs[symbol];
         if (localDef != null) {
           return resolveEventType(
             expandFnAlias(localDef, typeArgs, outerNullable),
+            lib,
             visited,
           );
         }
         return trimmed;
       }
-      for (final imp in scopeLibrary.imports) {
+      for (final imp in lib.imports) {
         if (!imp.exposes(symbol, prefix)) continue;
-        final imported = findImported(imp.uri, scopeLibrary.uri, symbol, {});
+        final imported = findImported(imp.uri, lib.uri, symbol, {});
         if (imported != null) {
           final fnDef = imported.fnAlias;
           if (fnDef != null) {
             return resolveEventType(
               expandFnAlias(fnDef, typeArgs, outerNullable),
+              imported.library,
               visited,
             );
           }
@@ -875,6 +921,83 @@ Set<String> webImplementations(
         }
       }
       return trimmed;
+    }
+
+    ({_LibraryInfo library, _ClassHeader header, List<String> typeArgs})?
+    resolveClassTarget(
+      _LibraryInfo startLib,
+      _SuperRef startRef,
+      List<String> startArgs,
+    ) {
+      var curLib = startLib;
+      var curRef = startRef;
+      var curArgs = startArgs;
+      final seen = <String>{};
+      while (seen.add(
+        '${curLib.uri}::${curRef.prefix ?? ''}::${curRef.typeName}::${curArgs.join(',')}',
+      )) {
+        if (curRef.prefix == null &&
+            curLib.localTypes.contains(curRef.typeName)) {
+          final alias = curLib.typedefs[curRef.typeName];
+          if (alias != null) {
+            final env = <String, String>{};
+            for (var i = 0; i < alias.typeParams.length; i++) {
+              env[alias.typeParams[i]] =
+                  i < curArgs.length ? curArgs[i] : 'dynamic';
+            }
+            curArgs = [
+              for (final a in alias.typeArgs) substituteTypeParams(a, env),
+            ];
+            curRef = alias;
+            continue;
+          }
+          final target =
+              curLib.classes
+                  .where((item) => item.name == curRef.typeName)
+                  .firstOrNull;
+          if (target != null) {
+            return (library: curLib, header: target, typeArgs: curArgs);
+          }
+          return null;
+        }
+        var advanced = false;
+        for (final imp in curLib.imports) {
+          if (!imp.exposes(curRef.typeName, curRef.prefix)) continue;
+          final imported = findImported(
+            imp.uri,
+            curLib.uri,
+            curRef.typeName,
+            {},
+          );
+          if (imported != null) {
+            if (imported.alias != null) {
+              final alias = imported.alias!;
+              final env = <String, String>{};
+              for (var i = 0; i < alias.typeParams.length; i++) {
+                env[alias.typeParams[i]] =
+                    i < curArgs.length ? curArgs[i] : 'dynamic';
+              }
+              curArgs = [
+                for (final a in alias.typeArgs) substituteTypeParams(a, env),
+              ];
+              curLib = imported.library;
+              curRef = alias;
+              advanced = true;
+              break;
+            }
+            if (imported.header != null) {
+              return (
+                library: imported.library,
+                header: imported.header!,
+                typeArgs: curArgs,
+              );
+            }
+            return null;
+          }
+        }
+        if (!advanced) return null;
+      }
+      return null;
     }
 
     String? findSuperCtorName(List<_Token> tokens, int closeParen, int limit) {
@@ -1080,8 +1203,11 @@ Set<String> webImplementations(
       }
       final typeEnv = <String, String>{};
       for (var i = 0; i < current.typeParams.length; i++) {
-        typeEnv[current.typeParams[i]] =
-            i < typeArgs.length ? typeArgs[i] : 'dynamic';
+        final param = current.typeParams[i];
+        typeEnv[param] =
+            i < typeArgs.length
+                ? typeArgs[i]
+                : (current.typeBounds[param] ?? 'dynamic');
       }
       final ownFields = fieldTypesOf(current);
       // Find the matching constructor (unnamed by default, or named).
@@ -1186,39 +1312,17 @@ Set<String> webImplementations(
         final baseArgs = [
           for (final arg in base.typeArgs) substituteTypeParams(arg, typeEnv),
         ];
-        if (base.prefix == null && lib.localTypes.contains(base.typeName)) {
-          final target =
-              lib.classes
-                  .where((item) => item.name == base.typeName)
-                  .firstOrNull;
-          if (target != null) {
-            superTypes.addAll(
-              resolveCtorParamTypes(
-                lib,
-                target,
-                seen,
-                ctorName: targetSuperCtor,
-                typeArgs: baseArgs,
-              ),
-            );
-          }
-        } else {
-          for (final imp in lib.imports) {
-            if (!imp.exposes(base.typeName, base.prefix)) continue;
-            final imported = findImported(imp.uri, lib.uri, base.typeName, {});
-            if (imported?.header != null) {
-              superTypes.addAll(
-                resolveCtorParamTypes(
-                  imported!.library,
-                  imported.header!,
-                  seen,
-                  ctorName: targetSuperCtor,
-                  typeArgs: baseArgs,
-                ),
-              );
-              break;
-            }
-          }
+        final resolved = resolveClassTarget(lib, base, baseArgs);
+        if (resolved != null) {
+          superTypes.addAll(
+            resolveCtorParamTypes(
+              resolved.library,
+              resolved.header,
+              seen,
+              ctorName: targetSuperCtor,
+              typeArgs: resolved.typeArgs,
+            ),
+          );
         }
       }
       final cList = current.tokens;
@@ -1324,42 +1428,15 @@ Set<String> webImplementations(
       final base =
           header.supers.where((ref) => ref.clause == 'extends').firstOrNull;
       if (base == null) return const {};
-      if (base.prefix == null &&
-          scopeLibrary.localTypes.contains(base.typeName)) {
-        final target =
-            scopeLibrary.classes
-                .where((item) => item.name == base.typeName)
-                .firstOrNull;
-        if (target != null) {
-          return resolveCtorParamTypes(
-            scopeLibrary,
-            target,
-            {},
-            ctorName: targetSuperCtor,
-            typeArgs: base.typeArgs,
-          );
-        }
-        return const {};
-      }
-      for (final imp in scopeLibrary.imports) {
-        if (!imp.exposes(base.typeName, base.prefix)) continue;
-        final imported = findImported(
-          imp.uri,
-          scopeLibrary.uri,
-          base.typeName,
-          {},
-        );
-        if (imported?.header != null) {
-          return resolveCtorParamTypes(
-            imported!.library,
-            imported.header!,
-            {},
-            ctorName: targetSuperCtor,
-            typeArgs: base.typeArgs,
-          );
-        }
-      }
-      return const {};
+      final resolved = resolveClassTarget(scopeLibrary, base, base.typeArgs);
+      if (resolved == null) return const {};
+      return resolveCtorParamTypes(
+        resolved.library,
+        resolved.header,
+        {},
+        ctorName: targetSuperCtor,
+        typeArgs: resolved.typeArgs,
+      );
     }
 
     final fieldTypes =
@@ -1367,6 +1444,7 @@ Set<String> webImplementations(
     final className = header.name;
     var hasAny = header.primaryUnnamed != null;
     var hasMatching =
+        !factoryOnly &&
         (header.primaryUnnamed ?? false) &&
         (contract.isView
             ? matchesViewConstructor(
@@ -1423,7 +1501,7 @@ Set<String> webImplementations(
         void checkUnnamed(int openParen) {
           final end = skipBalanced(list, openParen, '(', ')');
           hasAny = true;
-          if (!generativeOnly || !isFactory) {
+          if ((!generativeOnly || !isFactory) && (!factoryOnly || isFactory)) {
             final ok =
                 contract.isView
                     ? matchesViewConstructor(
@@ -1453,11 +1531,6 @@ Set<String> webImplementations(
               // Concise named constructor: `new named();`
               hasAny = true;
             }
-          } else if (isFactory &&
-              i + 1 < bodyEnd - 1 &&
-              list[i + 1].text == '(') {
-            // Concise named factory: `factory named() => ...;`
-            hasAny = true;
           } else if (member == className) {
             final explicitNew =
                 i + 3 < bodyEnd - 1 &&
@@ -1473,6 +1546,11 @@ Set<String> webImplementations(
                 list[i + 3].text == '(') {
               hasAny = true;
             }
+          } else if (isFactory &&
+              i + 1 < bodyEnd - 1 &&
+              list[i + 1].text == '(') {
+            // Concise named factory: `factory named() => ...;`
+            hasAny = true;
           }
         }
         // Advance to the end of this member (`;` or closing `}`).
@@ -1495,6 +1573,7 @@ Set<String> webImplementations(
         }
       }
     }
+    if (factoryOnly) return hasMatching;
     if (!hasAny) return expectedNamed.isEmpty;
     return hasMatching;
   }
@@ -1663,17 +1742,78 @@ Set<String> webImplementations(
         if (text == 'typedef') {
           if (index + 1 < fileTokens.length &&
               fileTokens[index + 1].text.isNotEmpty) {
+            // Check whether this is legacy syntax (`typedef R Name<T>(...);`)
+            // or modern alias syntax (`typedef Name<T> = ...;`).
+            var probe = index + 1;
+            var pDepth = 0;
+            String? stopTok;
+            while (probe < fileTokens.length) {
+              final tok = fileTokens[probe].text;
+              if (tok.isEmpty || tok == ';') {
+                stopTok = tok;
+                break;
+              }
+              if (pDepth == 0 && (tok == '=' || tok == '(')) {
+                stopTok = tok;
+                break;
+              }
+              if (tok == '<' || tok == '(' || tok == '[' || tok == '{') {
+                pDepth++;
+              } else if (tok == '>' || tok == ')' || tok == ']' || tok == '}') {
+                if (pDepth > 0) pDepth--;
+              }
+              probe++;
+            }
+            if (stopTok == '(') {
+              // Legacy function typedef: `typedef [ReturnType] Name[<T>](params);`
+              var nameIdx = probe - 1;
+              var typeParams = const <String>[];
+              if (nameIdx > index && fileTokens[nameIdx].text == '>') {
+                var depth = 0;
+                var lt = nameIdx;
+                while (lt > index) {
+                  final tok = fileTokens[lt].text;
+                  if (tok == '>') depth++;
+                  if (tok == '<') {
+                    depth--;
+                    if (depth == 0) break;
+                  }
+                  lt--;
+                }
+                if (lt > index) {
+                  typeParams =
+                      _parseTypeParams(fileTokens, lt + 1, nameIdx).names;
+                  nameIdx = lt - 1;
+                }
+              }
+              if (nameIdx > index && fileTokens[nameIdx].text.isNotEmpty) {
+                final aliasName = fileTokens[nameIdx].text;
+                localTypes.add(aliasName);
+                final returnType =
+                    nameIdx > index + 1
+                        ? _joinTypeTokens(fileTokens, index + 1, nameIdx)
+                        : 'dynamic';
+                final paramsEnd = skipBalanced(fileTokens, probe, '(', ')');
+                final params = _joinTypeTokens(
+                  fileTokens,
+                  probe + 1,
+                  paramsEnd - 1,
+                );
+                functionTypedefs[aliasName] = _FunctionTypedef(
+                  typeParams,
+                  '$returnType Function($params)',
+                );
+              }
+              continue;
+            }
             final aliasName = fileTokens[index + 1].text;
             localTypes.add(aliasName);
             var cursor = index + 2;
             var typeParams = const <String>[];
             if (cursor < fileTokens.length && fileTokens[cursor].text == '<') {
               final end = skipBalanced(fileTokens, cursor, '<', '>');
-              typeParams = _parseTypeParamNames(
-                fileTokens,
-                cursor + 1,
-                end - 1,
-              );
+              typeParams =
+                  _parseTypeParams(fileTokens, cursor + 1, end - 1).names;
               cursor = end;
             }
             if (cursor < fileTokens.length && fileTokens[cursor].text == '=') {
@@ -1730,6 +1870,7 @@ Set<String> webImplementations(
                     qualifier,
                     targetName,
                     typeArgs,
+                    typeParams,
                   );
                 }
               }
@@ -1763,6 +1904,7 @@ Set<String> webImplementations(
 
         final supers = <_SuperRef>[];
         var typeParams = const <String>[];
+        var typeBounds = const <String, String>{};
         String? clause;
         var expectType = false;
         var isMixinApp = false;
@@ -1795,11 +1937,9 @@ Set<String> webImplementations(
           } else if (current == '<') {
             final end = skipBalanced(fileTokens, cursor, '<', '>');
             if (clause == null && typeParams.isEmpty) {
-              typeParams = _parseTypeParamNames(
-                fileTokens,
-                cursor + 1,
-                end - 1,
-              );
+              final parsed = _parseTypeParams(fileTokens, cursor + 1, end - 1);
+              typeParams = parsed.names;
+              typeBounds = parsed.bounds;
             }
             cursor = end;
           } else if (current == '[') {
@@ -1856,6 +1996,7 @@ Set<String> webImplementations(
             isAbstract: isAbstract,
             supers: supers,
             typeParams: typeParams,
+            typeBounds: typeBounds,
             bodyOpen: bodyOpen,
             isMixinApp: isMixinApp,
             primaryUnnamed: primaryUnnamed,
@@ -2062,7 +2203,6 @@ Set<String> webImplementations(
   for (final contract in list) {
     if (rootLibrary.classes.any(
       (header) =>
-          !header.isAbstract &&
           header.name == contract.name &&
           classMatchesContract(rootLibrary, header, contract, {}) &&
           hasCallableConstructor(
@@ -2074,6 +2214,7 @@ Set<String> webImplementations(
             isWidgetBase: isMatchingWidgetOrContract,
             isCoreObjectExport: isCoreObjectExport,
             isWidgetImport: isWidgetUri,
+            factoryOnly: header.isAbstract,
           ),
     )) {
       found.add(contract.name);
@@ -2214,10 +2355,41 @@ final class _Import {
   }
 }
 
-List<String> _parseTypeParamNames(List<_Token> tokens, int start, int end) {
+String _joinTypeTokens(List<_Token> tokens, int start, int end) {
+  final out = StringBuffer();
+  String? prev;
+  for (var i = start; i < end; i++) {
+    final t = tokens[i].text;
+    if (prev != null &&
+        !const {',', '>', '?', '.', ')', ']'}.contains(t) &&
+        !const {'<', '.', '(', '['}.contains(prev)) {
+      out.write(' ');
+    }
+    out.write(t);
+    prev = t;
+  }
+  return out.toString();
+}
+
+({List<String> names, Map<String, String> bounds}) _parseTypeParams(
+  List<_Token> tokens,
+  int start,
+  int end,
+) {
   final names = <String>[];
+  final bounds = <String, String>{};
   var depth = 0;
   var takeNext = true;
+  String? currentName;
+  int? boundStart;
+  void flushBound(int boundEnd) {
+    if (currentName != null && boundStart != null && boundEnd > boundStart!) {
+      bounds[currentName!] = _joinTypeTokens(tokens, boundStart!, boundEnd);
+    }
+    currentName = null;
+    boundStart = null;
+  }
+
   for (var i = start; i < end; i++) {
     final t = tokens[i].text;
     if (t == '<' || t == '(' || t == '[' || t == '{') {
@@ -2226,16 +2398,21 @@ List<String> _parseTypeParamNames(List<_Token> tokens, int start, int end) {
       if (depth > 0) depth--;
     } else if (depth == 0) {
       if (t == ',') {
+        flushBound(i);
         takeNext = true;
       } else if (takeNext &&
           t.isNotEmpty &&
           RegExp(r'^[A-Za-z_$][A-Za-z0-9_$]*$').hasMatch(t)) {
         names.add(t);
+        currentName = t;
         takeNext = false;
+      } else if (currentName != null && boundStart == null && t == 'extends') {
+        boundStart = i + 1;
       }
     }
   }
-  return names;
+  flushBound(end);
+  return (names: names, bounds: bounds);
 }
 
 final class _FunctionTypedef {
@@ -2251,12 +2428,14 @@ final class _SuperRef {
     this.prefix,
     this.typeName, [
     this.typeArgs = const [],
+    this.typeParams = const [],
   ]);
 
   final String clause;
   final String? prefix;
   final String typeName;
   final List<String> typeArgs;
+  final List<String> typeParams;
 }
 
 final class _LibraryInfo {
@@ -2286,6 +2465,7 @@ final class _ClassHeader {
     required this.isAbstract,
     required this.supers,
     required this.typeParams,
+    this.typeBounds = const {},
     required this.bodyOpen,
     required this.isMixinApp,
     required this.primaryUnnamed,
@@ -2298,6 +2478,7 @@ final class _ClassHeader {
   final bool isAbstract;
   final List<_SuperRef> supers;
   final List<String> typeParams;
+  final Map<String, String> typeBounds;
   final int? bodyOpen;
   final bool isMixinApp;
   final bool? primaryUnnamed;

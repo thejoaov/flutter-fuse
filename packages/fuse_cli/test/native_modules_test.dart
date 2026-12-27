@@ -1525,7 +1525,168 @@ abstract interface class DemoSpec { Future<int> one(); }
         ),
         {'Demo'},
       );
-
+      expect(
+        webImplementations(
+          "import 'package:flutter/widgets.dart';\n"
+          'typedef void EndHandler(int value);\n'
+          'class Demo extends StatelessWidget {\n'
+          '  const Demo({super.key, required EndHandler onEnded});\n'
+          '}',
+          [eventView],
+          isContractImport: (_) => false,
+        ),
+        isEmpty,
+      );
+      expect(
+        webImplementations(
+          "import 'package:flutter/widgets.dart';\n"
+          'typedef void EndHandler(int value);\n'
+          'class Demo extends StatelessWidget {\n'
+          '  const Demo({super.key, EndHandler? onEnded});\n'
+          '}',
+          [eventView],
+          isContractImport: (_) => false,
+        ),
+        {'Demo'},
+      );
+      expect(
+        webImplementations(
+          "import 'package:flutter/widgets.dart';\n"
+          'abstract class Base<T> extends StatelessWidget {\n'
+          '  const Base({super.key, required T label});\n'
+          '}\n'
+          'typedef IntBase = Base<int>;\n'
+          'class Demo extends IntBase {\n'
+          '  const Demo({super.key, required super.label});\n'
+          '}',
+          [stringView],
+          isContractImport: (_) => false,
+        ),
+        isEmpty,
+      );
+      expect(
+        webImplementations(
+          "import 'package:flutter/widgets.dart';\n"
+          'abstract class Base<T> extends StatelessWidget {\n'
+          '  const Base({super.key, required T label});\n'
+          '}\n'
+          'typedef IntBase = Base<int>;\n'
+          'class Demo extends IntBase {\n'
+          '  const Demo({super.key, required super.label});\n'
+          '}',
+          [intView],
+          isContractImport: (_) => false,
+        ),
+        {'Demo'},
+      );
+      expect(
+        webImplementations(
+          "import 'package:flutter/widgets.dart';\n"
+          'abstract class Base<T extends num> extends StatelessWidget {\n'
+          '  const Base({super.key, required T label});\n'
+          '}\n'
+          'class Demo extends Base {\n'
+          '  const Demo({super.key, required super.label});\n'
+          '}',
+          [stringView],
+          isContractImport: (_) => false,
+        ),
+        isEmpty,
+      );
+      expect(
+        webImplementations(
+          "import 'package:flutter/widgets.dart';\n"
+          'abstract class Base<T extends num> extends StatelessWidget {\n'
+          '  const Base({super.key, required T label});\n'
+          '}\n'
+          'class Demo extends Base {\n'
+          '  const Demo({super.key, required super.label});\n'
+          '}',
+          [intView],
+          isContractImport: (_) => false,
+        ),
+        {'Demo'},
+      );
+      expect(
+        webImplementations(
+          "import 'package:flutter/widgets.dart';\n"
+          'class Demo extends StatelessWidget {\n'
+          '  const Demo({super.key, required Iterable<String> items});\n'
+          '}',
+          [listView],
+          isContractImport: (_) => false,
+        ),
+        isEmpty,
+      );
+      expect(
+        webImplementations(
+          "import 'package:flutter/widgets.dart';\n"
+          'class Demo extends StatelessWidget {\n'
+          '  const Demo({super.key, required Iterable<int> items});\n'
+          '}',
+          [listView],
+          isContractImport: (_) => false,
+        ),
+        {'Demo'},
+      );
+      expect(
+        webImplementations(
+          "import 'package:flutter/widgets.dart';\n"
+          'typedef MaybeLabel = String?;\n'
+          'class Demo extends StatelessWidget {\n'
+          '  const Demo({super.key, required MaybeLabel label});\n'
+          '}',
+          [nullableView],
+          isContractImport: (_) => false,
+        ),
+        {'Demo'},
+      );
+      expect(
+        webImplementations(
+          "import 'package:flutter/widgets.dart';\n"
+          'typedef StrictLabel = String;\n'
+          'class Demo extends StatelessWidget {\n'
+          '  const Demo({super.key, required StrictLabel label});\n'
+          '}',
+          [nullableView],
+          isContractImport: (_) => false,
+        ),
+        isEmpty,
+      );
+      final moduleContract =
+          parseContracts(
+            '@NativeModule()\n'
+            'abstract interface class DemoSpec {\n'
+            '  Future<int> one();\n'
+            '}',
+            path: 'lib/demo.native.dart',
+          ).single;
+      expect(
+        webImplementations(
+          "import 'demo.native.dart';\n"
+          'abstract class Demo implements DemoSpec {\n'
+          '  factory Demo() = _Demo;\n'
+          '}\n'
+          'class _Demo implements Demo {\n'
+          '  @override\n'
+          '  Future<int> one() async => 1;\n'
+          '}',
+          [moduleContract],
+          isContractImport: (uri) => uri == 'demo.native.dart',
+        ),
+        {'Demo'},
+      );
+      expect(
+        webImplementations(
+          "import 'demo.native.dart';\n"
+          'abstract class Demo implements DemoSpec {\n'
+          '  Future<int> one() async => 1;\n'
+          '}',
+          [moduleContract],
+          isContractImport: (uri) => uri == 'demo.native.dart',
+        ),
+        isEmpty,
+      );
       write('lib/battery/core_types.dart', "export 'dart:core' show Object;\n");
       write(
         'lib/battery/battery.web.dart',
@@ -1538,6 +1699,36 @@ abstract interface class DemoSpec { Future<int> one(); }
             'class Battery = types.Object with BatteryImpl implements BatterySpec;',
       );
       expect(describeNativeModules(discover()), 'Battery (iOS, Android, web)');
+
+      write(
+        'lib/demo_cb/callbacks.dart',
+        'typedef _Handler = void Function(String);\n'
+            'typedef EndHandler = _Handler?;\n',
+      );
+      write(
+        'lib/demo_cb/demo_cb.native.dart',
+        "import 'package:fuse_native/fuse_native.dart';\n"
+            '@NativeView()\n'
+            'abstract interface class DemoCbSpec {\n'
+            '  void onEnded(int value);\n'
+            '}\n',
+      );
+      write('lib/demo_cb/DemoCb.swift', 'struct DemoCb: View {}\n');
+      write(
+        'lib/demo_cb/demo_cb.web.dart',
+        "import 'package:flutter/widgets.dart';\n"
+            "import 'callbacks.dart';\n"
+            'class DemoCb extends StatelessWidget {\n'
+            '  const DemoCb({super.key, this.onEnded});\n'
+            '  final EndHandler onEnded;\n'
+            '  @override\n'
+            '  Widget build(BuildContext context) => const SizedBox();\n'
+            '}\n',
+      );
+      expect(
+        describeNativeModules(discover()),
+        'Battery (iOS, Android, web), DemoCb (iOS)',
+      );
     });
 
     test('warns when only some contracts of a file are there', () {
