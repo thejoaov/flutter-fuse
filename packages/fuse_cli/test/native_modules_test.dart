@@ -1258,6 +1258,59 @@ abstract interface class DemoSpec { Future<int> one(); }
         ),
         isEmpty,
       );
+      expect(
+        webImplementations(
+          "import 'package:flutter/widgets.dart';\n"
+          'class Demo extends StatelessWidget {\n'
+          '  const Demo({super.key, required String items});\n'
+          '}',
+          [listView],
+          isContractImport: (_) => false,
+        ),
+        isEmpty,
+      );
+      expect(
+        webImplementations(
+          "import 'package:flutter/widgets.dart';\n"
+          'class Demo extends StatelessWidget {\n'
+          '  const Demo({super.key, this.onEnded});\n'
+          '  final void Function<T>(int)? onEnded;\n'
+          '}',
+          [eventView],
+          isContractImport: (_) => false,
+        ),
+        isEmpty,
+      );
+      expect(
+        webImplementations(
+          "import 'package:flutter/widgets.dart';\n"
+          'typedef EndFunction = void Function(int)?;\n'
+          'class Demo extends StatelessWidget {\n'
+          '  const Demo({super.key, this.onEnded});\n'
+          '  final EndFunction onEnded;\n'
+          '}',
+          [eventView],
+          isContractImport: (_) => false,
+        ),
+        {'Demo'},
+      );
+      expect(
+        webImplementations(
+          "import 'package:flutter/widgets.dart';\n"
+          'abstract class BaseView extends StatelessWidget {\n'
+          '  const BaseView({super.key, Object? label});\n'
+          '  const BaseView.named({super.key, required Object label});\n'
+          '}\n'
+          'class Demo extends BaseView {\n'
+          '  const Demo({super.key, required super.label, Map<String, int>? initialFlags})\n'
+          '      : flags = initialFlags ?? {}, super.named();\n'
+          '  final Map<String, int> flags;\n'
+          '}',
+          [nullableView],
+          isContractImport: (_) => false,
+        ),
+        isEmpty,
+      );
 
       write('lib/battery/core_types.dart', "export 'dart:core' show Object;\n");
       write(

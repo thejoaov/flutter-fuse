@@ -339,9 +339,16 @@ Set<String> webImplementations(
         return paramBase ==
             (expected.kind == ContractKind.list ? 'List' : 'Map');
       }
+      if (isKnownSimpleType(paramBase)) return false;
       return true;
     }
     final expBase = expected.required.dart;
+    if (paramBase == 'List' ||
+        paramBase == 'Map' ||
+        paramBase.startsWith('List<') ||
+        paramBase.startsWith('Map<')) {
+      return false;
+    }
     if (!isKnownSimpleType(paramBase)) return true;
     if (expBase == paramBase) return true;
     if (paramBase == 'num' &&
@@ -387,7 +394,14 @@ Set<String> webImplementations(
       if (paramBase == 'List' || paramBase == 'Map') {
         return paramBase == (target.kind == ContractKind.list ? 'List' : 'Map');
       }
+      if (isKnownSimpleType(paramBase)) return false;
       return true;
+    }
+    if (paramBase == 'List' ||
+        paramBase == 'Map' ||
+        paramBase.startsWith('List<') ||
+        paramBase.startsWith('Map<')) {
+      return false;
     }
     if (!isKnownSimpleType(paramBase)) return true;
     return paramBase == target.required.dart;
@@ -401,21 +415,21 @@ Set<String> webImplementations(
     }
     // A typedef name (such as `typedef MaybeCb = void Function(int)?;`) may
     // already be nullable inside the alias definition.
-    final isFunctionSyntax = compact.contains('Function');
+    final fnMatch = RegExp(r'\bFunction\b').firstMatch(spaced);
     final isKnownNonNull = compact == 'Object' || compact == 'Function';
-    if (!isFunctionSyntax && !isKnownNonNull) return true;
+    if (fnMatch == null && !isKnownNonNull) return true;
     // The wrapper always forwards a nullable callback (`void Function(...)?`).
     if (!compact.endsWith('?')) return false;
-    final fnIdx = spaced.indexOf('Function');
-    if (fnIdx == -1) return true;
-    final returnType = spaced.substring(0, fnIdx).replaceAll(' ', '');
+    if (fnMatch == null) return true;
+    final returnType = spaced.substring(0, fnMatch.start).replaceAll(' ', '');
     if (returnType.isNotEmpty &&
         returnType != 'void' &&
         returnType != 'Object?' &&
         returnType != 'dynamic') {
       return false;
     }
-    final afterFn = spaced.substring(fnIdx + 'Function'.length);
+    final afterFn = spaced.substring(fnMatch.end).trimLeft();
+    if (afterFn.startsWith('<')) return false;
     final open = afterFn.indexOf('(');
     final close = afterFn.lastIndexOf(')');
     if (open == -1 || close == -1 || close <= open) return true;
@@ -923,6 +937,16 @@ Set<String> webImplementations(
                       '[',
                       ':',
                       ',',
+                      '?',
+                      '??',
+                      '|',
+                      '||',
+                      '&',
+                      '&&',
+                      '!',
+                      'else',
+                      'in',
+                      '=>',
                     }.contains(prev)) {
                   init = skipBalanced(cList, init, '{', '}');
                   prev = '}';
@@ -941,6 +965,9 @@ Set<String> webImplementations(
               if (cur == '(') {
                 init = skipBalanced(cList, init, '(', ')');
                 prev = ')';
+              } else if (cur == '[') {
+                init = skipBalanced(cList, init, '[', ']');
+                prev = ']';
               } else {
                 prev = cur;
                 init++;
@@ -1115,7 +1142,25 @@ Set<String> webImplementations(
           if (cur == ';' || (!inInitializer && cur == '=')) break;
           if (cur == '{') {
             if (inInitializer &&
-                const {'=', '>', 'const', '(', '[', ':', ','}.contains(prev)) {
+                const {
+                  '=',
+                  '>',
+                  'const',
+                  '(',
+                  '[',
+                  ':',
+                  ',',
+                  '?',
+                  '??',
+                  '|',
+                  '||',
+                  '&',
+                  '&&',
+                  '!',
+                  'else',
+                  'in',
+                  '=>',
+                }.contains(prev)) {
               init = skipBalanced(list, init, '{', '}');
               prev = '}';
               continue;
@@ -1133,6 +1178,9 @@ Set<String> webImplementations(
           if (cur == '(') {
             init = skipBalanced(list, init, '(', ')');
             prev = ')';
+          } else if (cur == '[') {
+            init = skipBalanced(list, init, '[', ']');
+            prev = ']';
           } else {
             prev = cur;
             init++;
