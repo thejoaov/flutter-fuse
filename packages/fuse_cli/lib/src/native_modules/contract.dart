@@ -138,8 +138,12 @@ final class _Token {
 final class _ContractParser {
   _ContractParser(this.source, this.path) {
     var docs = <String>[];
-    for (final match in _lexer.allMatches(source)) {
+    var end = 0;
+    while (true) {
+      final match = _lexer.allMatches(source, end).firstOrNull;
+      if (match == null) break;
       final text = match[0]!;
+      end = text == '/*' ? _commentEnd(match.start) : match.end;
       if (text.startsWith('///')) {
         docs.add(text.trimRight());
       } else if (!text.startsWith('//') && !text.startsWith('/*')) {
@@ -155,8 +159,18 @@ final class _ContractParser {
   final _tokens = <_Token>[];
   var _index = 0;
 
+  /// Where the block comment at [start] ends. Comments can be nested.
+  int _commentEnd(int start) {
+    var depth = 0;
+    for (final match in RegExp(r'/\*|\*/').allMatches(source, start)) {
+      depth += match[0] == '/*' ? 1 : -1;
+      if (depth == 0) return match.end;
+    }
+    return source.length;
+  }
+
   static final _lexer = RegExp(
-    r"""///[^\r\n]*|//[^\r\n]*|/\*[\s\S]*?\*/|r?'{3}[\s\S]*?'{3}|r?"{3}[\s\S]*?"{3}|r?"(?:\\.|[^"\\\r\n])*"|r?'(?:\\.|[^'\\\r\n])*'|[A-Za-z_$][\w$]*|\d[\w.]*|\S""",
+    r"""///[^\r\n]*|//[^\r\n]*|/\*|r?'{3}[\s\S]*?'{3}|r?"{3}[\s\S]*?"{3}|r?"(?:\\.|[^"\\\r\n])*"|r?'(?:\\.|[^'\\\r\n])*'|[A-Za-z_$][\w$]*|\d[\w.]*|\S""",
   );
   static final _identifier = RegExp(r'^[A-Za-z_$][\w$]*$');
 

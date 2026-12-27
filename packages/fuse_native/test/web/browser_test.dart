@@ -7,7 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'demo.g.dart';
 
-Matcher _failsWith(String code, String message) => throwsA(
+Matcher _failsWith(String code, String? message) => throwsA(
   isA<PlatformException>()
       .having((error) => error.code, 'code', code)
       .having((error) => error.message, 'message', message),
@@ -36,6 +36,17 @@ void main() {
       const Vault().browserFailure(later: true),
       _failsWith('NotAllowedError', 'Not now.'),
     );
+  });
+
+  test('accepts any value that JavaScript throws', () {
+    for (final (source, message) in [
+      ("'why'", 'why'),
+      ('17', '17'),
+      ('({name: 3})', null),
+      ('Object.create(null)', null),
+    ]) {
+      expect(const Vault().reject(source), _failsWith('Error', message));
+    }
   });
 
   // Fails in WebAssembly on Flutter 3.29, where Dart hides these errors.

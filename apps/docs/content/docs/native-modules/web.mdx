@@ -75,7 +75,7 @@ The code works in JavaScript and in WebAssembly builds (`flutter build web --was
 
 What you throw arrives in the app as it is. Throw a `PlatformException` whose `code` is the name of the Swift or Kotlin error, and the app handles the three platforms the same way.
 
-Errors of the browser also arrive as a `PlatformException`. The `code` is their name, such as `NotAllowedError`. The exception is Flutter 3.29 with WebAssembly, where an error that JavaScript throws before it returns a promise arrives as an `Error` without a name. To handle one of them inside the module, read it with `browserFailure`:
+Errors of the browser also arrive as a `PlatformException`. The `code` is their name, such as `NotAllowedError`, or `Error` when JavaScript throws something else. The exception is Flutter 3.29 with WebAssembly, where an error that JavaScript throws before it returns a promise arrives as an `Error` without a name. To handle one of them inside the module, read it with `browserFailure`:
 
 ```sh
 flutter pub add web

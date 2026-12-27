@@ -42,7 +42,7 @@ void checkWebRuntime(PackageConfig packages) {
   final package = packages['fuse_native'];
   if (package == null || package.root.scheme != 'file') return;
   final version = readPubspec(Directory.fromUri(package.root))['version'];
-  if (version != '0.2.0' && !'$version'.startsWith('0.1.')) return;
+  if (!RegExp(r'^0\.([01]\.|2\.0(?!\d))').hasMatch('$version')) return;
   throw FormatException(
     'Native modules on the web need fuse_native 0.2.1. The app has $version. '
     'Set fuse_native: ^0.2.1 in pubspec.yaml and run flutter pub get.',

@@ -113,7 +113,8 @@ NativeModuleSet discoverNativeModules(
       final label = p.relative(file.path, from: root.path);
       final parsed = parseContracts(file.readAsStringSync(), path: label);
       final web = File('${_stem(file)}.web.dart');
-      final webNames = _webClasses(web, parsed, root);
+      final webClasses =
+          web.existsSync() ? declaredClasses(web.readAsStringSync()) : null;
       for (final contract in parsed) {
         final name = contract.name;
         if (found[name] case final other?) {
@@ -143,8 +144,14 @@ NativeModuleSet discoverNativeModules(
 
         final swift = locate('.swift', iosFolder);
         final kotlin = locate('.kt', androidFolder);
-        final onWeb = webNames.contains(name);
+        final onWeb = webClasses?.contains(name) ?? false;
         if (swift == null && kotlin == null && !onWeb) {
+          if (webClasses != null) {
+            throw FormatException(
+              '${p.relative(web.path, from: root.path)} must declare "class '
+              '$name ${contract.isView ? 'extends StatelessWidget' : 'implements ${contract.spec}'}".',
+            );
+          }
           throw FormatException(
             '$label: ${contract.spec} has no native code. Add $name.swift '
             'and $name.kt '
@@ -152,7 +159,8 @@ NativeModuleSet discoverNativeModules(
             'or ${p.basename(web.path)} next to it for the web.',
           );
         }
-        if (!onWeb && webNames.isNotEmpty) {
+        // Never an error: the file can be older than the web support of Fuse.
+        if (!onWeb && webClasses != null) {
           warnings.add(
             '${p.basename(web.path)} has no class $name, so $name throws an '
             'UnsupportedError on the web.',
@@ -314,26 +322,6 @@ void _checkDependency(Directory root) {
       'Native modules need fuse_native at run time. Run flutter pub add fuse_native.',
     );
   }
-}
-
-/// The [contracts] that [file] implements for the web.
-Set<String> _webClasses(
-  File file,
-  List<NativeContract> contracts,
-  Directory root,
-) {
-  if (!file.existsSync()) return const {};
-  final names = declaredClasses(
-    file.readAsStringSync(),
-  ).intersection({for (final contract in contracts) contract.name});
-  if (names.isEmpty) {
-    final NativeContract(:name, :spec, :isView) = contracts.first;
-    throw FormatException(
-      '${p.relative(file.path, from: root.path)} must declare '
-      '"class $name ${isView ? 'extends StatelessWidget' : 'implements $spec'}".',
-    );
-  }
-  return names;
 }
 
 /// Explains a missing class before Xcode or Gradle point at generated code.

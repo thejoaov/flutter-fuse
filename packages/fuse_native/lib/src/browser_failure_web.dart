@@ -22,10 +22,13 @@ import 'package:flutter/services.dart';
 /// They are not a Dart [Exception], and their Dart types differ between
 /// JavaScript and WebAssembly builds.
 ///
-/// A string also counts as an error of the browser, because JavaScript builds
-/// cannot tell who threw it.
+/// JavaScript can throw any value. One that is not an error has the code
+/// `Error`. That includes text and numbers that Dart throws, because JavaScript
+/// builds cannot tell who threw them.
 PlatformException? browserFailure(Object error) {
-  if (error is String) return PlatformException(code: 'Error', message: error);
+  if (error is String || error is num || error is bool) {
+    return PlatformException(code: 'Error', message: '$error');
+  }
   // Dart objects are never a JSObject, on both compilers.
   // ignore: invalid_runtime_check_with_js_interop_types
   if (error is! JSObject) return null;
@@ -35,6 +38,8 @@ PlatformException? browserFailure(Object error) {
   };
   return PlatformException(
     code: read('name') ?? 'Error',
-    message: read('message') ?? '$error',
+    // An object may have no text. Primitive values get here in WebAssembly.
+    message:
+        read('message') ?? (error.typeofEquals('object') ? null : '$error'),
   );
 }

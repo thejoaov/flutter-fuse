@@ -41,6 +41,13 @@ class Vault implements VaultSpec {
     if ($flutter.kIsWeb) return _web.run(($module) => $module.browserFailure(later: later));
     await _native.invoke('browserFailure', {'later': later});
   }
+
+  /// Rejects a promise with the value of [source], in JavaScript.
+  @override
+  Future<void> reject(String source) async {
+    if ($flutter.kIsWeb) return _web.run(($module) => $module.reject(source));
+    await _native.invoke('reject', {'source': source});
+  }
 }
 
 /// Has members called like the names that Fuse uses.

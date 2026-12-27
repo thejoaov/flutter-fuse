@@ -298,8 +298,15 @@ abstract interface class DemoSpec { Future<int> one(); }
       writeBattery();
       write(
         'lib/battery/battery.web.dart',
-        "// class Battery\nclass BatteryWeb { var it = 'class Battery'; }",
+        '// class Battery\n/* /* */ class Battery */\n'
+            "class BatteryWeb { var it = 'class Battery'; }",
       );
+      // The file may have another purpose, so iOS and Android still build.
+      final modules = discover();
+      expect(modules.warnings.single, contains('has no class Battery'));
+      expect(modules.units.single.web, isNull);
+      file('lib/battery/Battery.swift').deleteSync();
+      file('lib/battery/Battery.kt').deleteSync();
       expect(
         discover,
         _fails('must declare "class Battery implements BatterySpec"'),
@@ -332,12 +339,17 @@ abstract interface class DemoSpec { Future<int> one(); }
       native('0.2.0');
       expect(discoverNativeModules(root, config).units, hasLength(1));
       write('lib/battery/battery.web.dart', web);
-      expect(
-        () => discoverNativeModules(root, config),
-        _fails('Set fuse_native: ^0.2.1'),
-      );
-      native('0.2.1');
-      expect(discoverNativeModules(root, config).units, hasLength(1));
+      for (final old in ['0.1.9', '0.2.0', '0.2.0+1']) {
+        native(old);
+        expect(
+          () => discoverNativeModules(root, config),
+          _fails('Set fuse_native: ^0.2.1'),
+        );
+      }
+      for (final recent in ['0.2.1', '0.2.10', '0.10.0', '1.0.0']) {
+        native(recent);
+        expect(discoverNativeModules(root, config).units, hasLength(1));
+      }
     });
 
     test('generates the code that fuse_native tests in a browser', () {

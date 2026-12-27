@@ -6,6 +6,7 @@ This folder only has the files that a person writes. Create an app around them f
 
 ```sh
 flutter create --platforms=web --project-name=native_modules /tmp/native_modules
+rm /tmp/native_modules/test/widget_test.dart
 cp -R examples/native_modules/. /tmp/native_modules
 cd /tmp/native_modules
 flutter pub add fuse_native web 'battery:{path: modules/battery}' dev:fuse_cli

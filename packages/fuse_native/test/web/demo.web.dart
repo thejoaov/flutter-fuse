@@ -33,8 +33,12 @@ class Vault implements VaultSpec {
   Future<void> browserFailure({required bool later}) async {
     const error = "new DOMException('Not now.', 'NotAllowedError')";
     if (!later) _eval('(() => { throw $error; })()');
-    await (_eval('Promise.reject($error)')! as JSPromise).toDart;
+    await reject(error);
   }
+
+  @override
+  Future<void> reject(String source) =>
+      (_eval('Promise.reject($source)')! as JSPromise).toDart;
 }
 
 class Sensor implements SensorSpec {
@@ -60,7 +64,7 @@ class WebModule implements WebModuleSpec {
   Future<void> run() async {}
 }
 
-// There is no class Radio here.
+/* There is no /* nested */ class Radio here. */
 
 class Badge extends StatelessWidget {
   const Badge({super.key, required this.context, this.count, this.onTapped});

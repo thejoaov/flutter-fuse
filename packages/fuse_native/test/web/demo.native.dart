@@ -11,6 +11,9 @@ abstract class VaultSpec {
   /// Fails with `Locked`.
   Future<void> lock();
   Future<void> browserFailure({required bool later});
+
+  /// Rejects a promise with the value of [source], in JavaScript.
+  Future<void> reject(String source);
 }
 
 /// Has members called like the names that Fuse uses.
