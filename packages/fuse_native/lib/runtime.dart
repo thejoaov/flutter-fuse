@@ -25,7 +25,8 @@ void _checkPlatform(String name, Set<TargetPlatform> platforms) {
   throw _UnsupportedPlatform(
     kIsWeb
         ? '$name has no code for the web. '
-            'Write it in a *.web.dart file next to its contract.'
+            'Write it in a *.web.dart file next to its contract, and add '
+            'web: true to the annotation of the contract.'
         : '$name has no native code for ${defaultTargetPlatform.name}.',
   );
 }

@@ -3,7 +3,7 @@ import 'dart:typed_data';
 import 'package:fuse_native/fuse_native.dart';
 
 /// Uses every kind of parameter and result.
-@NativeModule()
+@NativeModule(web: true)
 abstract class VaultSpec {
   Future<int> add(int value, {int times = 1});
   Future<Map<String, Uint8List>?> open(List<String> names, [String? hint]);
@@ -18,7 +18,7 @@ abstract class VaultSpec {
 }
 
 /// Has members called like the names that Fuse uses.
-@NativeModule()
+@NativeModule(web: true)
 abstract class SensorSpec {
   Future<bool> isSupported();
   Future<bool> kIsWeb();
@@ -26,7 +26,7 @@ abstract class SensorSpec {
 }
 
 /// Is called like a class of Fuse, and its constructor fails on the web.
-@NativeModule()
+@NativeModule(web: true)
 abstract class WebModuleSpec {
   Future<void> run();
 }
@@ -38,7 +38,7 @@ abstract class RadioSpec {
   Future<bool> kIsWeb();
 }
 
-@NativeView()
+@NativeView(web: true)
 abstract class BadgeSpec {
   String get context;
   int? get count;

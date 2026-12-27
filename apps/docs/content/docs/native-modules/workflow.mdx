@@ -9,7 +9,7 @@ description: What to run after a change, how to test, and what happens when a pl
 | --- | --- |
 | Swift or Kotlin code | Build the app again. Hot reload only covers Dart. |
 | A contract | Run `dart run fuse_cli generate`, then build again. |
-| A `*.web.dart` file | Hot reload it. Run `dart run fuse_cli generate` when you add or remove the file. |
+| A `*.web.dart` file | Hot reload it. Run `dart run fuse_cli generate` when you change `web: true` in the contract. |
 | Which Swift or Kotlin files exist | Run `dart run fuse_cli prebuild`. |
 
 `generate` is fast because it leaves the native projects alone. It tells you when a prebuild is needed.
@@ -31,7 +31,7 @@ Future<String> batteryLabel() async {
 
 `isSupported` says that you wrote code for the platform. It does not say that the device has the hardware, or that the browser has the API. If the contract has a member with that name, Fuse leaves its own out.
 
-Fuse warns about a missing Swift or Kotlin file for the platforms in your config. A missing [web file](./web.mdx) has no warning.
+Fuse warns about a missing Swift or Kotlin file for the platforms in your config. It does not warn about a contract without [web code](./web.mdx).
 
 ## Test code that uses a module
 

@@ -23,25 +23,9 @@ import 'package:flutter/services.dart';
 /// They are not a Dart [Exception], and their Dart types differ between
 /// JavaScript and WebAssembly builds.
 ///
-/// JavaScript can throw any value. Values shared between Dart and JavaScript
-/// follow a fixed policy on both compilers where detectable:
-///
-/// - `null` and `undefined` promise rejections become `PlatformException(code: 'Error')`
-///   with no message.
-/// - `String`, `num`, `bool`, `Symbol`, and `BigInt` become
-///   `PlatformException(code: 'Error')` with their text as message. In
-///   JavaScript builds, this also applies to strings, numbers, and booleans
-///   thrown by Dart because both share one representation.
-/// - Values Dart recognizes as [List], [TypedData], or [ByteBuffer] are left
-///   as they are so throwing a Dart list or byte buffer in JavaScript does not
-///   get rewritten. JS typed arrays that Dart does not recognize as [TypedData]
-///   (such as `BigInt64Array`, `BigUint64Array`, and `Float16Array`) become
-///   `PlatformException(code: 'Error')`.
-/// - Browser errors (`DOMException`, `Error`, and other JS objects) become
-///   `PlatformException(code: name ?? 'Error', message: message)`.
-///
-/// Always throw a `PlatformException` or another Dart `Exception`/`Error` from
-/// a web module for predictable failures across JS and WebAssembly.
+/// JavaScript can throw any value. One that is not an error has the code
+/// `Error`. JavaScript builds share text, numbers and lists with Dart, so they
+/// cannot tell who threw them. In a module, throw an exception instead.
 PlatformException? browserFailure(Object error) {
   if (error is NullRejectionException) {
     // Dart 3.7 WebAssembly always sets `isUndefined` to false, so return no

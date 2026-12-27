@@ -2,7 +2,7 @@
 
 ## 0.2.1
 
-- Use the `*.web.dart` file next to a `*.native.dart` contract on the web. It needs `fuse_native` 0.2.1.
+- Use the `*.web.dart` file next to a contract with `web: true` on the web. It needs `fuse_native` 0.2.1.
 - Add `isSupported` to every generated module and view. It says whether they have code for the platform the app runs on.
 
 ## 0.2.0

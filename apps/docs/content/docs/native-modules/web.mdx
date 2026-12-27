@@ -18,19 +18,19 @@ In the browser, a [module](./index.mdx) runs Dart code that you write next to th
 
 ## Write the web file
 
-The contract does not change:
+Add `web: true` to the contract:
 
 ```dart title="lib/battery/battery.native.dart"
 import 'package:fuse_native/fuse_native.dart';
 
-@NativeModule()
+@NativeModule(web: true)
 abstract class BatterySpec {
   /// The charge, from 0 to 100, or null when the device does not report it.
   Future<int?> level();
 }
 ```
 
-The file has the name of the contract with `.web.dart` in place of `.native.dart`. It declares a class with the same name as in Swift and Kotlin, which implements the contract and has a constructor without parameters:
+The web file has the name of the contract with `.web.dart` in place of `.native.dart`. It declares a class with the same name as in Swift and Kotlin, which implements the contract and has a constructor without parameters:
 
 ```dart title="lib/battery/battery.web.dart"
 import 'dart:js_interop';
@@ -60,14 +60,16 @@ class Battery implements BatterySpec {
 }
 ```
 
-Then update the generated code and run the app:
+If the class does not match the contract, the web build shows the error of the Dart compiler.
+
+Update the generated code and run the app:
 
 ```sh
 dart run fuse_cli generate
 flutter run -d chrome
 ```
 
-You do not need a prebuild, because the web file is not part of a native project. Fuse does not generate the `web/` folder, and `platforms` in `fuse.yaml` still accepts only `ios` and `android`; Fuse discovers web implementations from their companion `*.web.dart` files. If your app has no `web/` folder, run `flutter create --platforms=web .`.
+You do not need a prebuild, because the web file is not part of a native project. Fuse does not generate the `web/` folder, and `platforms` in `fuse.yaml` only takes `ios` and `android`. If your app has no `web/` folder, run `flutter create --platforms=web .`.
 
 The code works in JavaScript and in WebAssembly builds (`flutter build web --wasm`). Use `dart:js_interop` and [`package:web`](https://pub.dev/packages/web), because `dart:html` does not compile to WebAssembly. Only web builds compile this file, so it can import both without any effect on iOS and Android.
 
@@ -75,7 +77,7 @@ The code works in JavaScript and in WebAssembly builds (`flutter build web --was
 
 What you throw arrives in the app as it is. Throw a `PlatformException` whose `code` is the name of the Swift or Kotlin error, and the app handles the three platforms the same way.
 
-Errors of the browser also arrive as a `PlatformException`. The `code` is their name, such as `NotAllowedError`, or `Error` when JavaScript throws something else (`null` and `undefined` arrive with no message). In JavaScript builds, strings, numbers, and booleans (from either side) become `PlatformException(code: 'Error')`, while values Dart recognizes as `List`, `TypedData`, or `ByteBuffer` (such as `Uint8Array` and `ArrayBuffer`, from either side) are left as they are; JS typed arrays that Dart does not recognize (such as `BigInt64Array`, `BigUint64Array`, and `Float16Array`) become `PlatformException(code: 'Error')`. In WebAssembly builds, a promise rejected with a JavaScript array, typed array, or `ArrayBuffer` arrives as `PlatformException(code: 'Error')`, while a Dart list or byte buffer is left as it is. The exception is Flutter 3.29 with WebAssembly, where an error that JavaScript throws before it returns a promise arrives as an opaque `JavaScriptError`. To handle a browser error inside the module, read it with `browserFailure`:
+Errors of the browser also arrive as a `PlatformException`. The `code` is their name, such as `NotAllowedError`, or `Error` when JavaScript throws something that is not an error. The exception is Flutter 3.29 with WebAssembly, where an error that JavaScript throws before it returns a promise arrives without a name. To handle a browser error inside the module, read it with `browserFailure`:
 
 ```sh
 flutter pub add web
@@ -84,7 +86,7 @@ flutter pub add web
 ```dart title="lib/clipboard/clipboard.native.dart"
 import 'package:fuse_native/fuse_native.dart';
 
-@NativeModule()
+@NativeModule(web: true)
 abstract class CopiedTextSpec {
   /// The copied text, or null when the person does not allow it.
   ///
@@ -121,7 +123,7 @@ class CopiedText implements CopiedTextSpec {
 
 ## Draw a view
 
-The web file of a [view](./views.mdx) is a widget with the same name and the same parameters as the one Fuse generates. For the `Player` contract:
+The web file of a [view](./views.mdx) is a widget with the same name and the same parameters as the one Fuse generates. For the `Player` contract, with `@NativeView(web: true)`:
 
 ```dart title="lib/player/player.web.dart"
 import 'package:flutter/widgets.dart';
@@ -150,4 +152,4 @@ To show HTML elements, return an `HtmlElementView`, as the [complete example](ht
 
 ## Leave the web out
 
-A module without a web file still compiles. Calling it in the browser throws an `UnsupportedError`, so [check `isSupported`](./workflow.mdx#support-only-one-platform) first.
+A contract without `web: true` still compiles, and Fuse ignores a `*.web.dart` file next to it. Calling it in the browser throws an `UnsupportedError`, so [check `isSupported`](./workflow.mdx#support-only-one-platform) first.

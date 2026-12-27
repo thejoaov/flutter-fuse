@@ -9,7 +9,7 @@ description: O que rodar depois de uma mudança, como testar e o que acontece qu
 | --- | --- |
 | Código Swift ou Kotlin | Compile o app de novo. O hot reload só cobre Dart. |
 | Um contrato | Rode `dart run fuse_cli generate` e compile de novo. |
-| Um arquivo `*.web.dart` | Use o hot reload. Rode `dart run fuse_cli generate` quando criar ou apagar o arquivo. |
+| Um arquivo `*.web.dart` | Use o hot reload. Rode `dart run fuse_cli generate` quando mudar o `web: true` do contrato. |
 | Quais arquivos Swift ou Kotlin existem | Rode `dart run fuse_cli prebuild`. |
 
 O `generate` é rápido porque não mexe nos projetos nativos. Ele avisa quando é preciso rodar um prebuild.
@@ -31,7 +31,7 @@ Future<String> batteryLabel() async {
 
 `isSupported` diz que você escreveu código para a plataforma. Não diz que o aparelho tem o hardware, nem que o navegador tem a API. Se o contrato tiver um membro com esse nome, o Fuse não gera o dele.
 
-O Fuse avisa quando falta um arquivo Swift ou Kotlin das plataformas da sua configuração. Um [arquivo da web](./web.mdx) que falta não gera aviso.
+O Fuse avisa quando falta um arquivo Swift ou Kotlin das plataformas da sua configuração. Ele não avisa sobre um contrato sem [código da web](./web.mdx).
 
 ## Teste código que usa um módulo [#test-code-that-uses-a-module]
 

@@ -31,7 +31,9 @@ final class NativeUnit {
   final File? android;
 
   /// The Dart file with the web implementation, `battery.web.dart` for
-  /// `battery.native.dart`. Contracts of one file share it.
+  /// `battery.native.dart`. Contracts of one file share it. It is null when the
+  /// annotation does not have `web: true`, because the file can be older than
+  /// the web support of Fuse.
   final File? web;
 
   String get name => contract.name;
@@ -111,60 +113,11 @@ NativeModuleSet discoverNativeModules(
 
     for (final file in contracts) {
       final label = p.relative(file.path, from: root.path);
-      final parsed = parseContracts(file.readAsStringSync(), path: label);
       final web = File('${_stem(file)}.web.dart');
-      final libDir = p.join(package.path, 'lib');
-      final packageName = readPubspec(package)['name'];
-      final contractUri = Uri.file(p.normalize(file.path));
-      final webUri = Uri.file(p.normalize(web.path));
-
-      File? resolveDartUri(String raw, Uri base) {
-        final uri = Uri.tryParse(raw);
-        if (uri == null) return null;
-        final Uri? resolved;
-        if (uri.scheme == 'package') {
-          if (packages.resolve(uri) case final target?) {
-            resolved = target;
-          } else if (packageName is String &&
-              uri.pathSegments.isNotEmpty &&
-              uri.pathSegments.first == packageName) {
-            resolved = Uri.file(
-              p.normalize(p.joinAll([libDir, ...uri.pathSegments.skip(1)])),
-            );
-          } else {
-            return null;
-          }
-        } else {
-          resolved = base.resolveUri(uri);
-        }
-        if (resolved.scheme != 'file') return null;
-        return File(p.normalize(resolved.toFilePath()));
-      }
-
-      bool isContractImport(String uri) {
-        final target = resolveDartUri(uri, webUri);
-        if (target == null) return false;
-        return p.equals(target.path, p.normalize(contractUri.toFilePath()));
-      }
-
-      ({String content, Uri uri})? readPart(String uri, Uri base) {
-        final part = resolveDartUri(uri, base);
-        if (part == null || !part.existsSync()) return null;
-        return (content: part.readAsStringSync(), uri: Uri.file(part.path));
-      }
-
-      final webClasses =
-          web.existsSync()
-              ? webImplementations(
-                web.readAsStringSync(),
-                parsed,
-                isContractImport: isContractImport,
-                readPart: readPart,
-                sourceUri: webUri,
-                contractUri: contractUri,
-              )
-              : null;
-      for (final contract in parsed) {
+      for (final contract in parseContracts(
+        file.readAsStringSync(),
+        path: label,
+      )) {
         final name = contract.name;
         if (found[name] case final other?) {
           throw FormatException(
@@ -193,36 +146,20 @@ NativeModuleSet discoverNativeModules(
 
         final swift = locate('.swift', iosFolder);
         final kotlin = locate('.kt', androidFolder);
-        final onWeb = webClasses?.contains(name) ?? false;
-        if (swift == null && kotlin == null && !onWeb) {
-          if (webClasses != null) {
-            final expected =
-                contract.isView
-                    ? 'extends StatelessWidget" (or StatefulWidget) with a '
-                        'matching unnamed constructor'
-                    : 'implements ${contract.spec}" with an unnamed '
-                        'constructor callable without arguments';
-            throw FormatException(
-              '${p.relative(web.path, from: root.path)} must declare "class '
-              '$name $expected.',
-            );
-          }
+        final annotation = contract.isView ? 'NativeView' : 'NativeModule';
+        if (contract.web && !web.existsSync()) {
+          throw FormatException(
+            '$label: @$annotation(web: true) needs ${p.basename(web.path)} '
+            'next to it, with the class $name.',
+          );
+        }
+        if (swift == null && kotlin == null && !contract.web) {
           throw FormatException(
             '$label: ${contract.spec} has no native code. Add $name.swift '
             'and $name.kt '
             '${isApp ? 'next to it' : 'to ios/ and android/ of its package'}, '
-            'or ${p.basename(web.path)} next to it for the web.',
-          );
-        }
-        // Never an error: the file can be older than the web support of Fuse.
-        if (!onWeb && webClasses != null) {
-          final expected =
-              contract.isView
-                  ? 'extending StatelessWidget or StatefulWidget with a matching unnamed constructor'
-                  : 'implementing ${contract.spec} with an unnamed zero-argument constructor';
-          warnings.add(
-            '${p.basename(web.path)} has no class $name $expected, so $name '
-            'throws an UnsupportedError on the web.',
+            'or ${p.basename(web.path)} next to it and web: true in '
+            '@$annotation.',
           );
         }
         for (final (platform, source, extension) in [
@@ -250,7 +187,7 @@ NativeModuleSet discoverNativeModules(
             file: file,
             ios: swift,
             android: kotlin,
-            web: onWeb ? web : null,
+            web: contract.web ? web : null,
           ),
         );
         if (swift != null) {
