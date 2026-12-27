@@ -218,8 +218,8 @@ NativeModuleSet discoverNativeModules(
         if (!onWeb && webClasses != null) {
           final expected =
               contract.isView
-                  ? 'extending StatelessWidget or StatefulWidget'
-                  : 'implementing ${contract.spec}';
+                  ? 'extending StatelessWidget or StatefulWidget with a matching unnamed constructor'
+                  : 'implementing ${contract.spec} with an unnamed zero-argument constructor';
           warnings.add(
             '${p.basename(web.path)} has no class $name $expected, so $name '
             'throws an UnsupportedError on the web.',

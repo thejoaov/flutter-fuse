@@ -249,34 +249,161 @@ Set<String> webImplementations(
     return false;
   }
 
+  String? normalizeType(String raw) {
+    final clean = raw.replaceAll(' ', '');
+    return clean.isEmpty ? null : clean;
+  }
+
+  bool isKnownSimpleType(String type) {
+    final base = type.endsWith('?') ? type.substring(0, type.length - 1) : type;
+    return const {
+      'bool',
+      'int',
+      'double',
+      'num',
+      'String',
+      'Uint8List',
+    }.contains(base);
+  }
+
+  bool isPropertyAssignable(ContractType expected, String rawParam) {
+    final param = normalizeType(rawParam);
+    if (param == null ||
+        param == 'Object' ||
+        param == 'Object?' ||
+        param == 'dynamic') {
+      return true;
+    }
+    final paramNullable = param.endsWith('?');
+    final paramBase =
+        paramNullable ? param.substring(0, param.length - 1) : param;
+    if (expected.nullable && !paramNullable) return false;
+    final expBase = expected.required.dart;
+    if (!isKnownSimpleType(paramBase)) return true;
+    if (expBase == paramBase) return true;
+    if (paramBase == 'num' &&
+        (expected.kind == ContractKind.integer ||
+            expected.kind == ContractKind.decimal)) {
+      return true;
+    }
+    return false;
+  }
+
+  Map<String, String> fieldTypesOf(_ClassHeader header) {
+    final bodyOpen = header.bodyOpen;
+    if (bodyOpen == null) return const {};
+    final list = header.tokens;
+    final bodyEnd = skipBalanced(list, bodyOpen, '{', '}');
+    final fields = <String, String>{};
+    var i = bodyOpen + 1;
+    while (i < bodyEnd - 1) {
+      final start = i;
+      while (i < bodyEnd - 1 && list[i].text == '@') {
+        i++;
+        while (i < bodyEnd - 1 &&
+            (list[i].text == '.' ||
+                (i + 1 < bodyEnd - 1 && list[i + 1].text == '.'))) {
+          i++;
+        }
+        if (i < bodyEnd - 1) i++;
+        if (i < bodyEnd - 1 && list[i].text == '<') {
+          i = skipBalanced(list, i, '<', '>');
+        }
+        if (i + 1 < bodyEnd - 1 && list[i].text == '.') i += 2;
+        if (i < bodyEnd - 1 && list[i].text == '(') {
+          i = skipBalanced(list, i, '(', ')');
+        }
+      }
+      final memberStart = i;
+      while (i < bodyEnd - 1 &&
+          const {'final', 'late', 'var', 'const'}.contains(list[i].text)) {
+        i++;
+      }
+      if (i > memberStart &&
+          i + 1 < bodyEnd - 1 &&
+          !const {'static', 'factory'}.contains(list[memberStart].text)) {
+        final typeParts = <String>[];
+        while (i < bodyEnd - 1) {
+          final current = list[i].text;
+          if (current == ';' || current == '=' || current == ',') break;
+          if (current == '(' || current == '{' || current == '[') {
+            typeParts.clear();
+            break;
+          }
+          typeParts.add(current);
+          i++;
+        }
+        if (typeParts.length >= 2) {
+          final fieldName = typeParts.removeLast();
+          fields[fieldName] = typeParts.join();
+        }
+      }
+      i = start;
+      while (i < bodyEnd - 1) {
+        final current = list[i].text;
+        if (current == ';') {
+          i++;
+          break;
+        }
+        if (current == '(') {
+          i = skipBalanced(list, i, '(', ')');
+        } else if (current == '{') {
+          i = skipBalanced(list, i, '{', '}');
+          break;
+        } else if (current == '[') {
+          i = skipBalanced(list, i, '[', ']');
+        } else {
+          i++;
+        }
+      }
+    }
+    return fields;
+  }
+
   bool matchesViewConstructor(
     List<_Token> list,
     int openParen,
     int closeParen,
-    Set<String> expectedNamed, {
+    NativeContract contract,
+    Map<String, String> fieldTypes, {
     bool isPrimary = false,
   }) {
+    final properties = {
+      for (final property in contract.properties) property.name: property.type,
+    };
+    final expectedNamed = {
+      ...properties.keys,
+      for (final event in contract.methods) event.name,
+    };
     String? group;
     var depth = 0;
     var isRequired = false;
     var isFieldFormal = false;
-    String? lastIdent;
+    final paramTokens = <String>[];
     var readingDefault = false;
     final named = <String>{};
     final requiredNamed = <String>{};
+    final explicitTypes = <String, String>{};
+    final rawFieldNames = <String, String>{};
 
     void flushParam() {
-      if (group == '{' && lastIdent != null) {
+      if (group == '{' && paramTokens.isNotEmpty) {
+        final rawName = paramTokens.removeLast();
         final name =
-            isFieldFormal && lastIdent!.startsWith('_') && lastIdent!.length > 1
-                ? lastIdent!.substring(1)
-                : lastIdent!;
+            isFieldFormal && rawName.startsWith('_') && rawName.length > 1
+                ? rawName.substring(1)
+                : rawName;
         named.add(name);
         if (isRequired) requiredNamed.add(name);
+        if (isFieldFormal) {
+          rawFieldNames[name] = rawName;
+        } else if (paramTokens.isNotEmpty) {
+          explicitTypes[name] = paramTokens.join();
+        }
       }
       isRequired = false;
       isFieldFormal = false;
-      lastIdent = null;
+      paramTokens.clear();
       readingDefault = false;
     }
 
@@ -316,19 +443,29 @@ Set<String> webImplementations(
             } else if (text == 'final' || text == 'var') {
               // Primary constructors declare private named fields with final/var.
               if (isPrimary) isFieldFormal = true;
-            } else if (text != '.' &&
-                text != 'covariant' &&
-                text != '?' &&
-                text != '@') {
-              lastIdent = text;
+            } else if (text != '.' && text != 'covariant' && text != '@') {
+              paramTokens.add(text);
             }
           }
         }
       }
     }
     flushParam();
-    return expectedNamed.every(named.contains) &&
-        requiredNamed.every(expectedNamed.contains);
+    if (!expectedNamed.every(named.contains) ||
+        !requiredNamed.every(expectedNamed.contains)) {
+      return false;
+    }
+    for (final entry in properties.entries) {
+      final paramType =
+          explicitTypes[entry.key] ??
+          (rawFieldNames[entry.key] == null
+              ? null
+              : fieldTypes[rawFieldNames[entry.key]!]);
+      if (paramType != null && !isPropertyAssignable(entry.value, paramType)) {
+        return false;
+      }
+    }
+    return true;
   }
 
   bool hasCallableConstructor(
@@ -339,6 +476,14 @@ Set<String> webImplementations(
     required ({_LibraryInfo library, _ClassHeader? header, _SuperRef? alias})?
     Function(String rawUri, Uri base, String symbol, Set<String> visiting)
     findImported,
+    required bool Function(
+      String rawUri,
+      Uri base,
+      NativeContract contract,
+      String symbol,
+      Set<String> visiting,
+    )
+    isWidgetBase,
     bool generativeOnly = false,
   }) {
     if (!visiting.add('${scopeLibrary.uri}::${header.name}')) return false;
@@ -360,11 +505,6 @@ Set<String> webImplementations(
           '${currentLib.uri}::${currentRef.prefix ?? ''}::${currentRef.typeName}',
         )) {
           if (currentRef.prefix == null &&
-              currentRef.typeName == 'Object' &&
-              !currentLib.localTypes.contains('Object')) {
-            return expectedNamed.isEmpty;
-          }
-          if (currentRef.prefix == null &&
               currentLib.localTypes.contains(currentRef.typeName)) {
             final alias = currentLib.typedefs[currentRef.typeName];
             if (alias != null) {
@@ -383,6 +523,7 @@ Set<String> webImplementations(
                 contract,
                 visiting,
                 findImported: findImported,
+                isWidgetBase: isWidgetBase,
                 generativeOnly: true,
               );
             }
@@ -390,7 +531,20 @@ Set<String> webImplementations(
           }
           var advanced = false;
           for (final imp in currentLib.imports) {
+            if (imp.uri == 'dart:core') continue;
             if (!imp.exposes(currentRef.typeName, currentRef.prefix)) continue;
+            if (contract.isView &&
+                (currentRef.typeName == 'StatelessWidget' ||
+                    currentRef.typeName == 'StatefulWidget') &&
+                isWidgetBase(
+                  imp.uri,
+                  currentLib.uri,
+                  contract,
+                  currentRef.typeName,
+                  {},
+                )) {
+              return expectedNamed.isEmpty;
+            }
             final imported = findImported(
               imp.uri,
               currentLib.uri,
@@ -410,17 +564,33 @@ Set<String> webImplementations(
                 contract,
                 visiting,
                 findImported: findImported,
+                isWidgetBase: isWidgetBase,
                 generativeOnly: true,
               );
             }
           }
-          if (!advanced) break;
+          if (advanced) continue;
+          if (currentRef.typeName == 'Object') {
+            final coreImports = currentLib.imports.where(
+              (imp) => imp.uri == 'dart:core',
+            );
+            final isCoreObject =
+                coreImports.isEmpty
+                    ? currentRef.prefix == null
+                    : coreImports.any(
+                      (imp) => imp.exposes('Object', currentRef.prefix),
+                    );
+            if (isCoreObject) return expectedNamed.isEmpty;
+          }
+          break;
         }
       }
       // Cannot verify an unresolvable base class without its library.
       return false;
     }
     final list = header.tokens;
+    final fieldTypes =
+        contract.isView ? fieldTypesOf(header) : const <String, String>{};
     final className = header.name;
     var hasAny = header.primaryUnnamed != null;
     var hasMatching =
@@ -430,7 +600,8 @@ Set<String> webImplementations(
               list,
               header.primaryOpen!,
               header.primaryClose!,
-              expectedNamed,
+              contract,
+              fieldTypes,
               isPrimary: true,
             )
             : !hasRequiredParameter(
@@ -484,7 +655,8 @@ Set<String> webImplementations(
                       list,
                       openParen,
                       end,
-                      expectedNamed,
+                      contract,
+                      fieldTypes,
                     )
                     : !hasRequiredParameter(list, openParen, end);
             if (ok) hasMatching = true;
@@ -1040,6 +1212,7 @@ Set<String> webImplementations(
             contract,
             {},
             findImported: findExportedType,
+            isWidgetBase: isMatchingWidgetOrContract,
           ),
     )) {
       found.add(contract.name);

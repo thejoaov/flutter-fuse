@@ -915,6 +915,79 @@ abstract interface class DemoSpec { Future<int> one(); }
       expect(describeNativeModules(discover()), 'Battery (iOS, Android, web)');
     });
 
+    test('handles dart:core Object, view param types, and widget mixin apps', () {
+      writeBattery();
+      write(
+        'lib/battery/fake.dart',
+        'class Object {\n  Object(int value);\n}\n',
+      );
+      write(
+        'lib/battery/battery.web.dart',
+        "import 'dart:core' hide Object;\n"
+            "import 'fake.dart';\n"
+            "import 'battery.native.dart';\n"
+            'mixin BatteryImpl implements BatterySpec {\n'
+            '  @override\n'
+            '  Future<int?> level({bool exact = false}) async => 100;\n'
+            '}\n'
+            'class Battery = Object with BatteryImpl implements BatterySpec;',
+      );
+      final shadowed = discover();
+      expect(shadowed.units.single.web, isNull);
+      expect(
+        shadowed.warnings.single,
+        contains('unnamed zero-argument constructor'),
+      );
+
+      write(
+        'lib/battery/battery.web.dart',
+        "import 'dart:core' as core;\n"
+            "import 'battery.native.dart';\n"
+            'mixin BatteryImpl implements BatterySpec {\n'
+            '  @core.override\n'
+            '  core.Future<core.int?> level({core.bool exact = false}) async => 100;\n'
+            '}\n'
+            'class Battery = core.Object with BatteryImpl implements BatterySpec;',
+      );
+      expect(describeNativeModules(discover()), 'Battery (iOS, Android, web)');
+
+      final view = _one('String get label;', view: true);
+      final emptyView = _one('', view: true);
+      expect(
+        webImplementations(
+          "import 'package:flutter/widgets.dart';\n"
+          'class Demo extends StatelessWidget {\n'
+          '  const Demo({super.key, required int label});\n'
+          '}',
+          [view],
+          isContractImport: (_) => false,
+        ),
+        isEmpty,
+      );
+      expect(
+        webImplementations(
+          "import 'package:flutter/widgets.dart';\n"
+          'class Demo extends StatelessWidget {\n'
+          '  const Demo({super.key, required this.label});\n'
+          '  final int label;\n'
+          '}',
+          [view],
+          isContractImport: (_) => false,
+        ),
+        isEmpty,
+      );
+      expect(
+        webImplementations(
+          "import 'package:flutter/widgets.dart';\n"
+          'mixin Implementation on StatelessWidget {}\n'
+          'class Demo = StatelessWidget with Implementation;',
+          [emptyView],
+          isContractImport: (_) => false,
+        ),
+        {'Demo'},
+      );
+    });
+
     test('warns when only some contracts of a file are there', () {
       writeBattery();
       write(
