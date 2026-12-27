@@ -228,15 +228,22 @@ Set<String> webImplementations(
   bool hasRequiredParameter(int openParen, int closeParen) {
     String? group;
     var depth = 0;
+    var readingDefault = false;
     for (var i = openParen + 1; i < closeParen - 1; i++) {
       final text = tokens[i].text;
-      if (text == '(' || text == '<' || text == '[' || text == '{') {
+      if (text == '(' ||
+          text == '[' ||
+          text == '{' ||
+          (!readingDefault && text == '<')) {
         if (depth == 0 && group == null && (text == '[' || text == '{')) {
           group = text;
         } else {
           depth++;
         }
-      } else if (text == ')' || text == '>' || text == ']' || text == '}') {
+      } else if (text == ')' ||
+          text == ']' ||
+          text == '}' ||
+          (!readingDefault && text == '>')) {
         if (depth > 0) {
           depth--;
         } else if (text == ']' || text == '}') {
@@ -244,7 +251,13 @@ Set<String> webImplementations(
         }
       } else if (depth == 0) {
         if (group == null) return true;
-        if (group == '{' && text == 'required') return true;
+        if (text == ',') {
+          readingDefault = false;
+        } else if (text == '=') {
+          readingDefault = true;
+        } else if (group == '{' && !readingDefault && text == 'required') {
+          return true;
+        }
       }
     }
     return false;
@@ -275,13 +288,19 @@ Set<String> webImplementations(
 
     for (var i = openParen + 1; i < closeParen - 1; i++) {
       final text = tokens[i].text;
-      if (text == '(' || text == '<' || text == '[' || text == '{') {
+      if (text == '(' ||
+          text == '[' ||
+          text == '{' ||
+          (!readingDefault && text == '<')) {
         if (depth == 0 && group == null && (text == '[' || text == '{')) {
           group = text;
         } else {
           depth++;
         }
-      } else if (text == ')' || text == '>' || text == ']' || text == '}') {
+      } else if (text == ')' ||
+          text == ']' ||
+          text == '}' ||
+          (!readingDefault && text == '>')) {
         if (depth > 0) {
           depth--;
         } else if (text == ']' || text == '}') {
@@ -320,8 +339,9 @@ Set<String> webImplementations(
   bool hasCallableConstructor(
     _ClassHeader header,
     NativeContract contract,
-    Set<String> visiting,
-  ) {
+    Set<String> visiting, {
+    bool generativeOnly = false,
+  }) {
     if (!visiting.add(header.name)) return false;
     final expectedNamed =
         contract.isView
@@ -339,7 +359,13 @@ Set<String> webImplementations(
         final target =
             classes.where((item) => item.name == base.typeName).firstOrNull;
         if (target != null) {
-          return hasCallableConstructor(target, contract, visiting);
+          // Mixin applications only forward generative constructors.
+          return hasCallableConstructor(
+            target,
+            contract,
+            visiting,
+            generativeOnly: true,
+          );
         }
       }
       return true;
@@ -373,24 +399,39 @@ Set<String> webImplementations(
           if (i < bodyEnd - 1 && tokens[i].text == '<') {
             i = skipBalanced(tokens, i, '<', '>');
           }
+          // Skip named constructor suffix on annotations (e.g. `@A<int>.foo()`).
+          if (i + 1 < bodyEnd - 1 && tokens[i].text == '.') {
+            i += 2;
+          }
           if (i < bodyEnd - 1 && tokens[i].text == '(') {
             i = skipBalanced(tokens, i, '(', ')');
           }
         }
         // Skip constructor modifiers.
+        var isFactory = false;
         while (i < bodyEnd - 1 &&
             const {'const', 'factory', 'external'}.contains(tokens[i].text)) {
+          if (tokens[i].text == 'factory') isFactory = true;
           i++;
         }
         if (i < bodyEnd - 1 && tokens[i].text == className) {
-          if (i + 1 < bodyEnd - 1 && tokens[i + 1].text == '(') {
-            final end = skipBalanced(tokens, i + 1, '(', ')');
+          final explicitNew =
+              i + 3 < bodyEnd - 1 &&
+              tokens[i + 1].text == '.' &&
+              tokens[i + 2].text == 'new' &&
+              tokens[i + 3].text == '(';
+          if (explicitNew ||
+              (i + 1 < bodyEnd - 1 && tokens[i + 1].text == '(')) {
+            final open = explicitNew ? i + 3 : i + 1;
+            final end = skipBalanced(tokens, open, '(', ')');
             hasAny = true;
-            final ok =
-                contract.isView
-                    ? matchesViewConstructor(i + 1, end, expectedNamed)
-                    : !hasRequiredParameter(i + 1, end);
-            if (ok) hasMatching = true;
+            if (!generativeOnly || !isFactory) {
+              final ok =
+                  contract.isView
+                      ? matchesViewConstructor(open, end, expectedNamed)
+                      : !hasRequiredParameter(open, end);
+              if (ok) hasMatching = true;
+            }
           } else if (i + 2 < bodyEnd - 1 &&
               tokens[i + 1].text == '.' &&
               i + 3 < bodyEnd - 1 &&
@@ -455,11 +496,8 @@ Set<String> webImplementations(
         expected = value;
       }
       if (name == 'dart.library.js_interop') return expected == 'true';
-      // Absent dart.library.* entries are unset (not 'false').
-      if (name == 'dart.library.io' || name == 'dart.library.ffi') {
-        if (expected == 'true' || expected == 'false') return false;
-        return null;
-      }
+      // Absent dart.library.* entries do not equal any literal.
+      if (name == 'dart.library.io' || name == 'dart.library.ffi') return false;
       return null;
     }
 
@@ -590,7 +628,7 @@ Set<String> webImplementations(
           clause == null &&
           cursor + 1 < tokens.length &&
           tokens[cursor + 1].text.isNotEmpty) {
-        primaryUnnamed = false;
+        primaryUnnamed = tokens[cursor + 1].text == 'new';
         cursor += 2;
       } else if (current == '(') {
         final end = skipBalanced(tokens, cursor, '(', ')');
@@ -742,15 +780,78 @@ bool _recordLocalType(List<_Token> tokens, int index, Set<String> localTypes) {
 }
 
 String? _unquote(String token) {
-  final body = token.startsWith('r') ? token.substring(1) : token;
+  final raw = token.startsWith('r');
+  final body = raw ? token.substring(1) : token;
   for (final delimiter in const ["'''", '"""', "'", '"']) {
     if (body.length >= delimiter.length * 2 &&
         body.startsWith(delimiter) &&
         body.endsWith(delimiter)) {
-      return body.substring(delimiter.length, body.length - delimiter.length);
+      final inner = body.substring(
+        delimiter.length,
+        body.length - delimiter.length,
+      );
+      return raw ? inner : _unescapeDartString(inner);
     }
   }
   return null;
+}
+
+String _unescapeDartString(String value) {
+  if (!value.contains(r'\')) return value;
+  final buffer = StringBuffer();
+  for (var i = 0; i < value.length; i++) {
+    final char = value[i];
+    if (char != r'\' || i + 1 >= value.length) {
+      buffer.write(char);
+      continue;
+    }
+    final next = value[++i];
+    switch (next) {
+      case 'n':
+        buffer.write('\n');
+      case 'r':
+        buffer.write('\r');
+      case 't':
+        buffer.write('\t');
+      case 'b':
+        buffer.write('\b');
+      case 'f':
+        buffer.write('\f');
+      case 'v':
+        buffer.write('\v');
+      case 'x' when i + 2 < value.length:
+        final code = int.tryParse(value.substring(i + 1, i + 3), radix: 16);
+        if (code != null) {
+          buffer.writeCharCode(code);
+          i += 2;
+        } else {
+          buffer.write(next);
+        }
+      case 'u' when i + 1 < value.length && value[i + 1] == '{':
+        final close = value.indexOf('}', i + 2);
+        final code =
+            close == -1
+                ? null
+                : int.tryParse(value.substring(i + 2, close), radix: 16);
+        if (code != null) {
+          buffer.writeCharCode(code);
+          i = close;
+        } else {
+          buffer.write(next);
+        }
+      case 'u' when i + 4 < value.length:
+        final code = int.tryParse(value.substring(i + 1, i + 5), radix: 16);
+        if (code != null) {
+          buffer.writeCharCode(code);
+          i += 4;
+        } else {
+          buffer.write(next);
+        }
+      default:
+        buffer.write(next);
+    }
+  }
+  return buffer.toString();
 }
 
 final class _Import {

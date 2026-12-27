@@ -478,6 +478,55 @@ abstract interface class DemoSpec { Future<int> one(); }
       );
       expect(
         check(
+          "import 'demo.native.dart' if (dart.library.io == 'other') 'other.dart';\n"
+          'class Demo implements DemoSpec {}',
+          [module],
+        ),
+        {'Demo'},
+      );
+      expect(
+        check(
+          "import 'demo.native.dart';\n"
+          'class Demo implements DemoSpec { Demo.new(); }',
+          [module],
+        ),
+        {'Demo'},
+      );
+      expect(
+        check(
+          "import 'demo.native.dart';\n"
+          'class Demo implements DemoSpec {\n'
+          '  @Marker<int>.named()\n'
+          '  Demo.named();\n'
+          '}',
+          [module],
+        ),
+        isEmpty,
+      );
+      expect(
+        check(
+          "import 'demo.native.dart';\n"
+          'class Base { factory Base() => throw 0; }\n'
+          'mixin Mix {}\n'
+          'class Demo = Base with Mix implements DemoSpec;',
+          [module],
+        ),
+        isEmpty,
+      );
+      expect(
+        check(
+          "import 'package:flutter/widgets.dart';\n"
+          'class Demo extends StatelessWidget {\n'
+          '  const Demo({super.key, this.debug = 1 < 2, required this.label});\n'
+          '  final bool debug;\n'
+          '  final String label;\n'
+          '}',
+          [view],
+        ),
+        {'Demo'},
+      );
+      expect(
+        check(
           "import 'demo.native.dart';\n"
           'class Demo implements DemoSpec {\n'
           '  @Marker<int>()\n'
@@ -653,6 +702,7 @@ abstract interface class DemoSpec { Future<int> one(); }
       for (final partUri in [
         'shadow.dart',
         'shad%6fw.dart',
+        r'shad\x6fw.dart',
         'package:app/battery/shadow.dart',
       ]) {
         write(
