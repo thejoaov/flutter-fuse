@@ -32,8 +32,11 @@ import 'package:flutter/services.dart';
 ///   `PlatformException(code: 'Error')` with their text as message. In
 ///   JavaScript builds, this also applies to strings, numbers, and booleans
 ///   thrown by Dart because both share one representation.
-/// - [List], [TypedData], and [ByteBuffer] are left as they are so throwing a
-///   Dart list or byte buffer in JavaScript does not get rewritten.
+/// - Values Dart recognizes as [List], [TypedData], or [ByteBuffer] are left
+///   as they are so throwing a Dart list or byte buffer in JavaScript does not
+///   get rewritten. JS typed arrays that Dart does not recognize as [TypedData]
+///   (such as `BigInt64Array`, `BigUint64Array`, and `Float16Array`) become
+///   `PlatformException(code: 'Error')`.
 /// - Browser errors (`DOMException`, `Error`, and other JS objects) become
 ///   `PlatformException(code: name ?? 'Error', message: message)`.
 ///

@@ -129,12 +129,19 @@ NativeModuleSet discoverNativeModules(
         );
       }
 
+      String? readPart(String uri) {
+        if (uri.contains(':')) return null;
+        final part = File(p.normalize(p.join(web.parent.path, uri)));
+        return part.existsSync() ? part.readAsStringSync() : null;
+      }
+
       final webClasses =
           web.existsSync()
               ? webImplementations(
                 web.readAsStringSync(),
                 parsed,
                 isContractImport: isContractImport,
+                readPart: readPart,
               )
               : null;
       for (final contract in parsed) {

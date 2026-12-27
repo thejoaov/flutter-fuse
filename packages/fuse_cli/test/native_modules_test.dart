@@ -454,6 +454,54 @@ abstract interface class DemoSpec { Future<int> one(); }
       );
       expect(
         check(
+          "import 'other.dart' if (dart.library.js_interop == 'true') 'demo.native.dart';\n"
+          'class Demo implements DemoSpec {}',
+          [module],
+        ),
+        {'Demo'},
+      );
+      expect(
+        check(
+          "import 'demo.native.dart' if (dart.library.js_interop == 'false') 'other.dart';\n"
+          'class Demo implements DemoSpec {}',
+          [module],
+        ),
+        {'Demo'},
+      );
+      expect(
+        check(
+          "import 'demo.native.dart';\n"
+          'class Demo implements DemoSpec { Demo.named(); }',
+          [module],
+        ),
+        isEmpty,
+      );
+      expect(
+        check(
+          "import 'demo.native.dart';\n"
+          'class Demo implements DemoSpec { Demo(int x); }',
+          [module],
+        ),
+        isEmpty,
+      );
+      expect(
+        check(
+          "import 'demo.native.dart';\n"
+          'class Demo implements DemoSpec { Demo.named(); Demo([int x = 0]); }',
+          [module],
+        ),
+        {'Demo'},
+      );
+      expect(
+        check(
+          "import 'demo.native.dart';\n"
+          'class Demo implements DemoSpec { const Demo({int x = 0}); }',
+          [module],
+        ),
+        {'Demo'},
+      );
+      expect(
+        check(
           "import 'demo.native.dart';\n"
           'final label = "\${// note\r\'text\'}";\n'
           'class const Demo() extends Base with Mix implements Other, DemoSpec;',
@@ -516,6 +564,8 @@ abstract interface class DemoSpec { Future<int> one(); }
         "import 'battery.native.dart';\n"
             'abstract class BatterySpec {}\n'
             'class Battery implements BatterySpec {}',
+        "import 'battery.native.dart';\n"
+            'class Battery implements BatterySpec { Battery.named(); }',
       ]) {
         write('lib/battery/battery.web.dart', unrelated);
         // The file may have another purpose, so iOS and Android still build,
@@ -531,6 +581,27 @@ abstract interface class DemoSpec { Future<int> one(); }
         discover,
         _fails('must declare "class Battery implements BatterySpec"'),
       );
+    });
+
+    test('ignores a web file whose part shadows the contract', () {
+      writeBattery();
+      final config = PackageConfig([
+        Package('fuse_native', Directory(p.join(root.path, 'native')).uri),
+      ]);
+      write('native/pubspec.yaml', 'name: fuse_native\nversion: 0.2.0\n');
+      write(
+        'lib/battery/battery_part.dart',
+        "part of 'battery.web.dart';\nabstract class BatterySpec {}\n",
+      );
+      write(
+        'lib/battery/battery.web.dart',
+        "import 'battery.native.dart';\n"
+            "part 'battery_part.dart';\n"
+            'class Battery implements BatterySpec {}',
+      );
+      final modules = discoverNativeModules(root, config);
+      expect(modules.warnings.single, contains('has no class Battery'));
+      expect(modules.units.single.web, isNull);
     });
 
     test('warns when only some contracts of a file are there', () {
