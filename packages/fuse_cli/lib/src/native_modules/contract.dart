@@ -326,6 +326,14 @@ Set<String> webImplementations(
           if (!keyOk) return false;
           return isPropertyAssignable(expected.item!, generic.args.last);
         }
+        if (expected.kind == ContractKind.list &&
+            (generic.head == 'Map' || isKnownSimpleType(generic.head))) {
+          return false;
+        }
+        if (expected.kind == ContractKind.map &&
+            (generic.head == 'List' || isKnownSimpleType(generic.head))) {
+          return false;
+        }
       }
       if (paramBase == 'List' || paramBase == 'Map') {
         return paramBase ==
@@ -367,6 +375,14 @@ Set<String> webImplementations(
           if (key != 'String') return false;
           return isCallbackParamAssignable(generic.args.last, target.item!);
         }
+        if (target.kind == ContractKind.list &&
+            (generic.head == 'Map' || isKnownSimpleType(generic.head))) {
+          return false;
+        }
+        if (target.kind == ContractKind.map &&
+            (generic.head == 'List' || isKnownSimpleType(generic.head))) {
+          return false;
+        }
       }
       if (paramBase == 'List' || paramBase == 'Map') {
         return paramBase == (target.kind == ContractKind.list ? 'List' : 'Map');
@@ -378,18 +394,28 @@ Set<String> webImplementations(
   }
 
   bool isEventAssignable(ContractMethod event, String rawParam) {
-    final param = normalizeType(rawParam);
-    if (param == null || param == 'dynamic' || param == 'Object?') return true;
+    final spaced = rawParam.trim();
+    final compact = normalizeType(rawParam);
+    if (compact == null || compact == 'dynamic' || compact == 'Object?') {
+      return true;
+    }
     // A typedef name (such as `typedef MaybeCb = void Function(int)?;`) may
     // already be nullable inside the alias definition.
-    final isFunctionSyntax = param.contains('Function');
-    final isKnownNonNull = param == 'Object' || param == 'Function';
+    final isFunctionSyntax = compact.contains('Function');
+    final isKnownNonNull = compact == 'Object' || compact == 'Function';
     if (!isFunctionSyntax && !isKnownNonNull) return true;
     // The wrapper always forwards a nullable callback (`void Function(...)?`).
-    if (!param.endsWith('?')) return false;
-    final fnIdx = param.indexOf('Function');
+    if (!compact.endsWith('?')) return false;
+    final fnIdx = spaced.indexOf('Function');
     if (fnIdx == -1) return true;
-    final afterFn = param.substring(fnIdx + 'Function'.length);
+    final returnType = spaced.substring(0, fnIdx).replaceAll(' ', '');
+    if (returnType.isNotEmpty &&
+        returnType != 'void' &&
+        returnType != 'Object?' &&
+        returnType != 'dynamic') {
+      return false;
+    }
+    final afterFn = spaced.substring(fnIdx + 'Function'.length);
     final open = afterFn.indexOf('(');
     final close = afterFn.lastIndexOf(')');
     if (open == -1 || close == -1 || close <= open) return true;
@@ -483,7 +509,7 @@ Set<String> webImplementations(
         }
         if (typeParts.length >= 2) {
           final fieldName = typeParts.removeLast();
-          fields[fieldName] = typeParts.join();
+          fields[fieldName] = typeParts.join(' ');
         }
       }
       i = start;
@@ -873,17 +899,35 @@ Set<String> webImplementations(
             }
           }
           if (matched && closeParen != null) {
-            // Check initializer list for `super.named(...)`.
+            // Check initializer list for `super.named(...)`, skipping map/set
+            // literals such as `: flags = const <String, int>{}, super.named()`.
             var init = closeParen;
             var inInitializer = false;
+            String? prev;
             while (init < bodyEnd - 1) {
               final cur = cList[init].text;
               if (cur == ':') {
                 inInitializer = true;
+                prev = cur;
                 init++;
                 continue;
               }
-              if (cur == ';' || cur == '{' || (!inInitializer && cur == '=')) {
+              if (cur == ';' || (!inInitializer && cur == '=')) break;
+              if (cur == '{') {
+                if (inInitializer &&
+                    const {
+                      '=',
+                      '>',
+                      'const',
+                      '(',
+                      '[',
+                      ':',
+                      ',',
+                    }.contains(prev)) {
+                  init = skipBalanced(cList, init, '{', '}');
+                  prev = '}';
+                  continue;
+                }
                 break;
               }
               if (cur == 'super' &&
@@ -896,7 +940,9 @@ Set<String> webImplementations(
               }
               if (cur == '(') {
                 init = skipBalanced(cList, init, '(', ')');
+                prev = ')';
               } else {
+                prev = cur;
                 init++;
               }
             }
@@ -1057,14 +1103,23 @@ Set<String> webImplementations(
       if (header.bodyOpen != null) {
         var init = closeParen;
         var inInitializer = false;
+        String? prev;
         while (init < list.length) {
           final cur = list[init].text;
           if (cur == ':') {
             inInitializer = true;
+            prev = cur;
             init++;
             continue;
           }
-          if (cur == ';' || cur == '{' || (!inInitializer && cur == '=')) {
+          if (cur == ';' || (!inInitializer && cur == '=')) break;
+          if (cur == '{') {
+            if (inInitializer &&
+                const {'=', '>', 'const', '(', '[', ':', ','}.contains(prev)) {
+              init = skipBalanced(list, init, '{', '}');
+              prev = '}';
+              continue;
+            }
             break;
           }
           if (cur == 'super' &&
@@ -1077,7 +1132,9 @@ Set<String> webImplementations(
           }
           if (cur == '(') {
             init = skipBalanced(list, init, '(', ')');
+            prev = ')';
           } else {
+            prev = cur;
             init++;
           }
         }
