@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.2
+
+- Do nothing on the web, without the "Root isolate not identifiable" message in the console.
+
 ## 0.2.1
 
 - Send data from Dart to widgets in Swift, Kotlin and Java with `FuseWidgetData` and the `data` option. One update reloads every widget that reads it, and `later` schedules changes with the app closed.

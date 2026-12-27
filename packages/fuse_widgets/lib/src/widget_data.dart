@@ -1,14 +1,15 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 /// Data that the app shares with widgets written in Swift or Kotlin.
 ///
 /// List the [name] in `data` of every widget that reads it, in the Fuse config.
-/// On a platform where no widget reads it, [update] and [clear] do nothing and
-/// [listen] never gets an action.
+/// On a platform where no widget reads it, such as the web, [update] and [clear]
+/// do nothing and [listen] never gets an action.
 final class FuseWidgetData {
   /// Refers to the data called [name] in the Fuse config.
   const FuseWidgetData(this.name);
@@ -97,6 +98,8 @@ final class FuseWidgetData {
     String method, [
     Map<String, Object?> arguments = const {},
   ]) async {
+    // Browsers have no home screen widgets, nor the isolates below.
+    if (kIsWeb) return null;
     // Other isolates have no binding, and send through the root isolate.
     if (RootIsolateToken.instance != null) {
       WidgetsFlutterBinding.ensureInitialized();
