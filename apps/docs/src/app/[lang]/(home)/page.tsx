@@ -1,12 +1,13 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { LiveActivity } from '@/home/live-activity';
 import { CodeFile, CodeLine } from '@/home/code';
 import { copy as copies } from '@/home/copy';
 import { Folders } from '@/home/folders';
 import { highlight } from '@/home/highlight';
 import { Install } from '@/home/install';
 import { OpeningMark } from '@/home/opening-mark';
-import { batteryDart, batteryKotlin, batterySwift, batteryUse, config, plist, plugin, streak } from '@/home/snippets';
+import { batteryDart, batteryKotlin, batterySwift, batteryUse, config, plist, plugin, streak, teaTimer } from '@/home/snippets';
 import { Stage } from '@/home/stage';
 import { Triptych } from '@/home/triptych';
 import { Widgets } from '@/home/widgets';
@@ -30,13 +31,14 @@ export default async function HomePage({ params }: PageProps<'/[lang]'>) {
   const docs = `/${lang}/docs`;
 
   const steps = config(copy.stage.camera);
-  const [yaml, dart, swift, kotlin, use, widget, pluginCode, plistCode] = [
+  const [yaml, dart, swift, kotlin, use, widget, activity, pluginCode, plistCode] = [
     highlight(steps.map((line) => line.text).join('\n'), 'yaml'),
     highlight(batteryDart, 'dart', 'light'),
     highlight(batterySwift, 'swift'),
     highlight(batteryKotlin, 'kotlin'),
     highlight(batteryUse, 'dart'),
     highlight(streak(copy.widgets.days), 'dart'),
+    highlight(teaTimer(copy.activity), 'dart'),
     highlight(plugin, 'dart', 'light'),
     highlight(plist(copy.stage.camera), 'xml', 'light'),
   ];
@@ -69,6 +71,18 @@ export default async function HomePage({ params }: PageProps<'/[lang]'>) {
         <Widgets lines={widget} copy={copy.widgets} />
         <Link href={`${docs}/widgets`} className="home-link">
           {copy.widgets.link}
+        </Link>
+      </section>
+
+      <section className="field field-activity">
+        <h2>{copy.activity.title}</h2>
+        <p className="field-text">{copy.activity.text}</p>
+        <div className="activity-example">
+          <LiveActivity copy={copy.activity} />
+          <CodeFile name="tea.dart" lines={activity} />
+        </div>
+        <Link href={`${docs}/live-activities`} className="home-link">
+          {copy.activity.link}
         </Link>
       </section>
 

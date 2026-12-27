@@ -1,0 +1,66 @@
+---
+title: Atualize e encerre uma sessão
+description: Leia as mudanças do timer nativo, respeite a dispensa do cartão e cancele avisos pendentes.
+---
+
+Se faltam 45 segundos e alguém toca em **+30 s**, o código nativo adia o prazo em 30 segundos. Quando o Flutter voltar, talvez só restem 70 segundos. Calcule o tempo restante pelo prazo salvo. Somar 30 segundos de novo contaria o toque duas vezes.
+
+## Leia ao abrir e ao retomar [#read-on-launch-and-resume]
+
+Chame `FuseLiveActivities.read(id)` no controlador da sessão ao abrir o app, ao retomar e antes de substituir o cartão. Guarde o ID junto da sessão. Use de 1 a 100 letras ASCII, algarismos, sublinhados ou hífens.
+
+| Resultado | O que fazer |
+| --- | --- |
+| `null` | Não há estado salvo para esse ID. Confira se a sessão continua aberta antes de criar o cartão. |
+| `deadline` | Salve esse prazo em UTC e `lastInteraction` junto de `revision`. Se o prazo venceu ou está ausente, pare a contagem. |
+| `action` | ID da última ação aceita. Uma gravação limpa o campo. O prazo já inclui o efeito de todos os toques aceitos. |
+| `dismissed` | Mantenha o cartão oculto nessa sessão. O aviso ainda pode tocar. |
+| `inactive` | Uma interação nova pode restaurar o cartão se a pessoa não o dispensou. |
+| `presented` | Existe um cartão no aparelho. O campo não indica se o sistema promoveu a notificação a chip. |
+
+## Substitua o cartão [#replace-the-card]
+
+Cada gravação substitui toda a apresentação. Monte o cartão com o estado nativo mais recente e os dados atuais do app. A função abaixo só atualiza uma sessão existente. Passe `build` para aplicar a mudança e `reconcile` para guardar uma alteração nativa que chegou durante a gravação.
+
+```dart title="lib/update_tea.dart"
+import 'package:flutter/services.dart';
+import 'package:fuse_live_activities/fuse_live_activities.dart';
+
+Future<void> updateTea(
+  String id,
+  LiveActivity Function(LiveSnapshot) build,
+  Future<void> Function(LiveSnapshot?) reconcile,
+) async {
+  final current = await FuseLiveActivities.read(id);
+  if (current == null) return;
+  try {
+    final saved = await FuseLiveActivities.save(
+      build(current),
+      previous: current,
+    );
+    await reconcile(saved);
+  } on PlatformException catch (error) {
+    if (error.code != 'conflict') rethrow;
+    await reconcile(await FuseLiveActivities.read(id));
+  }
+}
+```
+
+Se a revisão mudar entre a leitura e a gravação, `conflict` protege a ação mais recente. Depois de reconciliar, reaplique apenas as mudanças que ainda fazem sentido para a sessão ativa. Para outros erros de plataforma, leia de novo antes de tentar outra vez. Se o primeiro pedido ao ActivityKit falhar, ainda é possível salvar um aviso com `visible: false`.
+
+## Separe o cartão do aviso [#separate-the-card-from-the-alert]
+
+| Resultado | `visible` | `reminder` |
+| --- | --- | --- |
+| Cartão e aviso | `true` | Mensagem |
+| Só cartão | `true` | Omita |
+| Só aviso | `false` | Mensagem |
+| Nenhum dos dois, mantendo os dados | `false` | Omita |
+
+O aviso exige um prazo. **Pular** remove o prazo e cancela o aviso. Dispensar o cartão mantém o aviso. O Android suprime o aviso enquanto uma Activity do app está em primeiro plano. No iOS, confira a política do delegate de `UNUserNotificationCenter` em primeiro plano para identificadores que começam com `fuse.live.`. Evite agendar outra notificação em Dart.
+
+## Trate a inatividade e limpe a sessão [#handle-inactivity-and-cleanup]
+
+`hideAt` soma `inactivity` ao horário mais recente entre `lastInteraction` e `deadline`. Com uma interação às 10h, prazo às 10h03 e dez minutos de inatividade, a meta é 10h13. Preserve a última interação quando atualizar os dados em segundo plano.
+
+Ao encerrar ou substituir uma sessão ou trocar de conta, chame `await FuseLiveActivities.end(id)`. A chamada remove o cartão, os avisos pendentes e entregues e os dados salvos. Use um ID novo na próxima sessão.

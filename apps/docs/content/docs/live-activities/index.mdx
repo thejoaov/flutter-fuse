@@ -1,0 +1,106 @@
+---
+title: Add a Live Activity
+description: Show a countdown on the lock screen and let people add time or skip it while Flutter is in the background.
+---
+
+A cup of green tea takes three minutes to steep. Start the timer in Flutter, lock the phone and add 30 seconds from the card. [`fuse_live_activities`](https://pub.dev/packages/fuse_live_activities) updates the countdown and reschedules the local alert. The phone can do both offline.
+
+## Install the package
+
+Start with an app that [uses Fuse](../quick-start.mdx). If you maintain the native folders by hand, [prepare the app](../existing-app.mdx) before the first prebuild.
+
+```sh
+flutter pub add 'fuse_live_activities@^0.2.0'
+```
+
+Keep your app identifiers. Pick a URL scheme that the app handles and an App Group that belongs to your Apple developer team.
+
+```yaml title="fuse.yaml"
+scheme: tea
+android:
+  package: dev.example.tea
+ios:
+  bundleIdentifier: dev.example.tea
+  deploymentTarget: "15.0"
+plugins:
+  - name: fuse_live_activities
+    options:
+      appGroup: group.dev.example.tea
+```
+
+If you already have home screen widgets, [share their extension](./native.mdx#share-an-extension) before running the next command.
+
+```sh
+dart run fuse_cli prebuild
+```
+
+On iOS, Fuse adds `NSSupportsLiveActivities`, creates the `FuseLive` extension and gives both targets access to the App Group. For a device build, [sign both targets](../widgets/signing.mdx). In this example the extension ID is `dev.example.tea.FuseLive`. Android merges the receiver and notification permissions from the plugin manifest.
+
+## Start a timer
+
+Call `startTea` from a button. Give each infusion its own ID and store it with the session. Reopening the same session reads the existing deadline.
+
+```dart title="lib/tea.dart"
+import 'package:fuse_live_activities/fuse_live_activities.dart';
+
+Future<LiveSnapshot> startTea(String id) async {
+  final saved = await FuseLiveActivities.read(id);
+  if (saved != null) return saved;
+
+  final access = await FuseLiveActivities.requestNotifications();
+  final now = DateTime.now();
+  return FuseLiveActivities.save(LiveActivity(
+    id: id,
+    title: 'Green tea',
+    link: Uri.parse('tea://session/$id'),
+    compact: '80°C',
+    layout: const LiveBlock.column([
+      LiveBlock.row([
+        LiveBlock.icon('cup.and.saucer', fallback: '🍵'),
+        LiveBlock.metric('Water', '80°C'),
+        LiveBlock.countdown(),
+      ]),
+      LiveBlock.subtitle('Infusion 1 of 2'),
+      LiveBlock.progress(0.5),
+    ]),
+    deadline: now.add(const Duration(minutes: 3)),
+    lastInteraction: now,
+    inactivity: const Duration(minutes: 10),
+    reminder: access.alerts ? 'Tea is ready' : null,
+    actions: const [
+      LiveAction.extend('extra', '+30 s', Duration(seconds: 30)),
+      LiveAction.skip('skip', 'Skip'),
+    ],
+  ));
+}
+```
+
+The system renders the countdown from `deadline`. You only need to save when the content changes. Route `tea://session/…` to the existing session. Check the account and session ID before opening it. Keep personal information and credentials out of lock screen content and links.
+
+## Check device support
+
+Use `await FuseLiveActivities.availability()` to check capabilities without a prompt. Call `requestNotifications()` after a user gesture to ask for notification permission. It returns the same four flags.
+
+| Field | Meaning |
+| --- | --- |
+| `cards` | The system allows Live Activities or the Android card channel. |
+| `alerts` | Local timer alerts are allowed. |
+| `actions` | The card supports interactive timer buttons. |
+| `promotion` | Android allows the app to request a Live Update. The system decides whether a chip appears. |
+
+An iOS 15 app can use alerts. The card appears from iOS 16.1 and buttons from iOS 17. Android requires `minSdk` 24 and `compileSdk` 36 or later. Devices without promotion support keep the ongoing notification when allowed.
+
+## Try the example
+
+In a checkout of the [Fuse repository](https://github.com/thejoaov/flutter-fuse/tree/main/packages/fuse_live_activities/example), run the following from the repository root. The script creates a temporary app and starts Flutter on a connected device.
+
+```sh
+sh packages/fuse_live_activities/example/run.sh
+```
+
+1. Tap **Allow notifications** and grant permission. Then tap **Start 3 minutes**.
+2. Leave the app and tap **+30 s** on the card. Return and tap **Read native state**. The deadline should be 30 seconds later.
+3. On Android, turn on **Android custom layout** and tap **Apply without restarting**. Expand the notification to see the new layout with the same deadline.
+4. Tap **Skip** on the card. Check that **Deadline** now shows a dash in the app. Tap **End session** to clear the data.
+
+Continue with [session updates](./sessions.mdx) or [native layouts](./native.mdx).

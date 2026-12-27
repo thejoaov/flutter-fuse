@@ -83,3 +83,27 @@ export const plist = (camera: string) => `
 <key>NSCameraUsageDescription</key>
 <string>${camera}</string>
 `;
+
+export const teaTimer = ({ tea, skip }: { tea: string; skip: string }) => `
+const brew = Duration(minutes: 3);
+final tea = LiveActivity(
+  id: 'tea',
+  title: '${tea}',
+  link: Uri.parse('tea://session/tea'),
+  compact: '80°C',
+  deadline: DateTime.now().add(brew),
+  layout: const LiveBlock.row([
+    LiveBlock.text('80°C'),
+    LiveBlock.countdown(),
+  ]),
+  actions: const [
+    LiveAction.extend(
+      'extra', '+30 s',
+      Duration(seconds: 30),
+    ),
+    LiveAction.skip('skip', '${skip}'),
+  ],
+);
+
+await FuseLiveActivities.save(tea);
+`;

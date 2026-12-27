@@ -1,0 +1,66 @@
+---
+title: Update and end a session
+description: Read native timer changes, preserve dismissals and cancel pending reminders.
+---
+
+If the timer has 45 seconds left and someone taps **+30 s**, the native code moves the deadline forward by 30 seconds. When Flutter resumes, it may already be down to 70 seconds. Use the saved deadline to calculate what remains. Adding 30 seconds again would count the tap twice.
+
+## Read on launch and resume
+
+Call `FuseLiveActivities.read(id)` from the app’s session controller on launch, on resume and before replacing the card. Keep the ID with the session. Use 1 to 100 ASCII letters, digits, underscores or hyphens.
+
+| Result | What to do |
+| --- | --- |
+| `null` | There is no saved state for this ID. Check that the session is still open before creating a card. |
+| `deadline` | Store this UTC timestamp and `lastInteraction` with the `revision`. A missing or elapsed deadline stops the countdown. |
+| `action` | The latest accepted action ID. A save clears this field. Multiple taps are already reflected in the deadline. |
+| `dismissed` | Keep the card hidden for this session. A reminder can still fire. |
+| `inactive` | A new interaction can restore the card if the user has not dismissed it. |
+| `presented` | A card exists on the device. This field does not indicate chip promotion. |
+
+## Replace the card
+
+Each save replaces the whole presentation. Build it from the latest snapshot and the app’s current data. The example below only updates an existing session. The caller supplies `build` to apply the change and `reconcile` to persist a concurrent native edit.
+
+```dart title="lib/update_tea.dart"
+import 'package:flutter/services.dart';
+import 'package:fuse_live_activities/fuse_live_activities.dart';
+
+Future<void> updateTea(
+  String id,
+  LiveActivity Function(LiveSnapshot) build,
+  Future<void> Function(LiveSnapshot?) reconcile,
+) async {
+  final current = await FuseLiveActivities.read(id);
+  if (current == null) return;
+  try {
+    final saved = await FuseLiveActivities.save(
+      build(current),
+      previous: current,
+    );
+    await reconcile(saved);
+  } on PlatformException catch (error) {
+    if (error.code != 'conflict') rethrow;
+    await reconcile(await FuseLiveActivities.read(id));
+  }
+}
+```
+
+If the revision changes between reading and saving, `conflict` protects the newer action. After reconciling, reapply only edits that still make sense for the active session. On other platform errors, read again before retrying. If the initial ActivityKit request fails, you can still save an alert with `visible: false`.
+
+## Separate the card from the alert
+
+| Desired result | `visible` | `reminder` |
+| --- | --- | --- |
+| Card and alert | `true` | Message |
+| Card only | `true` | Omit |
+| Alert only | `false` | Message |
+| Neither, keep state | `false` | Omit |
+
+A reminder requires a deadline. **Skip** clears the deadline and cancels the alert. Dismissing the card keeps the alert. Android suppresses it while an app activity is resumed. On iOS, check the foreground policy of your `UNUserNotificationCenter` delegate for identifiers beginning with `fuse.live.`. Avoid scheduling a second notification in Dart.
+
+## Handle inactivity and cleanup
+
+`hideAt` adds `inactivity` to the later of `lastInteraction` and `deadline`. With an interaction at 10:00, a deadline at 10:03 and ten minutes of inactivity, the target is 10:13. Preserve the last interaction when refreshing data in the background.
+
+When the session ends, the account changes or a new session replaces it, call `await FuseLiveActivities.end(id)`. This removes the card, pending and delivered alerts, and saved state. Use a fresh ID for the next session.

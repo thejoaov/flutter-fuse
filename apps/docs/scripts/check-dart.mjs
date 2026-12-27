@@ -14,7 +14,7 @@ const write = (file, text) => {
 };
 const run = (command, ...args) => execFileSync(command, args, { cwd: app, stdio: 'inherit' });
 
-const names = ['fuse_cli', 'fuse_native', 'fuse_plugin_sdk', 'fuse_widgets'];
+const names = ['fuse_cli', 'fuse_live_activities', 'fuse_native', 'fuse_plugin_sdk', 'fuse_widgets'];
 const paths = names.map((name) => `  ${name}:\n    path: ${join(packages, name)}\n`).join('');
 write(
   'pubspec.yaml',

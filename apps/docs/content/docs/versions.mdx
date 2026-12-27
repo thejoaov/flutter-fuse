@@ -18,8 +18,9 @@ Move all of them together when you change the minor:
 
 ```yaml title="pubspec.yaml"
 dependencies:
+  fuse_live_activities: ^0.2.0
   fuse_native: ^0.2.0
-  fuse_widgets: ^0.2.0
+  fuse_widgets: ^0.2.2
 dev_dependencies:
   fuse_cli: ^0.2.0
 ```
@@ -38,9 +39,11 @@ On Android, widgets [drawn in Flutter](./widgets/flutter.mdx) leave the home scr
 
 Fuse is tested with Flutter 3.47 and 3.50, and warns when you use another one. `fuse_widgets` and `fuse_native` need Flutter 3.29 or later.
 
+[`fuse_live_activities`](./live-activities/index.mdx) 0.2.0 requires Flutter 3.29 or later, iOS 15 and Android `minSdk` 24 and `compileSdk` 36 or later. To [share an extension](./live-activities/native.mdx#share-an-extension), use `fuse_widgets` 0.2.2.
+
 ## Changes in each version
 
-Each package has its own releases on [GitHub](https://github.com/thejoaov/flutter-fuse/releases) and a changelog on pub.dev: [`fuse_cli`](https://pub.dev/packages/fuse_cli/changelog), [`fuse_widgets`](https://pub.dev/packages/fuse_widgets/changelog), [`fuse_native`](https://pub.dev/packages/fuse_native/changelog) and [`fuse_plugin_sdk`](https://pub.dev/packages/fuse_plugin_sdk/changelog).
+Each package has its own releases on [GitHub](https://github.com/thejoaov/flutter-fuse/releases) and a changelog on pub.dev: [`fuse_cli`](https://pub.dev/packages/fuse_cli/changelog), [`fuse_widgets`](https://pub.dev/packages/fuse_widgets/changelog), [`fuse_live_activities`](https://pub.dev/packages/fuse_live_activities/changelog), [`fuse_native`](https://pub.dev/packages/fuse_native/changelog) and [`fuse_plugin_sdk`](https://pub.dev/packages/fuse_plugin_sdk/changelog).
 
 ## Use a local checkout
 

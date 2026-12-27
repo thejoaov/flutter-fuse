@@ -33,6 +33,7 @@ Prebuild replaces the native projects you already have. If yours has native chan
 
 - [Configure both platforms](https://thejoaov.github.io/flutter-fuse/en/docs/configuration/) in one file: name, icon, splash, permissions, links and build settings.
 - [Add home screen widgets](https://thejoaov.github.io/flutter-fuse/en/docs/widgets/) drawn in Flutter, or written in Swift and Kotlin.
+- [Add Live Activities](https://thejoaov.github.io/flutter-fuse/en/docs/live-activities/) with local timers and actions on the lock screen.
 - [Call Swift and Kotlin](https://thejoaov.github.io/flutter-fuse/en/docs/native-modules/) from files next to your Dart code, with a [web version](https://thejoaov.github.io/flutter-fuse/en/docs/native-modules/web/) in Dart.
 - [Change any native file](https://thejoaov.github.io/flutter-fuse/en/docs/plugins/) with a Dart plugin.
 
@@ -52,6 +53,7 @@ Packages of the same minor version work together. See [Versions and compatibilit
 
 - [Camera](examples/camera), with a config plugin.
 - [Widgets](examples/widgets), drawn in Flutter.
+- [Tea timer](packages/fuse_live_activities/example), with a Live Activity and both Android layouts.
 - [Native modules](examples/native_modules), with a function and a view, on iOS, Android and the web.
 
 ## Local development

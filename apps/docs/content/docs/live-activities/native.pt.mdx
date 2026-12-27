@@ -1,0 +1,70 @@
+---
+title: Interfaces nativas
+description: Compartilhe uma extensão do WidgetKit, use SwiftUI ou RemoteViews e escolha quando pedir promoção no Android.
+---
+
+O [timer de chá](./index.mdx) descreve o conteúdo em Dart. Cada plataforma usa controles nativos. Você pode substituir a interface de uma delas e manter a outra.
+
+## Componha em Dart [#compose-in-dart]
+
+| Entrada | Resultado |
+| --- | --- |
+| `title` e `compact` | Título principal e texto curto para quando o timer estiver parado. |
+| `LiveBlock.row` e `column` | Grupos de blocos. A interface padrão do Android os reúne em um resumo. |
+| `text`, `subtitle` e `metric` | Texto, subtítulo ou rótulo com valor. |
+| `icon` | SF Symbol no iOS e texto alternativo no Android. |
+| `progress` e `countdown` | Uma fração de 0 a 1 e um relógio que usa o prazo da sessão. |
+
+Use até quatro níveis contando a raiz e duas ações de timer com IDs distintos. A requisição serializada pode ocupar até 3.200 bytes em UTF-8. As duas interfaces podem ler campos de texto adicionais em `data`. Os horários no estado serializado usam milissegundos desde a época Unix.
+
+## Compartilhe uma extensão [#share-an-extension]
+
+Se o `fuse_widgets` já gera [um bundle compartilhado](../widgets/native.mdx#put-the-ios-widgets-in-one-extension), reutilize o nome e o App Group. Liste `fuse_live_activities` **antes** de `fuse_widgets` porque o Fuse aplica as alterações nativas na ordem inversa. Mantenha os widgets existentes na lista.
+
+```yaml title="fuse.yaml"
+plugins:
+  - name: fuse_live_activities
+    options:
+      appGroup: group.dev.example.tea
+      iosBundle: HomeWidgets
+  - name: fuse_widgets
+    options:
+      appGroup: group.dev.example.tea
+      iosBundle: HomeWidgets
+      widgets:
+        - name: Streak
+          ios: lib/streak/streak_widget.dart
+```
+
+Use o bundle e os entitlements gerados pelo `fuse_widgets` 0.2.2. O Fuse não consegue ampliar automaticamente um bundle com `@main` escrito à mão. Rode `dart run fuse_cli prebuild` depois de mudar a configuração. Confira se `ios/HomeWidgets/HomeWidgets.swift` tem uma entrada por widget e uma única chamada a `FuseLiveWidget()` protegida pela verificação do iOS 16.1.
+
+## Use SwiftUI [#supply-swiftui]
+
+Copie [Presentation.swift](https://github.com/thejoaov/flutter-fuse/blob/fuse_live_activities-v0.2.0/packages/fuse_live_activities/lib/src/ios/Presentation.swift) para `lib/Tea.swift`. Adicione `ios: lib/Tea.swift` em `options` do plugin de atividades e rode o prebuild. Mantenha `struct FuseLiveWidget: Widget` sem `@main`.
+
+Leia `context.state` em `ActivityConfiguration(for: FuseLiveAttributes.self)`. Defina `widgetURL` na tela bloqueada e na Dynamic Island. No iOS 17 ou posterior, passe `FuseLiveIntent(state.id, revision, action.id)` a cada botão. Use a revisão exibida no cartão para impedir que um toque antigo altere um timer mais recente.
+
+A partir do iOS 16.2, oculte os dados da sessão quando `context.isStale` for verdadeiro. Confira também `state.inactive` a cada renderização. O WidgetKit controla o momento da atualização. A contagem pode chegar a zero antes da troca dos botões ou do texto compacto. Se uma atividade autorizada desaparecer enquanto o app estiver suspenso, o plugin considera a ausência uma dispensa na próxima leitura.
+
+## Escolha a interface do Android [#choose-an-android-layout]
+
+`AndroidLiveMode.standard` usa uma notificação em andamento com `BigTextStyle`. A partir da API 36, solicita a [promoção para Live Update](https://developer.android.com/develop/ui/views/notifications/live-update). O chip pode desaparecer e a notificação continuar na bandeja.
+
+Defina `androidMode: AndroidLiveMode.custom` em `LiveActivity` para usar RemoteViews sem promoção. Para criar sua própria versão expandida, adicione também `android: lib/FuseLiveRenderer.kt` às opções do plugin e rode o prebuild. O plugin continua responsável pela versão recolhida, pelo toque no cartão e pelos botões de ação.
+
+```kotlin title="lib/FuseLiveRenderer.kt"
+package com.fuse.live
+
+import android.content.Context
+import android.widget.RemoteViews
+import org.json.JSONObject
+
+object FuseLiveRenderer {
+    @JvmStatic fun render(context: Context, state: JSONObject): RemoteViews =
+        RemoteViews(context.packageName, android.R.layout.simple_list_item_1).apply {
+            setTextViewText(android.R.id.text1, state.getString("title"))
+        }
+}
+```
+
+O Android usa alarmes inexatos. A economia de energia pode atrasar o aviso e a volta ao texto compacto. Após reiniciar o aparelho ou forçar a parada do app, [reconcilie a sessão](./sessions.mdx) ao abrir o app e salve o timer se ainda estiver em andamento.
