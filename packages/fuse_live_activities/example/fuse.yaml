@@ -1,0 +1,11 @@
+name: Live Demo
+scheme: livedemo
+android:
+  package: dev.fuse.live
+ios:
+  bundleIdentifier: dev.fuse.live
+  deploymentTarget: "15.0"
+plugins:
+  - name: fuse_live_activities
+    options:
+      appGroup: group.dev.fuse.live

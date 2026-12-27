@@ -42,6 +42,7 @@ Prebuild replaces the native projects you already have. If yours has native chan
 | --- | --- |
 | [`fuse_cli`](packages/fuse_cli) | Generates the native projects. |
 | [`fuse_widgets`](packages/fuse_widgets) | Home screen widgets. |
+| [`fuse_live_activities`](packages/fuse_live_activities) | Local Live Activities and Android Live Updates. |
 | [`fuse_native`](packages/fuse_native) | Swift and Kotlin next to your Dart code. |
 | [`fuse_plugin_sdk`](packages/fuse_plugin_sdk) | The API for config plugins. |
 

@@ -6,6 +6,7 @@ workspace:
   - packages/fuse_plugin_sdk
   - packages/fuse_cli
   - packages/fuse_widgets
+  - packages/fuse_live_activities
   - packages/fuse_native
 dev_dependencies:
   lints: ^5.1.1

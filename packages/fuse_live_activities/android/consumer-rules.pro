@@ -1,0 +1,1 @@
+-keep class com.fuse.live.FuseLiveRenderer { public *; }
