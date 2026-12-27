@@ -1,0 +1,24 @@
+group = "com.fuse.live"
+version = "1.0"
+
+apply plugin: "com.android.library"
+
+android {
+    namespace = "com.fuse.live"
+    compileSdk = 36
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_11
+        targetCompatibility = JavaVersion.VERSION_11
+    }
+
+    defaultConfig {
+        minSdk = 24
+        consumerProguardFiles "consumer-rules.pro"
+    }
+}
+dependencies {
+    implementation "androidx.core:core:1.17.0"
+    testImplementation "junit:junit:4.13.2"
+    testImplementation "org.json:json:20250517"
+}

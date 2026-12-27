@@ -18,3 +18,12 @@ for tests in "$root"/packages/*/test; do
     "$dart" test
   fi
 done
+
+# Exercise the same reducer used by LiveActivityIntent without an iOS runtime.
+if command -v swiftc >/dev/null 2>&1; then
+  cd "$root/packages/fuse_live_activities"
+  mkdir -p build
+  swiftc ios/fuse_live_activities/Sources/fuse_live_activities/Model.swift \
+    test/main.swift -o build/live_state_test
+  ./build/live_state_test
+fi

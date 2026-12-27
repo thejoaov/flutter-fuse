@@ -1,0 +1,5 @@
+<Chronometer xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/fuse_live_clock"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:textAppearance="@android:style/TextAppearance.Material.Notification.Title" />
