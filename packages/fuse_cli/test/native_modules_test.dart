@@ -709,6 +709,14 @@ abstract interface class DemoSpec { Future<int> one(); }
         ),
         {'Demo'},
       );
+      expect(
+        check(
+          "import 'package:flutter/widgets.dart';\n"
+          'class const Demo({required final String _label}) extends StatelessWidget;',
+          [view],
+        ),
+        {'Demo'},
+      );
     });
 
     test('ignores an existing web file that does not match the contract', () {
@@ -789,6 +797,46 @@ abstract interface class DemoSpec { Future<int> one(); }
         "import 'battery.native.dart';\npart 'battery_impl.dart';\n",
       );
       expect(describeNativeModules(discover()), 'Battery (iOS, Android, web)');
+    });
+
+    test('follows re-exports and imported widget base classes', () {
+      writeBattery();
+      write('lib/battery/barrel.dart', "export 'battery.native.dart';\n");
+      write(
+        'lib/battery/battery.web.dart',
+        "import 'barrel.dart';\nclass Battery implements BatterySpec {}",
+      );
+      writePlayer();
+      write(
+        'lib/player/widget_barrel.dart',
+        "export 'package:flutter/widgets.dart';\n",
+      );
+      write(
+        'lib/player/base_view.dart',
+        "import 'widget_barrel.dart';\n"
+            'abstract class BasePlayer extends StatelessWidget {}\n',
+      );
+      write(
+        'lib/player/player.web.dart',
+        "import 'base_view.dart';\n"
+            'class Player extends BasePlayer {\n'
+            '  const Player({\n'
+            '    super.key,\n'
+            '    required this.context,\n'
+            '    this.in_,\n'
+            '    this.onEnded,\n'
+            '    this.event,\n'
+            '  });\n'
+            '  final String context;\n'
+            '  final List<double>? in_;\n'
+            '  final void Function(int)? onEnded;\n'
+            '  final void Function()? event;\n'
+            '}',
+      );
+      expect(
+        describeNativeModules(discover()),
+        'Battery (iOS, Android, web), Player (iOS, Android, web)',
+      );
     });
 
     test('warns when only some contracts of a file are there', () {

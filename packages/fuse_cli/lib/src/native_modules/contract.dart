@@ -156,16 +156,14 @@ Set<String> webImplementations(
   required bool Function(String uri) isContractImport,
   PartResolver? readPart,
   Uri? sourceUri,
+  Uri? contractUri,
 }) {
   final list = contracts.toList();
   if (list.isEmpty) return const {};
   final tokens = _ContractParser(source, '')._tokens;
-  final contractImports = <_Import>[];
-  final widgetImports = <_Import>[];
-  final classes = <_ClassHeader>[];
-  final localTypes = <String>{};
-  final seenParts = <String>{};
+  final libraryCache = <String, _LibraryInfo>{};
   final rootUri = sourceUri ?? Uri.file('/');
+  final canonicalContractUri = contractUri?.toString();
 
   int skipBalanced(List<_Token> list, int start, String open, String close) {
     var depth = 0;
@@ -255,8 +253,9 @@ Set<String> webImplementations(
     List<_Token> list,
     int openParen,
     int closeParen,
-    Set<String> expectedNamed,
-  ) {
+    Set<String> expectedNamed, {
+    bool isPrimary = false,
+  }) {
     String? group;
     var depth = 0;
     var isRequired = false;
@@ -314,9 +313,10 @@ Set<String> webImplementations(
               isRequired = true;
             } else if (text == 'this' || text == 'super') {
               isFieldFormal = true;
+            } else if (text == 'final' || text == 'var') {
+              // Primary constructors declare private named fields with final/var.
+              if (isPrimary) isFieldFormal = true;
             } else if (text != '.' &&
-                text != 'final' &&
-                text != 'var' &&
                 text != 'covariant' &&
                 text != '?' &&
                 text != '@') {
@@ -334,6 +334,7 @@ Set<String> webImplementations(
   bool hasCallableConstructor(
     _ClassHeader header,
     NativeContract contract,
+    List<_ClassHeader> scopeClasses,
     Set<String> visiting, {
     bool generativeOnly = false,
   }) {
@@ -352,12 +353,15 @@ Set<String> webImplementations(
               .firstOrNull;
       if (base != null) {
         final target =
-            classes.where((item) => item.name == base.typeName).firstOrNull;
+            scopeClasses
+                .where((item) => item.name == base.typeName)
+                .firstOrNull;
         if (target != null) {
           // Mixin applications only forward generative constructors.
           return hasCallableConstructor(
             target,
             contract,
+            scopeClasses,
             visiting,
             generativeOnly: true,
           );
@@ -377,6 +381,7 @@ Set<String> webImplementations(
               header.primaryOpen!,
               header.primaryClose!,
               expectedNamed,
+              isPrimary: true,
             )
             : !hasRequiredParameter(
               list,
@@ -495,8 +500,8 @@ Set<String> webImplementations(
     return hasMatching;
   }
 
-  _Import? parseImport(int start) {
-    final first = readUri(tokens, start + 1);
+  _Import? parseDirective(List<_Token> fileTokens, int start) {
+    final first = readUri(fileTokens, start + 1);
     if (first == null) return null;
     var uri = first.value;
     var cursor = first.end;
@@ -533,21 +538,21 @@ Set<String> webImplementations(
       return null;
     }
 
-    while (cursor < tokens.length) {
-      final current = tokens[cursor].text;
+    while (cursor < fileTokens.length) {
+      final current = fileTokens[cursor].text;
       if (current.isEmpty || current == ';') break;
       if (current == 'if') {
         cursor++;
         final condition = <String>[];
-        if (cursor < tokens.length && tokens[cursor].text == '(') {
-          final end = skipBalanced(tokens, cursor, '(', ')');
+        if (cursor < fileTokens.length && fileTokens[cursor].text == '(') {
+          final end = skipBalanced(fileTokens, cursor, '(', ')');
           for (var i = cursor + 1; i < end - 1; i++) {
-            condition.add(tokens[i].text);
+            condition.add(fileTokens[i].text);
           }
           cursor = end;
         }
         String? branchUri;
-        final branch = readUri(tokens, cursor);
+        final branch = readUri(fileTokens, cursor);
         if (branch != null) {
           branchUri = branch.value;
           cursor = branch.end;
@@ -566,16 +571,16 @@ Set<String> webImplementations(
         cursor++;
       } else if (current == 'as') {
         cursor++;
-        if (cursor < tokens.length && tokens[cursor].text.isNotEmpty) {
-          prefix = tokens[cursor].text;
+        if (cursor < fileTokens.length && fileTokens[cursor].text.isNotEmpty) {
+          prefix = fileTokens[cursor].text;
           cursor++;
         }
       } else if (current == 'show' || current == 'hide') {
         final isShow = current == 'show';
         final names = <String>{};
         cursor++;
-        while (cursor < tokens.length) {
-          final item = tokens[cursor].text;
+        while (cursor < fileTokens.length) {
+          final item = fileTokens[cursor].text;
           if (item.isEmpty || item == ';' || item == 'show' || item == 'hide') {
             break;
           }
@@ -602,195 +607,300 @@ Set<String> webImplementations(
       uri == 'package:material_ui/material_ui.dart' ||
       uri == 'package:cupertino_ui/cupertino_ui.dart';
 
-  void scanTokens(
-    List<_Token> fileTokens,
-    Uri fileUri, {
-    required bool isPart,
-  }) {
-    var braceDepth = 0;
-    for (var index = 0; index < fileTokens.length; index++) {
-      final text = fileTokens[index].text;
-      if (text == '{') {
-        braceDepth++;
-        continue;
-      }
-      if (text == '}') {
-        if (braceDepth > 0) braceDepth--;
-        continue;
-      }
-      if (braceDepth != 0) continue;
-      if (!isPart && text == 'import') {
-        final parsed = parseImport(index);
-        if (parsed != null) {
-          if (isContractImport(parsed.uri)) contractImports.add(parsed);
-          if (isWidgetUri(parsed.uri)) widgetImports.add(parsed);
-        }
-        continue;
-      }
-      if (text == 'part' &&
-          index + 1 < fileTokens.length &&
-          fileTokens[index + 1].text != 'of') {
-        final partUri = readUri(fileTokens, index + 1);
-        if (partUri != null && readPart != null) {
-          final resolved = readPart(partUri.value, fileUri);
-          if (resolved != null && seenParts.add(resolved.uri.toString())) {
-            scanTokens(
-              _ContractParser(resolved.content, '')._tokens,
-              resolved.uri,
-              isPart: true,
-            );
-          }
-          index = partUri.end - 1;
-        }
-        continue;
-      }
-      if (_recordLocalType(fileTokens, index, localTypes) && text != 'class') {
-        continue;
-      }
-      if (text != 'class') continue;
-      final isAbstract = isAbstractClass(fileTokens, index);
-      // A class can have a constant primary constructor.
-      var cursor =
-          index + 1 < fileTokens.length && fileTokens[index + 1].text == 'const'
-              ? index + 2
-              : index + 1;
-      if (cursor >= fileTokens.length) break;
-      final name = fileTokens[cursor].text;
-      if (name.isEmpty) continue;
-      localTypes.add(name);
-      cursor++;
+  _LibraryInfo parseLibrary(List<_Token> rootTokens, Uri libraryUri) {
+    final imports = <_Import>[];
+    final exports = <_Import>[];
+    final classes = <_ClassHeader>[];
+    final localTypes = <String>{};
+    final seenParts = <String>{};
 
-      final supers = <_SuperRef>[];
-      String? clause;
-      var expectType = false;
-      var isMixinApp = false;
-      bool? primaryUnnamed;
-      int? primaryOpen;
-      int? primaryClose;
-      int? bodyOpen;
-      while (cursor < fileTokens.length) {
-        final current = fileTokens[cursor].text;
-        if (current.isEmpty || current == '{' || current == ';') {
-          if (current == '{') bodyOpen = cursor;
-          break;
+    void scanTokens(
+      List<_Token> fileTokens,
+      Uri fileUri, {
+      required bool isPart,
+    }) {
+      var braceDepth = 0;
+      for (var index = 0; index < fileTokens.length; index++) {
+        final text = fileTokens[index].text;
+        if (text == '{') {
+          braceDepth++;
+          continue;
         }
-        if (current == '.' &&
-            clause == null &&
-            cursor + 1 < fileTokens.length &&
-            fileTokens[cursor + 1].text.isNotEmpty) {
-          primaryUnnamed = fileTokens[cursor + 1].text == 'new';
-          cursor += 2;
-        } else if (current == '(') {
-          final end = skipBalanced(fileTokens, cursor, '(', ')');
-          if (clause == null) {
-            primaryUnnamed ??= true;
-            if (primaryUnnamed) {
-              primaryOpen = cursor;
-              primaryClose = end;
+        if (text == '}') {
+          if (braceDepth > 0) braceDepth--;
+          continue;
+        }
+        if (braceDepth != 0) continue;
+        if (!isPart && (text == 'import' || text == 'export')) {
+          final parsed = parseDirective(fileTokens, index);
+          if (parsed != null) {
+            if (text == 'import') {
+              imports.add(parsed);
+            } else {
+              exports.add(parsed);
             }
           }
-          cursor = end;
-        } else if (current == '<') {
-          cursor = skipBalanced(fileTokens, cursor, '<', '>');
-        } else if (current == '[') {
-          cursor = skipBalanced(fileTokens, cursor, '[', ']');
-        } else if (current == 'extends' ||
-            current == 'with' ||
-            current == 'implements') {
-          clause = current;
-          expectType = true;
-          cursor++;
-        } else if (current == '=') {
-          clause = 'extends';
-          expectType = true;
-          isMixinApp = true;
-          cursor++;
-        } else if (current == ',') {
-          expectType = true;
-          cursor++;
-        } else if (expectType && clause != null) {
-          String? qualifier;
-          var typeName = current;
-          if (cursor + 2 < fileTokens.length &&
-              fileTokens[cursor + 1].text == '.') {
-            qualifier = current;
+          continue;
+        }
+        if (text == 'part' &&
+            index + 1 < fileTokens.length &&
+            fileTokens[index + 1].text != 'of') {
+          final partUri = readUri(fileTokens, index + 1);
+          if (partUri != null && readPart != null) {
+            final resolved = readPart(partUri.value, fileUri);
+            if (resolved != null && seenParts.add(resolved.uri.toString())) {
+              scanTokens(
+                _ContractParser(resolved.content, '')._tokens,
+                resolved.uri,
+                isPart: true,
+              );
+            }
+            index = partUri.end - 1;
+          }
+          continue;
+        }
+        if (_recordLocalType(fileTokens, index, localTypes) &&
+            text != 'class') {
+          continue;
+        }
+        if (text != 'class') continue;
+        final isAbstract = isAbstractClass(fileTokens, index);
+        // A class can have a constant primary constructor.
+        var cursor =
+            index + 1 < fileTokens.length &&
+                    fileTokens[index + 1].text == 'const'
+                ? index + 2
+                : index + 1;
+        if (cursor >= fileTokens.length) break;
+        final name = fileTokens[cursor].text;
+        if (name.isEmpty) continue;
+        localTypes.add(name);
+        cursor++;
+
+        final supers = <_SuperRef>[];
+        String? clause;
+        var expectType = false;
+        var isMixinApp = false;
+        bool? primaryUnnamed;
+        int? primaryOpen;
+        int? primaryClose;
+        int? bodyOpen;
+        while (cursor < fileTokens.length) {
+          final current = fileTokens[cursor].text;
+          if (current.isEmpty || current == '{' || current == ';') {
+            if (current == '{') bodyOpen = cursor;
+            break;
+          }
+          if (current == '.' &&
+              clause == null &&
+              cursor + 1 < fileTokens.length &&
+              fileTokens[cursor + 1].text.isNotEmpty) {
+            primaryUnnamed = fileTokens[cursor + 1].text == 'new';
             cursor += 2;
-            typeName = fileTokens[cursor].text;
-            while (cursor + 2 < fileTokens.length &&
+          } else if (current == '(') {
+            final end = skipBalanced(fileTokens, cursor, '(', ')');
+            if (clause == null) {
+              primaryUnnamed ??= true;
+              if (primaryUnnamed) {
+                primaryOpen = cursor;
+                primaryClose = end;
+              }
+            }
+            cursor = end;
+          } else if (current == '<') {
+            cursor = skipBalanced(fileTokens, cursor, '<', '>');
+          } else if (current == '[') {
+            cursor = skipBalanced(fileTokens, cursor, '[', ']');
+          } else if (current == 'extends' ||
+              current == 'with' ||
+              current == 'implements') {
+            clause = current;
+            expectType = true;
+            cursor++;
+          } else if (current == '=') {
+            clause = 'extends';
+            expectType = true;
+            isMixinApp = true;
+            cursor++;
+          } else if (current == ',') {
+            expectType = true;
+            cursor++;
+          } else if (expectType && clause != null) {
+            String? qualifier;
+            var typeName = current;
+            if (cursor + 2 < fileTokens.length &&
                 fileTokens[cursor + 1].text == '.') {
+              qualifier = current;
               cursor += 2;
               typeName = fileTokens[cursor].text;
+              while (cursor + 2 < fileTokens.length &&
+                  fileTokens[cursor + 1].text == '.') {
+                cursor += 2;
+                typeName = fileTokens[cursor].text;
+              }
             }
+            supers.add(_SuperRef(clause, qualifier, typeName));
+            expectType = false;
+            cursor++;
+          } else {
+            cursor++;
           }
-          supers.add(_SuperRef(clause, qualifier, typeName));
-          expectType = false;
-          cursor++;
-        } else {
-          cursor++;
         }
+        classes.add(
+          _ClassHeader(
+            name,
+            tokens: fileTokens,
+            isAbstract: isAbstract,
+            supers: supers,
+            bodyOpen: bodyOpen,
+            isMixinApp: isMixinApp,
+            primaryUnnamed: primaryUnnamed,
+            primaryOpen: primaryOpen,
+            primaryClose: primaryClose,
+          ),
+        );
+        // Step back one so the loop processes the closing token (`{` or `;`).
+        index = cursor - 1;
       }
-      classes.add(
-        _ClassHeader(
-          name,
-          tokens: fileTokens,
-          isAbstract: isAbstract,
-          supers: supers,
-          bodyOpen: bodyOpen,
-          isMixinApp: isMixinApp,
-          primaryUnnamed: primaryUnnamed,
-          primaryOpen: primaryOpen,
-          primaryClose: primaryClose,
-        ),
-      );
-      // Step back one so the loop processes the closing token (`{` or `;`).
-      index = cursor - 1;
     }
+
+    scanTokens(rootTokens, libraryUri, isPart: false);
+    return _LibraryInfo(
+      uri: libraryUri,
+      imports: imports,
+      exports: exports,
+      classes: classes,
+      localTypes: localTypes,
+    );
   }
 
-  scanTokens(tokens, rootUri, isPart: false);
+  _LibraryInfo? loadLibrary(String rawUri, Uri base) {
+    if (readPart == null || isWidgetUri(rawUri)) return null;
+    final resolved = readPart(rawUri, base);
+    if (resolved == null) return null;
+    final key = resolved.uri.toString();
+    return libraryCache.putIfAbsent(
+      key,
+      () => parseLibrary(
+        _ContractParser(resolved.content, '')._tokens,
+        resolved.uri,
+      ),
+    );
+  }
+
+  bool isMatchingWidgetOrContract(
+    String rawUri,
+    Uri base,
+    NativeContract contract,
+    String symbol,
+    Set<String> visiting,
+  ) {
+    if (contract.isView) {
+      if (isWidgetUri(rawUri) &&
+          (symbol == 'StatelessWidget' || symbol == 'StatefulWidget')) {
+        return true;
+      }
+    } else if (symbol == contract.spec) {
+      if (base == rootUri && isContractImport(rawUri)) return true;
+      if (readPart != null && canonicalContractUri != null) {
+        final resolved = readPart(rawUri, base);
+        if (resolved != null &&
+            resolved.uri.toString() == canonicalContractUri) {
+          return true;
+        }
+      }
+    }
+    final lib = loadLibrary(rawUri, base);
+    if (lib == null || !visiting.add('${lib.uri}#$symbol')) return false;
+    for (final exp in lib.exports) {
+      if (!exp.exposes(symbol, null)) continue;
+      if (isMatchingWidgetOrContract(
+        exp.uri,
+        lib.uri,
+        contract,
+        symbol,
+        visiting,
+      )) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  ({_LibraryInfo library, _ClassHeader header})? findExportedClass(
+    String rawUri,
+    Uri base,
+    String symbol,
+    Set<String> visiting,
+  ) {
+    final lib = loadLibrary(rawUri, base);
+    if (lib == null || !visiting.add('${lib.uri}#$symbol')) return null;
+    for (final header in lib.classes) {
+      if (header.name == symbol) return (library: lib, header: header);
+    }
+    for (final exp in lib.exports) {
+      if (!exp.exposes(symbol, null)) continue;
+      final found = findExportedClass(exp.uri, lib.uri, symbol, visiting);
+      if (found != null) return found;
+    }
+    return null;
+  }
+
+  bool classMatchesContract(
+    _LibraryInfo lib,
+    _ClassHeader header,
+    NativeContract contract,
+    Set<String> visiting,
+  ) {
+    if (!visiting.add('${lib.uri}::${header.name}')) return false;
+    for (final ref in header.supers) {
+      if (contract.isView && ref.clause != 'extends') continue;
+      if (ref.prefix == null && lib.localTypes.contains(ref.typeName)) {
+        final localSuper =
+            lib.classes.where((item) => item.name == ref.typeName).firstOrNull;
+        if (localSuper != null &&
+            classMatchesContract(lib, localSuper, contract, visiting)) {
+          return true;
+        }
+        continue;
+      }
+      for (final imp in lib.imports) {
+        if (!imp.exposes(ref.typeName, ref.prefix)) continue;
+        if (isMatchingWidgetOrContract(
+          imp.uri,
+          lib.uri,
+          contract,
+          ref.typeName,
+          {},
+        )) {
+          return true;
+        }
+        final imported = findExportedClass(imp.uri, lib.uri, ref.typeName, {});
+        if (imported != null &&
+            classMatchesContract(
+              imported.library,
+              imported.header,
+              contract,
+              visiting,
+            )) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  final rootLibrary = parseLibrary(tokens, rootUri);
+  libraryCache[rootUri.toString()] = rootLibrary;
 
   final found = <String>{};
   for (final contract in list) {
-    final matching = <String>{};
-    bool isDirectSeed(_SuperRef ref) {
-      if (ref.prefix == null && localTypes.contains(ref.typeName)) return false;
-      return contract.isView
-          ? ref.clause == 'extends' &&
-              (ref.typeName == 'StatelessWidget' ||
-                  ref.typeName == 'StatefulWidget') &&
-              widgetImports.any((imp) => imp.exposes(ref.typeName, ref.prefix))
-          : ref.typeName == contract.spec &&
-              contractImports.any(
-                (imp) => imp.exposes(contract.spec, ref.prefix),
-              );
-    }
-
-    for (final header in classes) {
-      if (header.supers.any(isDirectSeed)) matching.add(header.name);
-    }
-    var changed = true;
-    while (changed) {
-      changed = false;
-      for (final header in classes) {
-        if (matching.contains(header.name)) continue;
-        final inheritsMatch = header.supers.any(
-          (ref) =>
-              ref.prefix == null &&
-              (!contract.isView || ref.clause == 'extends') &&
-              matching.contains(ref.typeName),
-        );
-        if (inheritsMatch) {
-          matching.add(header.name);
-          changed = true;
-        }
-      }
-    }
-    if (classes.any(
+    if (rootLibrary.classes.any(
       (header) =>
           !header.isAbstract &&
           header.name == contract.name &&
-          matching.contains(header.name) &&
-          hasCallableConstructor(header, contract, {}),
+          classMatchesContract(rootLibrary, header, contract, {}) &&
+          hasCallableConstructor(header, contract, rootLibrary.classes, {}),
     )) {
       found.add(contract.name);
     }
@@ -936,6 +1046,22 @@ final class _SuperRef {
   final String clause;
   final String? prefix;
   final String typeName;
+}
+
+final class _LibraryInfo {
+  const _LibraryInfo({
+    required this.uri,
+    required this.imports,
+    required this.exports,
+    required this.classes,
+    required this.localTypes,
+  });
+
+  final Uri uri;
+  final List<_Import> imports;
+  final List<_Import> exports;
+  final List<_ClassHeader> classes;
+  final Set<String> localTypes;
 }
 
 final class _ClassHeader {

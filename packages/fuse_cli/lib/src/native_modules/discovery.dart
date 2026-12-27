@@ -161,6 +161,7 @@ NativeModuleSet discoverNativeModules(
                 isContractImport: isContractImport,
                 readPart: readPart,
                 sourceUri: webUri,
+                contractUri: contractUri,
               )
               : null;
       for (final contract in parsed) {
