@@ -145,11 +145,17 @@ Set<String> declaredClasses(String source) {
 /// Views must import Flutter widgets and declare a concrete class that extends
 /// `StatelessWidget` or `StatefulWidget` directly or through a base class in
 /// the same file.
+/// Reads a `part` directive [uri] relative to [base] and returns its content
+/// and canonical URI, or null if it cannot be read.
+typedef PartResolver =
+    ({String content, Uri uri})? Function(String uri, Uri base);
+
 Set<String> webImplementations(
   String source,
   Iterable<NativeContract> contracts, {
   required bool Function(String uri) isContractImport,
-  String? Function(String uri)? readPart,
+  PartResolver? readPart,
+  Uri? sourceUri,
 }) {
   final list = contracts.toList();
   if (list.isEmpty) return const {};
@@ -159,6 +165,7 @@ Set<String> webImplementations(
   final classes = <_ClassHeader>[];
   final localTypes = <String>{};
   final seenParts = <String>{};
+  final rootUri = sourceUri ?? Uri.file('/');
 
   int skipBalanced(List<_Token> list, int start, String open, String close) {
     var depth = 0;
@@ -176,11 +183,11 @@ Set<String> webImplementations(
     return index;
   }
 
-  void collectPartTypes(String uri) {
-    if (readPart == null || !seenParts.add(uri)) return;
-    final content = readPart(uri);
-    if (content == null) return;
-    final partTokens = _ContractParser(content, '')._tokens;
+  void collectPartTypes(String uri, Uri base) {
+    if (readPart == null) return;
+    final resolved = readPart(uri, base);
+    if (resolved == null || !seenParts.add(resolved.uri.toString())) return;
+    final partTokens = _ContractParser(resolved.content, '')._tokens;
     var depth = 0;
     for (var i = 0; i < partTokens.length; i++) {
       final text = partTokens[i].text;
@@ -193,7 +200,7 @@ Set<String> webImplementations(
             i + 1 < partTokens.length &&
             partTokens[i + 1].text != 'of') {
           final nested = _unquote(partTokens[i + 1].text);
-          if (nested != null) collectPartTypes(nested);
+          if (nested != null) collectPartTypes(nested, resolved.uri);
         } else {
           _recordLocalType(partTokens, i, localTypes);
         }
@@ -243,24 +250,118 @@ Set<String> webImplementations(
     return false;
   }
 
-  bool hasCallableConstructor(
-    String className, {
-    required int? bodyOpen,
-    required bool isMixinApp,
-    required bool isView,
-    required bool? primaryUnnamed,
-    required bool primaryRequired,
-  }) {
-    if (isMixinApp) return true;
-    var hasAny = primaryUnnamed != null;
-    var hasUnnamed = primaryUnnamed ?? false;
-    var hasZeroArg = (primaryUnnamed ?? false) && !primaryRequired;
+  bool matchesViewConstructor(
+    int openParen,
+    int closeParen,
+    Set<String> expectedNamed,
+  ) {
+    String? group;
+    var depth = 0;
+    var isRequired = false;
+    String? lastIdent;
+    var readingDefault = false;
+    final named = <String>{};
+    final requiredNamed = <String>{};
 
+    void flushParam() {
+      if (group == '{' && lastIdent != null) {
+        named.add(lastIdent!);
+        if (isRequired) requiredNamed.add(lastIdent!);
+      }
+      isRequired = false;
+      lastIdent = null;
+      readingDefault = false;
+    }
+
+    for (var i = openParen + 1; i < closeParen - 1; i++) {
+      final text = tokens[i].text;
+      if (text == '(' || text == '<' || text == '[' || text == '{') {
+        if (depth == 0 && group == null && (text == '[' || text == '{')) {
+          group = text;
+        } else {
+          depth++;
+        }
+      } else if (text == ')' || text == '>' || text == ']' || text == '}') {
+        if (depth > 0) {
+          depth--;
+        } else if (text == ']' || text == '}') {
+          flushParam();
+          break;
+        }
+      } else if (depth == 0) {
+        if (group == null) return false;
+        if (group == '{') {
+          if (text == ',') {
+            flushParam();
+          } else if (text == '=') {
+            readingDefault = true;
+          } else if (!readingDefault) {
+            if (text == 'required') {
+              isRequired = true;
+            } else if (text != '.' &&
+                text != 'this' &&
+                text != 'super' &&
+                text != 'final' &&
+                text != 'var' &&
+                text != 'covariant' &&
+                text != '?' &&
+                text != '@') {
+              lastIdent = text;
+            }
+          }
+        }
+      }
+    }
+    flushParam();
+    return expectedNamed.every(named.contains) &&
+        requiredNamed.every(expectedNamed.contains);
+  }
+
+  bool hasCallableConstructor(
+    _ClassHeader header,
+    NativeContract contract,
+    Set<String> visiting,
+  ) {
+    if (!visiting.add(header.name)) return false;
+    final expectedNamed =
+        contract.isView
+            ? {
+              for (final property in contract.properties) property.name,
+              for (final event in contract.methods) event.name,
+            }
+            : const <String>{};
+    if (header.isMixinApp) {
+      final base =
+          header.supers
+              .where((ref) => ref.clause == 'extends' && ref.prefix == null)
+              .firstOrNull;
+      if (base != null) {
+        final target =
+            classes.where((item) => item.name == base.typeName).firstOrNull;
+        if (target != null) {
+          return hasCallableConstructor(target, contract, visiting);
+        }
+      }
+      return true;
+    }
+    final className = header.name;
+    var hasAny = header.primaryUnnamed != null;
+    var hasMatching =
+        (header.primaryUnnamed ?? false) &&
+        (contract.isView
+            ? matchesViewConstructor(
+              header.primaryOpen!,
+              header.primaryClose!,
+              expectedNamed,
+            )
+            : !hasRequiredParameter(header.primaryOpen!, header.primaryClose!));
+
+    final bodyOpen = header.bodyOpen;
     if (bodyOpen != null) {
       final bodyEnd = skipBalanced(tokens, bodyOpen, '{', '}');
       var i = bodyOpen + 1;
       while (i < bodyEnd - 1) {
-        // Skip annotations at the start of a member.
+        // Skip annotations at the start of a member, including type arguments.
         while (i < bodyEnd - 1 && tokens[i].text == '@') {
           i++;
           while (i < bodyEnd - 1 &&
@@ -269,6 +370,9 @@ Set<String> webImplementations(
             i++;
           }
           if (i < bodyEnd - 1) i++;
+          if (i < bodyEnd - 1 && tokens[i].text == '<') {
+            i = skipBalanced(tokens, i, '<', '>');
+          }
           if (i < bodyEnd - 1 && tokens[i].text == '(') {
             i = skipBalanced(tokens, i, '(', ')');
           }
@@ -282,8 +386,11 @@ Set<String> webImplementations(
           if (i + 1 < bodyEnd - 1 && tokens[i + 1].text == '(') {
             final end = skipBalanced(tokens, i + 1, '(', ')');
             hasAny = true;
-            hasUnnamed = true;
-            if (!hasRequiredParameter(i + 1, end)) hasZeroArg = true;
+            final ok =
+                contract.isView
+                    ? matchesViewConstructor(i + 1, end, expectedNamed)
+                    : !hasRequiredParameter(i + 1, end);
+            if (ok) hasMatching = true;
           } else if (i + 2 < bodyEnd - 1 &&
               tokens[i + 1].text == '.' &&
               i + 3 < bodyEnd - 1 &&
@@ -311,8 +418,8 @@ Set<String> webImplementations(
         }
       }
     }
-    if (!hasAny) return true;
-    return isView ? hasUnnamed : hasZeroArg;
+    if (!hasAny) return expectedNamed.isEmpty;
+    return hasMatching;
   }
 
   _Import? parseImport(int start) {
@@ -348,8 +455,10 @@ Set<String> webImplementations(
         expected = value;
       }
       if (name == 'dart.library.js_interop') return expected == 'true';
+      // Absent dart.library.* entries are unset (not 'false').
       if (name == 'dart.library.io' || name == 'dart.library.ffi') {
-        return expected != 'true';
+        if (expected == 'true' || expected == 'false') return false;
+        return null;
       }
       return null;
     }
@@ -444,7 +553,7 @@ Set<String> webImplementations(
         index + 1 < tokens.length &&
         tokens[index + 1].text != 'of') {
       final uri = _unquote(tokens[index + 1].text);
-      if (uri != null) collectPartTypes(uri);
+      if (uri != null) collectPartTypes(uri, rootUri);
       continue;
     }
     if (_recordLocalType(tokens, index, localTypes) && text != 'class') {
@@ -468,7 +577,8 @@ Set<String> webImplementations(
     var expectType = false;
     var isMixinApp = false;
     bool? primaryUnnamed;
-    var primaryRequired = false;
+    int? primaryOpen;
+    int? primaryClose;
     int? bodyOpen;
     while (cursor < tokens.length) {
       final current = tokens[cursor].text;
@@ -487,7 +597,8 @@ Set<String> webImplementations(
         if (clause == null) {
           primaryUnnamed ??= true;
           if (primaryUnnamed) {
-            primaryRequired = hasRequiredParameter(cursor, end);
+            primaryOpen = cursor;
+            primaryClose = end;
           }
         }
         cursor = end;
@@ -536,7 +647,8 @@ Set<String> webImplementations(
         bodyOpen: bodyOpen,
         isMixinApp: isMixinApp,
         primaryUnnamed: primaryUnnamed,
-        primaryRequired: primaryRequired,
+        primaryOpen: primaryOpen,
+        primaryClose: primaryClose,
       ),
     );
     // Step back one so the loop processes the closing token (`{` or `;`).
@@ -584,14 +696,7 @@ Set<String> webImplementations(
           !header.isAbstract &&
           header.name == contract.name &&
           matching.contains(header.name) &&
-          hasCallableConstructor(
-            header.name,
-            bodyOpen: header.bodyOpen,
-            isMixinApp: header.isMixinApp,
-            isView: contract.isView,
-            primaryUnnamed: header.primaryUnnamed,
-            primaryRequired: header.primaryRequired,
-          ),
+          hasCallableConstructor(header, contract, {}),
     )) {
       found.add(contract.name);
     }
@@ -684,7 +789,8 @@ final class _ClassHeader {
     required this.bodyOpen,
     required this.isMixinApp,
     required this.primaryUnnamed,
-    required this.primaryRequired,
+    required this.primaryOpen,
+    required this.primaryClose,
   });
 
   final String name;
@@ -693,7 +799,8 @@ final class _ClassHeader {
   final int? bodyOpen;
   final bool isMixinApp;
   final bool? primaryUnnamed;
-  final bool primaryRequired;
+  final int? primaryOpen;
+  final int? primaryClose;
 }
 
 final class _Token {

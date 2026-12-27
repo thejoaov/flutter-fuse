@@ -18,7 +18,7 @@ for tests in "$root"/packages/*/test; do
       wasm_flags=""
       if [ ! -e .dart_tool/package_config.json ] && \
         [ -f "$root/.dart_tool/package_config.json" ] && \
-        "$dart" --version 2>&1 | grep -q 'version: 3\.7\.'; then
+        "$flutter" --version 2>&1 | grep -q '^Flutter 3\.29\.'; then
         mkdir -p .dart_tool
         sed 's|"rootUri": "\.\./|"rootUri": "../../../|g' \
           "$root/.dart_tool/package_config.json" > .dart_tool/package_config.json

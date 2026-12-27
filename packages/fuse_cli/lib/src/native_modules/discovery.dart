@@ -115,24 +115,42 @@ NativeModuleSet discoverNativeModules(
       final web = File('${_stem(file)}.web.dart');
       final libDir = p.join(package.path, 'lib');
       final packageName = readPubspec(package)['name'];
-      final packageUri =
-          packageName is String && p.isWithin(libDir, file.path)
-              ? 'package:$packageName/'
-                  '${p.posix.joinAll(p.split(p.relative(file.path, from: libDir)))}'
-              : null;
-      bool isContractImport(String uri) {
-        if (uri == packageUri) return true;
-        if (uri.contains(':')) return false;
-        return p.equals(
-          p.normalize(p.join(web.parent.path, uri)),
-          p.normalize(file.path),
-        );
+      final contractUri = Uri.file(p.normalize(file.path));
+      final webUri = Uri.file(p.normalize(web.path));
+
+      File? resolveDartUri(String raw, Uri base) {
+        final uri = Uri.tryParse(raw);
+        if (uri == null) return null;
+        final Uri? resolved;
+        if (uri.scheme == 'package') {
+          if (packages.resolve(uri) case final target?) {
+            resolved = target;
+          } else if (packageName is String &&
+              uri.pathSegments.isNotEmpty &&
+              uri.pathSegments.first == packageName) {
+            resolved = Uri.file(
+              p.normalize(p.joinAll([libDir, ...uri.pathSegments.skip(1)])),
+            );
+          } else {
+            return null;
+          }
+        } else {
+          resolved = base.resolveUri(uri);
+        }
+        if (resolved.scheme != 'file') return null;
+        return File(p.normalize(resolved.toFilePath()));
       }
 
-      String? readPart(String uri) {
-        if (uri.contains(':')) return null;
-        final part = File(p.normalize(p.join(web.parent.path, uri)));
-        return part.existsSync() ? part.readAsStringSync() : null;
+      bool isContractImport(String uri) {
+        final target = resolveDartUri(uri, webUri);
+        if (target == null) return false;
+        return p.equals(target.path, p.normalize(contractUri.toFilePath()));
+      }
+
+      ({String content, Uri uri})? readPart(String uri, Uri base) {
+        final part = resolveDartUri(uri, base);
+        if (part == null || !part.existsSync()) return null;
+        return (content: part.readAsStringSync(), uri: Uri.file(part.path));
       }
 
       final webClasses =
@@ -142,6 +160,7 @@ NativeModuleSet discoverNativeModules(
                 parsed,
                 isContractImport: isContractImport,
                 readPart: readPart,
+                sourceUri: webUri,
               )
               : null;
       for (final contract in parsed) {

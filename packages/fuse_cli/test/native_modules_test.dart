@@ -470,6 +470,57 @@ abstract interface class DemoSpec { Future<int> one(); }
       );
       expect(
         check(
+          "import 'demo.native.dart' if (dart.library.io == 'false') 'other.dart';\n"
+          'class Demo implements DemoSpec {}',
+          [module],
+        ),
+        {'Demo'},
+      );
+      expect(
+        check(
+          "import 'demo.native.dart';\n"
+          'class Demo implements DemoSpec {\n'
+          '  @Marker<int>()\n'
+          '  Demo.named();\n'
+          '}',
+          [module],
+        ),
+        isEmpty,
+      );
+      expect(
+        check(
+          "import 'demo.native.dart';\n"
+          'class Base { Base.named(); }\n'
+          'mixin Mix {}\n'
+          'class Demo = Base with Mix implements DemoSpec;',
+          [module],
+        ),
+        isEmpty,
+      );
+      expect(
+        check(
+          "import 'package:flutter/widgets.dart';\n"
+          'class Demo extends StatelessWidget {\n'
+          '  const Demo(this.label);\n'
+          '  final String label;\n'
+          '}',
+          [view],
+        ),
+        isEmpty,
+      );
+      expect(
+        check(
+          "import 'package:flutter/widgets.dart';\n"
+          'class Demo extends StatelessWidget {\n'
+          '  const Demo({super.key, required this.label});\n'
+          '  final String label;\n'
+          '}',
+          [view],
+        ),
+        {'Demo'},
+      );
+      expect(
+        check(
           "import 'demo.native.dart';\n"
           'class Demo implements DemoSpec { Demo.named(); }',
           [module],
@@ -531,7 +582,10 @@ abstract interface class DemoSpec { Future<int> one(); }
       expect(
         check(
           "import 'package:flutter/widgets.dart' as w;\n"
-          'class Demo extends w.StatefulWidget {}',
+          'class Demo extends w.StatefulWidget {\n'
+          '  const Demo({super.key, required this.label});\n'
+          '  final String label;\n'
+          '}',
           [view],
         ),
         {'Demo'},
@@ -540,7 +594,10 @@ abstract interface class DemoSpec { Future<int> one(); }
         check(
           "import 'package:flutter/material.dart';\n"
           'abstract class BaseDemo extends StatelessWidget {}\n'
-          'class Demo extends BaseDemo {}',
+          'class Demo extends BaseDemo {\n'
+          '  const Demo({super.key, required this.label});\n'
+          '  final String label;\n'
+          '}',
           [view],
         ),
         {'Demo'},
@@ -590,18 +647,24 @@ abstract interface class DemoSpec { Future<int> one(); }
       ]);
       write('native/pubspec.yaml', 'name: fuse_native\nversion: 0.2.0\n');
       write(
-        'lib/battery/battery_part.dart',
+        'lib/battery/shadow.dart',
         "part of 'battery.web.dart';\nabstract class BatterySpec {}\n",
       );
-      write(
-        'lib/battery/battery.web.dart',
-        "import 'battery.native.dart';\n"
-            "part 'battery_part.dart';\n"
-            'class Battery implements BatterySpec {}',
-      );
-      final modules = discoverNativeModules(root, config);
-      expect(modules.warnings.single, contains('has no class Battery'));
-      expect(modules.units.single.web, isNull);
+      for (final partUri in [
+        'shadow.dart',
+        'shad%6fw.dart',
+        'package:app/battery/shadow.dart',
+      ]) {
+        write(
+          'lib/battery/battery.web.dart',
+          "import 'battery.native.dart';\n"
+              "part '$partUri';\n"
+              'class Battery implements BatterySpec {}',
+        );
+        final modules = discoverNativeModules(root, config);
+        expect(modules.warnings.single, contains('has no class Battery'));
+        expect(modules.units.single.web, isNull);
+      }
     });
 
     test('warns when only some contracts of a file are there', () {
