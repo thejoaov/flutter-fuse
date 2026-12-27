@@ -9,7 +9,8 @@ description: What to run after a change, how to test, and what happens when a pl
 | --- | --- |
 | Swift or Kotlin code | Build the app again. Hot reload only covers Dart. |
 | A contract | Run `dart run fuse_cli generate`, then build again. |
-| Which native files exist | Run `dart run fuse_cli prebuild`. |
+| A `*.web.dart` file | Hot reload it. Run `dart run fuse_cli generate` when you add or remove the file. |
+| Which Swift or Kotlin files exist | Run `dart run fuse_cli prebuild`. |
 
 `generate` is fast because it leaves the native projects alone. It tells you when a prebuild is needed.
 
@@ -17,16 +18,20 @@ Commit the `*.g.dart` files. The app then analyzes and tests on a clean checkout
 
 ## Support only one platform
 
-If a contract has no file for a platform, Fuse warns and the app still builds. Calling the module there throws an `UnsupportedError`, so check the platform first:
+If a contract has no file for a platform, the app still builds. Calling the module there throws an `UnsupportedError`, which `on Exception` also catches. To hide a feature instead, check `isSupported` on the generated class:
 
 ```dart title="lib/battery/battery_label.dart"
-import 'dart:io';
-
 import 'battery.g.dart';
 
-Future<int?> androidLevel() async =>
-    Platform.isAndroid ? await const Battery().level() : null;
+Future<String> batteryLabel() async {
+  if (!Battery.isSupported) return 'Not available here';
+  return '${await const Battery().level()}%';
+}
 ```
+
+`isSupported` says that you wrote code for the platform. It does not say that the device has the hardware, or that the browser has the API. If the contract has a member with that name, Fuse leaves its own out.
+
+Fuse warns about a missing Swift or Kotlin file for the platforms in your config. It does not warn about a [web file](./web.mdx).
 
 ## Test code that uses a module
 

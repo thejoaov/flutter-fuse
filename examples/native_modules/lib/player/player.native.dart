@@ -1,6 +1,6 @@
 import 'package:fuse_native/fuse_native.dart';
 
-/// A timer drawn in SwiftUI and Jetpack Compose.
+/// A timer drawn in SwiftUI, Jetpack Compose and HTML.
 @NativeView()
 abstract class PlayerSpec {
   /// The text above the progress bar.
