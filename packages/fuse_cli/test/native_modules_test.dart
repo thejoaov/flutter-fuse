@@ -986,6 +986,80 @@ abstract interface class DemoSpec { Future<int> one(); }
         ),
         {'Demo'},
       );
+
+      final nullableView = _one('String? get label;', view: true);
+      expect(
+        webImplementations(
+          "import 'package:flutter/widgets.dart';\n"
+          'class Demo extends StatelessWidget {\n'
+          '  const Demo({super.key, required Object label});\n'
+          '}',
+          [nullableView],
+          isContractImport: (_) => false,
+        ),
+        isEmpty,
+      );
+      expect(
+        webImplementations(
+          "import 'package:flutter/widgets.dart';\n"
+          'class Demo extends StatelessWidget {\n'
+          '  const Demo({super.key, required Object? label});\n'
+          '}',
+          [nullableView],
+          isContractImport: (_) => false,
+        ),
+        {'Demo'},
+      );
+      expect(
+        webImplementations(
+          "import 'package:flutter/widgets.dart';\n"
+          'class Demo extends StatelessWidget {\n'
+          '  const Demo({super.key, required int this.label});\n'
+          '  final int label;\n'
+          '}',
+          [view],
+          isContractImport: (_) => false,
+        ),
+        isEmpty,
+      );
+
+      final eventView = _one('void onEnded(int seconds);', view: true);
+      expect(
+        webImplementations(
+          "import 'package:flutter/widgets.dart';\n"
+          'class Demo extends StatelessWidget {\n'
+          '  const Demo({super.key, required void Function(int) onEnded});\n'
+          '}',
+          [eventView],
+          isContractImport: (_) => false,
+        ),
+        isEmpty,
+      );
+      expect(
+        webImplementations(
+          "import 'package:flutter/widgets.dart';\n"
+          'class Demo extends StatelessWidget {\n'
+          '  const Demo({super.key, this.onEnded});\n'
+          '  final void Function(int)? onEnded;\n'
+          '}',
+          [eventView],
+          isContractImport: (_) => false,
+        ),
+        {'Demo'},
+      );
+
+      write('lib/battery/core_types.dart', "export 'dart:core' show Object;\n");
+      write(
+        'lib/battery/battery.web.dart',
+        "import 'core_types.dart' as types;\n"
+            "import 'battery.native.dart';\n"
+            'mixin BatteryImpl implements BatterySpec {\n'
+            '  @override\n'
+            '  Future<int?> level({bool exact = false}) async => 100;\n'
+            '}\n'
+            'class Battery = types.Object with BatteryImpl implements BatterySpec;',
+      );
+      expect(describeNativeModules(discover()), 'Battery (iOS, Android, web)');
     });
 
     test('warns when only some contracts of a file are there', () {

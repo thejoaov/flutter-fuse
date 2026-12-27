@@ -268,16 +268,12 @@ Set<String> webImplementations(
 
   bool isPropertyAssignable(ContractType expected, String rawParam) {
     final param = normalizeType(rawParam);
-    if (param == null ||
-        param == 'Object' ||
-        param == 'Object?' ||
-        param == 'dynamic') {
-      return true;
-    }
+    if (param == null || param == 'dynamic' || param == 'Object?') return true;
     final paramNullable = param.endsWith('?');
+    if (expected.nullable && !paramNullable) return false;
+    if (param == 'Object') return true;
     final paramBase =
         paramNullable ? param.substring(0, param.length - 1) : param;
-    if (expected.nullable && !paramNullable) return false;
     final expBase = expected.required.dart;
     if (!isKnownSimpleType(paramBase)) return true;
     if (expBase == paramBase) return true;
@@ -287,6 +283,13 @@ Set<String> webImplementations(
       return true;
     }
     return false;
+  }
+
+  bool isEventAssignable(String rawParam) {
+    final param = normalizeType(rawParam);
+    if (param == null || param == 'dynamic' || param == 'Object?') return true;
+    // The wrapper always forwards a nullable callback (`void Function(...)?`).
+    return param.endsWith('?');
   }
 
   Map<String, String> fieldTypesOf(_ClassHeader header) {
@@ -326,6 +329,10 @@ Set<String> webImplementations(
         while (i < bodyEnd - 1) {
           final current = list[i].text;
           if (current == ';' || current == '=' || current == ',') break;
+          if (current == '(' && typeParts.contains('Function')) {
+            i = skipBalanced(list, i, '(', ')');
+            continue;
+          }
           if (current == '(' || current == '{' || current == '[') {
             typeParts.clear();
             break;
@@ -397,6 +404,9 @@ Set<String> webImplementations(
         if (isRequired) requiredNamed.add(name);
         if (isFieldFormal) {
           rawFieldNames[name] = rawName;
+          if (paramTokens.isNotEmpty) {
+            explicitTypes[name] = paramTokens.join();
+          }
         } else if (paramTokens.isNotEmpty) {
           explicitTypes[name] = paramTokens.join();
         }
@@ -465,6 +475,14 @@ Set<String> webImplementations(
         return false;
       }
     }
+    for (final event in contract.methods) {
+      final paramType =
+          explicitTypes[event.name] ??
+          (rawFieldNames[event.name] == null
+              ? null
+              : fieldTypes[rawFieldNames[event.name]!]);
+      if (paramType != null && !isEventAssignable(paramType)) return false;
+    }
     return true;
   }
 
@@ -484,6 +502,13 @@ Set<String> webImplementations(
       Set<String> visiting,
     )
     isWidgetBase,
+    required bool Function(
+      String rawUri,
+      Uri base,
+      String symbol,
+      Set<String> visiting,
+    )
+    isCoreObjectExport,
     bool generativeOnly = false,
   }) {
     if (!visiting.add('${scopeLibrary.uri}::${header.name}')) return false;
@@ -524,6 +549,7 @@ Set<String> webImplementations(
                 visiting,
                 findImported: findImported,
                 isWidgetBase: isWidgetBase,
+                isCoreObjectExport: isCoreObjectExport,
                 generativeOnly: true,
               );
             }
@@ -565,8 +591,18 @@ Set<String> webImplementations(
                 visiting,
                 findImported: findImported,
                 isWidgetBase: isWidgetBase,
+                isCoreObjectExport: isCoreObjectExport,
                 generativeOnly: true,
               );
+            }
+            if (currentRef.typeName == 'Object' &&
+                isCoreObjectExport(
+                  imp.uri,
+                  currentLib.uri,
+                  currentRef.typeName,
+                  {},
+                )) {
+              return expectedNamed.isEmpty;
             }
           }
           if (advanced) continue;
@@ -589,8 +625,49 @@ Set<String> webImplementations(
       return false;
     }
     final list = header.tokens;
+    Map<String, String> collectInheritedFieldTypes(
+      _LibraryInfo lib,
+      _ClassHeader current,
+      Set<String> seen,
+    ) {
+      if (!seen.add('${lib.uri}::${current.name}')) return const {};
+      final result = <String, String>{};
+      final base =
+          current.supers.where((ref) => ref.clause == 'extends').firstOrNull;
+      if (base != null) {
+        if (base.prefix == null && lib.localTypes.contains(base.typeName)) {
+          final target =
+              lib.classes
+                  .where((item) => item.name == base.typeName)
+                  .firstOrNull;
+          if (target != null) {
+            result.addAll(collectInheritedFieldTypes(lib, target, seen));
+          }
+        } else {
+          for (final imp in lib.imports) {
+            if (!imp.exposes(base.typeName, base.prefix)) continue;
+            final imported = findImported(imp.uri, lib.uri, base.typeName, {});
+            if (imported?.header != null) {
+              result.addAll(
+                collectInheritedFieldTypes(
+                  imported!.library,
+                  imported.header!,
+                  seen,
+                ),
+              );
+              break;
+            }
+          }
+        }
+      }
+      result.addAll(fieldTypesOf(current));
+      return result;
+    }
+
     final fieldTypes =
-        contract.isView ? fieldTypesOf(header) : const <String, String>{};
+        contract.isView
+            ? collectInheritedFieldTypes(scopeLibrary, header, {})
+            : const <String, String>{};
     final className = header.name;
     var hasAny = header.primaryUnnamed != null;
     var hasMatching =
@@ -1196,6 +1273,23 @@ Set<String> webImplementations(
     return false;
   }
 
+  bool isCoreObjectExport(
+    String rawUri,
+    Uri base,
+    String symbol,
+    Set<String> visiting,
+  ) {
+    if (symbol == 'Object' && rawUri == 'dart:core') return true;
+    final lib = loadLibrary(rawUri, base);
+    if (lib == null || !visiting.add('${lib.uri}#$symbol')) return false;
+    if (lib.localTypes.contains(symbol)) return false;
+    for (final exp in lib.exports) {
+      if (!exp.exposes(symbol, null)) continue;
+      if (isCoreObjectExport(exp.uri, lib.uri, symbol, visiting)) return true;
+    }
+    return false;
+  }
+
   final rootLibrary = parseLibrary(tokens, rootUri);
   libraryCache[rootUri.toString()] = rootLibrary;
 
@@ -1213,6 +1307,7 @@ Set<String> webImplementations(
             {},
             findImported: findExportedType,
             isWidgetBase: isMatchingWidgetOrContract,
+            isCoreObjectExport: isCoreObjectExport,
           ),
     )) {
       found.add(contract.name);
