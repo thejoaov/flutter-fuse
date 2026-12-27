@@ -486,6 +486,42 @@ abstract interface class DemoSpec { Future<int> one(); }
       );
       expect(
         check(
+          "import 'demo.' 'native.dart';\nclass Demo implements DemoSpec {}",
+          [module],
+        ),
+        {'Demo'},
+      );
+      expect(
+        check(
+          "import 'demo.native.dart';\n"
+          'class Demo implements DemoSpec { new named(); }',
+          [module],
+        ),
+        isEmpty,
+      );
+      expect(
+        check(
+          "import 'package:flutter/widgets.dart';\n"
+          'class Demo extends StatelessWidget {\n'
+          '  new({required this.label});\n'
+          '  final String label;\n'
+          '}',
+          [view],
+        ),
+        {'Demo'},
+      );
+      expect(
+        check(
+          "import 'demo.native.dart';\n"
+          "import 'base.dart';\n"
+          'mixin Mix {}\n'
+          'class Demo = ImportedBase with Mix implements DemoSpec;',
+          [module],
+        ),
+        isEmpty,
+      );
+      expect(
+        check(
           "import 'demo.native.dart';\n"
           'class Demo implements DemoSpec { Demo.new(); }',
           [module],
@@ -700,21 +736,37 @@ abstract interface class DemoSpec { Future<int> one(); }
         "part of 'battery.web.dart';\nabstract class BatterySpec {}\n",
       );
       for (final partUri in [
-        'shadow.dart',
-        'shad%6fw.dart',
-        r'shad\x6fw.dart',
-        'package:app/battery/shadow.dart',
+        "'shadow.dart'",
+        "'shad%6fw.dart'",
+        r"'shad\x6fw.dart'",
+        "'shad' 'ow.dart'",
+        "'package:app/battery/shadow.dart'",
       ]) {
         write(
           'lib/battery/battery.web.dart',
           "import 'battery.native.dart';\n"
-              "part '$partUri';\n"
+              'part $partUri;\n'
               'class Battery implements BatterySpec {}',
         );
         final modules = discoverNativeModules(root, config);
         expect(modules.warnings.single, contains('has no class Battery'));
         expect(modules.units.single.web, isNull);
       }
+    });
+
+    test('finds an implementation declared in a part file', () {
+      writeBattery();
+      write(
+        'lib/battery/battery_impl.dart',
+        "part of 'battery.web.dart';\n"
+            'abstract class BatteryBase implements BatterySpec {}\n'
+            'class Battery extends BatteryBase {}',
+      );
+      write(
+        'lib/battery/battery.web.dart',
+        "import 'battery.native.dart';\npart 'battery_impl.dart';\n",
+      );
+      expect(describeNativeModules(discover()), 'Battery (iOS, Android, web)');
     });
 
     test('warns when only some contracts of a file are there', () {

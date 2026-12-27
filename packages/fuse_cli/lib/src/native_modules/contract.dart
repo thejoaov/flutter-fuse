@@ -183,32 +183,20 @@ Set<String> webImplementations(
     return index;
   }
 
-  void collectPartTypes(String uri, Uri base) {
-    if (readPart == null) return;
-    final resolved = readPart(uri, base);
-    if (resolved == null || !seenParts.add(resolved.uri.toString())) return;
-    final partTokens = _ContractParser(resolved.content, '')._tokens;
-    var depth = 0;
-    for (var i = 0; i < partTokens.length; i++) {
-      final text = partTokens[i].text;
-      if (text == '{') {
-        depth++;
-      } else if (text == '}') {
-        if (depth > 0) depth--;
-      } else if (depth == 0) {
-        if (text == 'part' &&
-            i + 1 < partTokens.length &&
-            partTokens[i + 1].text != 'of') {
-          final nested = _unquote(partTokens[i + 1].text);
-          if (nested != null) collectPartTypes(nested, resolved.uri);
-        } else {
-          _recordLocalType(partTokens, i, localTypes);
-        }
-      }
+  ({String value, int end})? readUri(List<_Token> list, int start) {
+    final buffer = StringBuffer();
+    var cursor = start;
+    while (cursor < list.length) {
+      final part = _unquote(list[cursor].text);
+      if (part == null) break;
+      buffer.write(part);
+      cursor++;
     }
+    if (cursor == start) return null;
+    return (value: buffer.toString(), end: cursor);
   }
 
-  bool isAbstractClass(int classIndex) {
+  bool isAbstractClass(List<_Token> list, int classIndex) {
     const modifiers = {
       'abstract',
       'base',
@@ -218,19 +206,19 @@ Set<String> webImplementations(
       'sealed',
     };
     for (var i = classIndex - 1; i >= 0; i--) {
-      final text = tokens[i].text;
+      final text = list[i].text;
       if (!modifiers.contains(text)) return false;
       if (text == 'abstract' || text == 'sealed') return true;
     }
     return false;
   }
 
-  bool hasRequiredParameter(int openParen, int closeParen) {
+  bool hasRequiredParameter(List<_Token> list, int openParen, int closeParen) {
     String? group;
     var depth = 0;
     var readingDefault = false;
     for (var i = openParen + 1; i < closeParen - 1; i++) {
-      final text = tokens[i].text;
+      final text = list[i].text;
       if (text == '(' ||
           text == '[' ||
           text == '{' ||
@@ -264,6 +252,7 @@ Set<String> webImplementations(
   }
 
   bool matchesViewConstructor(
+    List<_Token> list,
     int openParen,
     int closeParen,
     Set<String> expectedNamed,
@@ -287,7 +276,7 @@ Set<String> webImplementations(
     }
 
     for (var i = openParen + 1; i < closeParen - 1; i++) {
-      final text = tokens[i].text;
+      final text = list[i].text;
       if (text == '(' ||
           text == '[' ||
           text == '{' ||
@@ -368,91 +357,128 @@ Set<String> webImplementations(
           );
         }
       }
-      return true;
+      // Cannot verify an imported base class without resolving its library.
+      return false;
     }
+    final list = header.tokens;
     final className = header.name;
     var hasAny = header.primaryUnnamed != null;
     var hasMatching =
         (header.primaryUnnamed ?? false) &&
         (contract.isView
             ? matchesViewConstructor(
+              list,
               header.primaryOpen!,
               header.primaryClose!,
               expectedNamed,
             )
-            : !hasRequiredParameter(header.primaryOpen!, header.primaryClose!));
+            : !hasRequiredParameter(
+              list,
+              header.primaryOpen!,
+              header.primaryClose!,
+            ));
 
     final bodyOpen = header.bodyOpen;
     if (bodyOpen != null) {
-      final bodyEnd = skipBalanced(tokens, bodyOpen, '{', '}');
+      final bodyEnd = skipBalanced(list, bodyOpen, '{', '}');
       var i = bodyOpen + 1;
       while (i < bodyEnd - 1) {
         // Skip annotations at the start of a member, including type arguments.
-        while (i < bodyEnd - 1 && tokens[i].text == '@') {
+        while (i < bodyEnd - 1 && list[i].text == '@') {
           i++;
           while (i < bodyEnd - 1 &&
-              (tokens[i].text == '.' ||
-                  (i + 1 < bodyEnd - 1 && tokens[i + 1].text == '.'))) {
+              (list[i].text == '.' ||
+                  (i + 1 < bodyEnd - 1 && list[i + 1].text == '.'))) {
             i++;
           }
           if (i < bodyEnd - 1) i++;
-          if (i < bodyEnd - 1 && tokens[i].text == '<') {
-            i = skipBalanced(tokens, i, '<', '>');
+          if (i < bodyEnd - 1 && list[i].text == '<') {
+            i = skipBalanced(list, i, '<', '>');
           }
           // Skip named constructor suffix on annotations (e.g. `@A<int>.foo()`).
-          if (i + 1 < bodyEnd - 1 && tokens[i].text == '.') {
+          if (i + 1 < bodyEnd - 1 && list[i].text == '.') {
             i += 2;
           }
-          if (i < bodyEnd - 1 && tokens[i].text == '(') {
-            i = skipBalanced(tokens, i, '(', ')');
+          if (i < bodyEnd - 1 && list[i].text == '(') {
+            i = skipBalanced(list, i, '(', ')');
           }
         }
-        // Skip constructor modifiers.
-        var isFactory = false;
+        // Skip non-keyword constructor modifiers.
         while (i < bodyEnd - 1 &&
-            const {'const', 'factory', 'external'}.contains(tokens[i].text)) {
-          if (tokens[i].text == 'factory') isFactory = true;
+            const {'const', 'external'}.contains(list[i].text)) {
           i++;
         }
-        if (i < bodyEnd - 1 && tokens[i].text == className) {
-          final explicitNew =
-              i + 3 < bodyEnd - 1 &&
-              tokens[i + 1].text == '.' &&
-              tokens[i + 2].text == 'new' &&
-              tokens[i + 3].text == '(';
-          if (explicitNew ||
-              (i + 1 < bodyEnd - 1 && tokens[i + 1].text == '(')) {
-            final open = explicitNew ? i + 3 : i + 1;
-            final end = skipBalanced(tokens, open, '(', ')');
-            hasAny = true;
-            if (!generativeOnly || !isFactory) {
-              final ok =
-                  contract.isView
-                      ? matchesViewConstructor(open, end, expectedNamed)
-                      : !hasRequiredParameter(open, end);
-              if (ok) hasMatching = true;
+        var isFactory = false;
+        if (i < bodyEnd - 1 && list[i].text == 'factory') {
+          isFactory = true;
+          i++;
+        }
+        void checkUnnamed(int openParen) {
+          final end = skipBalanced(list, openParen, '(', ')');
+          hasAny = true;
+          if (!generativeOnly || !isFactory) {
+            final ok =
+                contract.isView
+                    ? matchesViewConstructor(
+                      list,
+                      openParen,
+                      end,
+                      expectedNamed,
+                    )
+                    : !hasRequiredParameter(list, openParen, end);
+            if (ok) hasMatching = true;
+          }
+        }
+
+        if (i < bodyEnd - 1) {
+          final member = list[i].text;
+          if (member == 'new' || isFactory && member == '(') {
+            if (member == '(') {
+              // Concise unnamed factory: `factory() => ...;`
+              checkUnnamed(i);
+            } else if (i + 1 < bodyEnd - 1 && list[i + 1].text == '(') {
+              // Concise unnamed constructor: `new();`
+              checkUnnamed(i + 1);
+            } else if (i + 2 < bodyEnd - 1 && list[i + 2].text == '(') {
+              // Concise named constructor: `new named();`
+              hasAny = true;
             }
-          } else if (i + 2 < bodyEnd - 1 &&
-              tokens[i + 1].text == '.' &&
-              i + 3 < bodyEnd - 1 &&
-              tokens[i + 3].text == '(') {
+          } else if (isFactory &&
+              i + 1 < bodyEnd - 1 &&
+              list[i + 1].text == '(') {
+            // Concise named factory: `factory named() => ...;`
             hasAny = true;
+          } else if (member == className) {
+            final explicitNew =
+                i + 3 < bodyEnd - 1 &&
+                list[i + 1].text == '.' &&
+                list[i + 2].text == 'new' &&
+                list[i + 3].text == '(';
+            if (explicitNew ||
+                (i + 1 < bodyEnd - 1 && list[i + 1].text == '(')) {
+              checkUnnamed(explicitNew ? i + 3 : i + 1);
+            } else if (i + 2 < bodyEnd - 1 &&
+                list[i + 1].text == '.' &&
+                i + 3 < bodyEnd - 1 &&
+                list[i + 3].text == '(') {
+              hasAny = true;
+            }
           }
         }
         // Advance to the end of this member (`;` or closing `}`).
         while (i < bodyEnd - 1) {
-          final current = tokens[i].text;
+          final current = list[i].text;
           if (current == ';') {
             i++;
             break;
           }
           if (current == '(') {
-            i = skipBalanced(tokens, i, '(', ')');
+            i = skipBalanced(list, i, '(', ')');
           } else if (current == '{') {
-            i = skipBalanced(tokens, i, '{', '}');
+            i = skipBalanced(list, i, '{', '}');
             break;
           } else if (current == '[') {
-            i = skipBalanced(tokens, i, '[', ']');
+            i = skipBalanced(list, i, '[', ']');
           } else {
             i++;
           }
@@ -464,10 +490,10 @@ Set<String> webImplementations(
   }
 
   _Import? parseImport(int start) {
-    if (start + 1 >= tokens.length) return null;
-    var uri = _unquote(tokens[start + 1].text);
-    if (uri == null) return null;
-    var cursor = start + 2;
+    final first = readUri(tokens, start + 1);
+    if (first == null) return null;
+    var uri = first.value;
+    var cursor = first.end;
     String? prefix;
     var deferred = false;
     var selected = false;
@@ -515,9 +541,10 @@ Set<String> webImplementations(
           cursor = end;
         }
         String? branchUri;
-        if (cursor < tokens.length && _unquote(tokens[cursor].text) != null) {
-          branchUri = _unquote(tokens[cursor].text);
-          cursor++;
+        final branch = readUri(tokens, cursor);
+        if (branch != null) {
+          branchUri = branch.value;
+          cursor = branch.end;
         }
         if (!selected && !ambiguous) {
           final matches = evalCondition(condition);
@@ -559,7 +586,7 @@ Set<String> webImplementations(
       }
     }
     if (deferred || ambiguous) return null;
-    return _Import(uri!, prefix: prefix, show: show, hide: hide);
+    return _Import(uri, prefix: prefix, show: show, hide: hide);
   }
 
   bool isWidgetUri(String uri) =>
@@ -567,131 +594,152 @@ Set<String> webImplementations(
       uri == 'package:flutter/material.dart' ||
       uri == 'package:flutter/cupertino.dart';
 
-  var braceDepth = 0;
-  for (var index = 0; index < tokens.length; index++) {
-    final text = tokens[index].text;
-    if (text == '{') {
-      braceDepth++;
-      continue;
-    }
-    if (text == '}') {
-      if (braceDepth > 0) braceDepth--;
-      continue;
-    }
-    if (braceDepth != 0) continue;
-    if (text == 'import') {
-      final parsed = parseImport(index);
-      if (parsed != null) {
-        if (isContractImport(parsed.uri)) contractImports.add(parsed);
-        if (isWidgetUri(parsed.uri)) widgetImports.add(parsed);
+  void scanTokens(
+    List<_Token> fileTokens,
+    Uri fileUri, {
+    required bool isPart,
+  }) {
+    var braceDepth = 0;
+    for (var index = 0; index < fileTokens.length; index++) {
+      final text = fileTokens[index].text;
+      if (text == '{') {
+        braceDepth++;
+        continue;
       }
-      continue;
-    }
-    if (text == 'part' &&
-        index + 1 < tokens.length &&
-        tokens[index + 1].text != 'of') {
-      final uri = _unquote(tokens[index + 1].text);
-      if (uri != null) collectPartTypes(uri, rootUri);
-      continue;
-    }
-    if (_recordLocalType(tokens, index, localTypes) && text != 'class') {
-      continue;
-    }
-    if (text != 'class') continue;
-    final isAbstract = isAbstractClass(index);
-    // A class can have a constant primary constructor.
-    var cursor =
-        index + 1 < tokens.length && tokens[index + 1].text == 'const'
-            ? index + 2
-            : index + 1;
-    if (cursor >= tokens.length) break;
-    final name = tokens[cursor].text;
-    if (name.isEmpty) continue;
-    localTypes.add(name);
-    cursor++;
+      if (text == '}') {
+        if (braceDepth > 0) braceDepth--;
+        continue;
+      }
+      if (braceDepth != 0) continue;
+      if (!isPart && text == 'import') {
+        final parsed = parseImport(index);
+        if (parsed != null) {
+          if (isContractImport(parsed.uri)) contractImports.add(parsed);
+          if (isWidgetUri(parsed.uri)) widgetImports.add(parsed);
+        }
+        continue;
+      }
+      if (text == 'part' &&
+          index + 1 < fileTokens.length &&
+          fileTokens[index + 1].text != 'of') {
+        final partUri = readUri(fileTokens, index + 1);
+        if (partUri != null && readPart != null) {
+          final resolved = readPart(partUri.value, fileUri);
+          if (resolved != null && seenParts.add(resolved.uri.toString())) {
+            scanTokens(
+              _ContractParser(resolved.content, '')._tokens,
+              resolved.uri,
+              isPart: true,
+            );
+          }
+          index = partUri.end - 1;
+        }
+        continue;
+      }
+      if (_recordLocalType(fileTokens, index, localTypes) && text != 'class') {
+        continue;
+      }
+      if (text != 'class') continue;
+      final isAbstract = isAbstractClass(fileTokens, index);
+      // A class can have a constant primary constructor.
+      var cursor =
+          index + 1 < fileTokens.length && fileTokens[index + 1].text == 'const'
+              ? index + 2
+              : index + 1;
+      if (cursor >= fileTokens.length) break;
+      final name = fileTokens[cursor].text;
+      if (name.isEmpty) continue;
+      localTypes.add(name);
+      cursor++;
 
-    final supers = <_SuperRef>[];
-    String? clause;
-    var expectType = false;
-    var isMixinApp = false;
-    bool? primaryUnnamed;
-    int? primaryOpen;
-    int? primaryClose;
-    int? bodyOpen;
-    while (cursor < tokens.length) {
-      final current = tokens[cursor].text;
-      if (current.isEmpty || current == '{' || current == ';') {
-        if (current == '{') bodyOpen = cursor;
-        break;
-      }
-      if (current == '.' &&
-          clause == null &&
-          cursor + 1 < tokens.length &&
-          tokens[cursor + 1].text.isNotEmpty) {
-        primaryUnnamed = tokens[cursor + 1].text == 'new';
-        cursor += 2;
-      } else if (current == '(') {
-        final end = skipBalanced(tokens, cursor, '(', ')');
-        if (clause == null) {
-          primaryUnnamed ??= true;
-          if (primaryUnnamed) {
-            primaryOpen = cursor;
-            primaryClose = end;
-          }
+      final supers = <_SuperRef>[];
+      String? clause;
+      var expectType = false;
+      var isMixinApp = false;
+      bool? primaryUnnamed;
+      int? primaryOpen;
+      int? primaryClose;
+      int? bodyOpen;
+      while (cursor < fileTokens.length) {
+        final current = fileTokens[cursor].text;
+        if (current.isEmpty || current == '{' || current == ';') {
+          if (current == '{') bodyOpen = cursor;
+          break;
         }
-        cursor = end;
-      } else if (current == '<') {
-        cursor = skipBalanced(tokens, cursor, '<', '>');
-      } else if (current == '[') {
-        cursor = skipBalanced(tokens, cursor, '[', ']');
-      } else if (current == 'extends' ||
-          current == 'with' ||
-          current == 'implements') {
-        clause = current;
-        expectType = true;
-        cursor++;
-      } else if (current == '=') {
-        clause = 'extends';
-        expectType = true;
-        isMixinApp = true;
-        cursor++;
-      } else if (current == ',') {
-        expectType = true;
-        cursor++;
-      } else if (expectType && clause != null) {
-        String? qualifier;
-        var typeName = current;
-        if (cursor + 2 < tokens.length && tokens[cursor + 1].text == '.') {
-          qualifier = current;
+        if (current == '.' &&
+            clause == null &&
+            cursor + 1 < fileTokens.length &&
+            fileTokens[cursor + 1].text.isNotEmpty) {
+          primaryUnnamed = fileTokens[cursor + 1].text == 'new';
           cursor += 2;
-          typeName = tokens[cursor].text;
-          while (cursor + 2 < tokens.length && tokens[cursor + 1].text == '.') {
-            cursor += 2;
-            typeName = tokens[cursor].text;
+        } else if (current == '(') {
+          final end = skipBalanced(fileTokens, cursor, '(', ')');
+          if (clause == null) {
+            primaryUnnamed ??= true;
+            if (primaryUnnamed) {
+              primaryOpen = cursor;
+              primaryClose = end;
+            }
           }
+          cursor = end;
+        } else if (current == '<') {
+          cursor = skipBalanced(fileTokens, cursor, '<', '>');
+        } else if (current == '[') {
+          cursor = skipBalanced(fileTokens, cursor, '[', ']');
+        } else if (current == 'extends' ||
+            current == 'with' ||
+            current == 'implements') {
+          clause = current;
+          expectType = true;
+          cursor++;
+        } else if (current == '=') {
+          clause = 'extends';
+          expectType = true;
+          isMixinApp = true;
+          cursor++;
+        } else if (current == ',') {
+          expectType = true;
+          cursor++;
+        } else if (expectType && clause != null) {
+          String? qualifier;
+          var typeName = current;
+          if (cursor + 2 < fileTokens.length &&
+              fileTokens[cursor + 1].text == '.') {
+            qualifier = current;
+            cursor += 2;
+            typeName = fileTokens[cursor].text;
+            while (cursor + 2 < fileTokens.length &&
+                fileTokens[cursor + 1].text == '.') {
+              cursor += 2;
+              typeName = fileTokens[cursor].text;
+            }
+          }
+          supers.add(_SuperRef(clause, qualifier, typeName));
+          expectType = false;
+          cursor++;
+        } else {
+          cursor++;
         }
-        supers.add(_SuperRef(clause, qualifier, typeName));
-        expectType = false;
-        cursor++;
-      } else {
-        cursor++;
       }
+      classes.add(
+        _ClassHeader(
+          name,
+          tokens: fileTokens,
+          isAbstract: isAbstract,
+          supers: supers,
+          bodyOpen: bodyOpen,
+          isMixinApp: isMixinApp,
+          primaryUnnamed: primaryUnnamed,
+          primaryOpen: primaryOpen,
+          primaryClose: primaryClose,
+        ),
+      );
+      // Step back one so the loop processes the closing token (`{` or `;`).
+      index = cursor - 1;
     }
-    classes.add(
-      _ClassHeader(
-        name,
-        isAbstract: isAbstract,
-        supers: supers,
-        bodyOpen: bodyOpen,
-        isMixinApp: isMixinApp,
-        primaryUnnamed: primaryUnnamed,
-        primaryOpen: primaryOpen,
-        primaryClose: primaryClose,
-      ),
-    );
-    // Step back one so the loop processes the closing token (`{` or `;`).
-    index = cursor - 1;
   }
+
+  scanTokens(tokens, rootUri, isPart: false);
 
   final found = <String>{};
   for (final contract in list) {
@@ -885,6 +933,7 @@ final class _SuperRef {
 final class _ClassHeader {
   const _ClassHeader(
     this.name, {
+    required this.tokens,
     required this.isAbstract,
     required this.supers,
     required this.bodyOpen,
@@ -895,6 +944,7 @@ final class _ClassHeader {
   });
 
   final String name;
+  final List<_Token> tokens;
   final bool isAbstract;
   final List<_SuperRef> supers;
   final int? bodyOpen;
