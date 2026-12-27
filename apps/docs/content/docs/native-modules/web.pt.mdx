@@ -75,9 +75,9 @@ O código funciona em builds JavaScript e WebAssembly (`flutter build web --wasm
 
 ## Trate as falhas [#handle-failures]
 
-O que você lança chega ao app do mesmo jeito. Lance uma `PlatformException` com o nome do erro em Swift ou Kotlin no `code`, e o app trata as três plataformas da mesma forma.
+Uma exceção que você lança chega ao app do mesmo jeito. Lance uma `PlatformException` com o nome do erro em Swift ou Kotlin no `code`, e o app trata as três plataformas da mesma forma. Não lance textos nem números, porque os builds JavaScript não os distinguem dos do navegador.
 
-Os erros do navegador também chegam como `PlatformException`. O `code` é o nome deles, como `NotAllowedError`, ou `Error` quando o JavaScript lança algo que não é um erro. A exceção é o Flutter 3.29 com WebAssembly, em que um erro que o JavaScript lança antes de devolver uma promise chega sem nome. Para tratar um erro do navegador dentro do módulo, leia com `browserFailure`:
+Os erros do navegador também chegam como `PlatformException`. O `code` é o nome deles, como `NotAllowedError`, ou `Error` para textos e números. Para tratar um deles dentro do módulo, leia com `browserFailure`:
 
 ```sh
 flutter pub add web
@@ -117,6 +117,44 @@ class CopiedText implements CopiedTextSpec {
     }
     if (text.length > maxLength) throw PlatformException(code: 'TextTooLong');
     return text;
+  }
+}
+```
+
+Alguns erros perdem o nome antes de o Fuse os receber, e chegam como um `Error` do Dart, que o `on Exception` não pega:
+
+- Em builds JavaScript de release, um `TypeError` ou `RangeError` que não vem de uma promise. Os builds de debug mantêm o nome, então você só vê isso depois de um release.
+- Em builds WebAssembly com o Flutter 3.29, qualquer erro que não vem de uma promise.
+
+Quando uma chamada pode falhar assim, capture ali e lance a sua própria exceção:
+
+
+```dart title="lib/link/link.native.dart"
+import 'package:fuse_native/fuse_native.dart';
+
+@NativeModule(web: true)
+abstract class LinkSpec {
+  /// The host of [address]. Fails with `InvalidAddress`.
+  Future<String> host(String address);
+}
+```
+
+```dart title="lib/link/link.web.dart"
+import 'package:flutter/services.dart';
+import 'package:web/web.dart';
+
+import 'link.native.dart';
+
+class Link implements LinkSpec {
+  @override
+  Future<String> host(String address) async {
+    final URL url;
+    try {
+      url = URL(address);
+    } catch (_) {
+      throw PlatformException(code: 'InvalidAddress');
+    }
+    return url.host;
   }
 }
 ```

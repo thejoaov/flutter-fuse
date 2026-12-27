@@ -57,6 +57,11 @@ void main() {
     );
   });
 
+  test('gives a name to an error that JavaScript throws at once', () async {
+    expect(await const Vault().host('https://dart.dev/web'), 'dart.dev');
+    expect(const Vault().host('nowhere'), _failsWith('InvalidAddress', null));
+  });
+
   test('accepts any value that JavaScript throws', () {
     for (final (source, message) in [
       ("'why'", 'why'),

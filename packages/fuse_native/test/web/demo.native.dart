@@ -15,6 +15,9 @@ abstract class VaultSpec {
 
   /// Rejects a promise with the value of [source], in JavaScript.
   Future<void> reject(String source);
+
+  /// Fails with `InvalidAddress`.
+  Future<String> host(String address);
 }
 
 /// Has members called like the names that Fuse uses.

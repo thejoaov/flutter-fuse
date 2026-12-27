@@ -23,9 +23,14 @@ import 'package:flutter/services.dart';
 /// They are not a Dart [Exception], and their Dart types differ between
 /// JavaScript and WebAssembly builds.
 ///
-/// JavaScript can throw any value. One that is not an error has the code
-/// `Error`. JavaScript builds share text, numbers and lists with Dart, so they
-/// cannot tell who threw them. In a module, throw an exception instead.
+/// Text and numbers that JavaScript throws have the code `Error`. JavaScript
+/// builds cannot tell them from the ones of Dart, so throw only exceptions in a
+/// module.
+///
+/// Release builds in JavaScript turn a `TypeError` or `RangeError` that is not
+/// from a promise into an [Error] of Dart, and this returns null for it. Catch
+/// it where you make the call, and throw a [PlatformException] with your own
+/// code.
 PlatformException? browserFailure(Object error) {
   if (error is NullRejectionException) {
     // Dart 3.7 WebAssembly always sets `isUndefined` to false, so return no

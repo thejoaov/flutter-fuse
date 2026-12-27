@@ -54,6 +54,10 @@ class Vault implements VaultSpec {
     if ($flutter.kIsWeb) return _web.run(($module) => $module.reject(source));
     await _native.invoke('reject', {'source': source});
   }
+
+  /// Fails with `InvalidAddress`.
+  @override
+  Future<String> host(String address) async => $flutter.kIsWeb ? await _web.run(($module) => $module.host(address)) : (await _native.invoke('host', {'address': address})) as String;
 }
 
 /// Has members called like the names that Fuse uses.

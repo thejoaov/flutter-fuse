@@ -25,7 +25,8 @@ import 'battery.g.dart';
 
 Future<String> batteryLabel() async {
   if (!Battery.isSupported) return 'Not available here';
-  return '${await const Battery().level()}%';
+  final level = await const Battery().level();
+  return level == null ? 'Unknown' : '$level%';
 }
 ```
 

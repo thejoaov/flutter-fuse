@@ -33,6 +33,17 @@ class Vault implements VaultSpec {
   Future<void> throwList() async => throw <String>['failure'];
 
   @override
+  Future<String> host(String address) async {
+    final _Url url;
+    try {
+      url = _Url(address);
+    } catch (_) {
+      throw PlatformException(code: 'InvalidAddress');
+    }
+    return url.host;
+  }
+
+  @override
   Future<void> browserFailure({required bool later}) async {
     const error = "new DOMException('Not now.', 'NotAllowedError')";
     if (!later) _eval('(() => { throw $error; })()');
@@ -56,6 +67,12 @@ class Sensor implements SensorSpec {
     required bool kIsWeb,
     int? defaultTargetPlatform,
   }) async => 'web';
+}
+
+@JS('URL')
+extension type _Url._(JSObject _) implements JSObject {
+  external _Url(String address);
+  external String get host;
 }
 
 class WebModule implements WebModuleSpec {

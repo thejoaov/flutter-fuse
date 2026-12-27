@@ -231,7 +231,8 @@ final class _ContractParser {
       if (_tokens[i].text != 'web' || _tokens[i + 1].text != ':') continue;
       final value = _tokens[i + 2];
       web = value.text == 'true';
-      if (!web && value.text != 'false') {
+      if (!web && value.text != 'false' ||
+          !const {',', ')'}.contains(_tokens[i + 3].text)) {
         _fail('Write web: true or web: false in @$name.', value);
       }
     }

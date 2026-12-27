@@ -295,7 +295,7 @@ abstract interface class DemoSpec { Future<int> one(); }
         parseContracts(webBattery, path: 'battery.native.dart').single.web,
         isTrue,
       );
-      for (final arguments in ['', 'web: false']) {
+      for (final arguments in ['', 'web: false', 'web: false,']) {
         expect(
           parseContracts(
             _battery.replaceFirst('Module()', 'Module($arguments)'),
@@ -304,13 +304,15 @@ abstract interface class DemoSpec { Future<int> one(); }
           isFalse,
         );
       }
-      expect(
-        () => parseContracts(
-          _battery.replaceFirst('Module()', 'Module(web: enabled)'),
-          path: 'battery.native.dart',
-        ),
-        _fails('Write web: true or web: false'),
-      );
+      for (final value in ['enabled', 'false || true', 'true && false']) {
+        expect(
+          () => parseContracts(
+            _battery.replaceFirst('Module()', 'Module(web: $value)'),
+            path: 'battery.native.dart',
+          ),
+          _fails('Write web: true or web: false'),
+        );
+      }
     });
 
     test('ignores a file with another purpose', () {
