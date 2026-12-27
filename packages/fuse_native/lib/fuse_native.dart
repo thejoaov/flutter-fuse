@@ -1,7 +1,8 @@
-/// Annotations for the contracts that connect Dart to Swift and Kotlin.
+/// Annotations for the contracts that connect Dart to Swift, Kotlin and the web.
 ///
 /// Write a contract in a `*.native.dart` file. `fuse prebuild` reads it, finds
 /// the Swift and Kotlin files with the same name and generates the rest.
+/// A `*.web.dart` file next to the contract implements it for the browser.
 library;
 
 /// Marks a contract whose functions are written in Swift and Kotlin.

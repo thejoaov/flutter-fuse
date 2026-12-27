@@ -5,6 +5,7 @@ import 'package:fuse_plugin_sdk/fuse_plugin_sdk.dart';
 import 'package:package_config/package_config.dart';
 import 'package:path/path.dart' as p;
 
+import '../compatibility.dart';
 import '../config_io.dart';
 import 'contract.dart';
 
@@ -15,6 +16,7 @@ final class NativeUnit {
     required this.file,
     this.ios,
     this.android,
+    this.web,
   });
 
   final NativeContract contract;
@@ -27,6 +29,10 @@ final class NativeUnit {
 
   /// The Kotlin file named after the contract.
   final File? android;
+
+  /// The Dart file with the web implementation, `battery.web.dart` for
+  /// `battery.native.dart`. Contracts of one file share it.
+  final File? web;
 
   String get name => contract.name;
 
@@ -79,7 +85,8 @@ final class NativeModuleSet {
 /// Finds the contracts of the app and of its local packages.
 ///
 /// A contract in the app has its Swift and Kotlin files next to it. A package
-/// can have them in its `ios` and `android` folders instead.
+/// can have them in its `ios` and `android` folders instead. The web
+/// implementation is Dart code, so it is always next to the contract.
 NativeModuleSet discoverNativeModules(
   Directory root,
   PackageConfig packages, {
@@ -104,10 +111,10 @@ NativeModuleSet discoverNativeModules(
 
     for (final file in contracts) {
       final label = p.relative(file.path, from: root.path);
-      for (final contract in parseContracts(
-        file.readAsStringSync(),
-        path: label,
-      )) {
+      final parsed = parseContracts(file.readAsStringSync(), path: label);
+      final web = File('${_stem(file)}.web.dart');
+      final webNames = _webClasses(web, parsed, root);
+      for (final contract in parsed) {
         final name = contract.name;
         if (found[name] case final other?) {
           throw FormatException(
@@ -136,11 +143,19 @@ NativeModuleSet discoverNativeModules(
 
         final swift = locate('.swift', iosFolder);
         final kotlin = locate('.kt', androidFolder);
-        if (swift == null && kotlin == null) {
+        final onWeb = webNames.contains(name);
+        if (swift == null && kotlin == null && !onWeb) {
           throw FormatException(
             '$label: ${contract.spec} has no native code. Add $name.swift '
             'and $name.kt '
-            '${isApp ? 'next to it' : 'to ios/ and android/ of its package'}.',
+            '${isApp ? 'next to it' : 'to ios/ and android/ of its package'}, '
+            'or ${p.basename(web.path)} next to it for the web.',
+          );
+        }
+        if (!onWeb && webNames.isNotEmpty) {
+          warnings.add(
+            '${p.basename(web.path)} has no class $name, so $name throws an '
+            'UnsupportedError on the web.',
           );
         }
         for (final (platform, source, extension) in [
@@ -168,6 +183,7 @@ NativeModuleSet discoverNativeModules(
             file: file,
             ios: swift,
             android: kotlin,
+            web: onWeb ? web : null,
           ),
         );
         if (swift != null) {
@@ -200,6 +216,7 @@ NativeModuleSet discoverNativeModules(
     add(package, isApp: false);
   }
   warnings.addAll(_unlinkedModules(root, local));
+  if (units.any((unit) => unit.web != null)) checkWebRuntime(packages);
   units.sort((a, b) => a.name.compareTo(b.name));
   return NativeModuleSet._(
     root,
@@ -297,6 +314,29 @@ void _checkDependency(Directory root) {
       'Native modules need fuse_native at run time. Run flutter pub add fuse_native.',
     );
   }
+}
+
+/// The [contracts] that [file] implements for the web.
+Set<String> _webClasses(
+  File file,
+  List<NativeContract> contracts,
+  Directory root,
+) {
+  if (!file.existsSync()) return const {};
+  final source = file.readAsStringSync();
+  final names = {
+    for (final contract in contracts)
+      if (RegExp('class\\s+${contract.name}\\b').hasMatch(source))
+        contract.name,
+  };
+  if (names.isEmpty) {
+    final NativeContract(:name, :spec, :isView) = contracts.first;
+    throw FormatException(
+      '${p.relative(file.path, from: root.path)} must declare '
+      '"class $name ${isView ? 'extends StatelessWidget' : 'implements $spec'}".',
+    );
+  }
+  return names;
 }
 
 /// Explains a missing class before Xcode or Gradle point at generated code.

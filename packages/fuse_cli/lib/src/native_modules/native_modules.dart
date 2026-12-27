@@ -192,6 +192,6 @@ bool _write(File file, String content) {
 String describeNativeModules(NativeModuleSet modules) => modules.units
     .map(
       (NativeUnit unit) =>
-          '${unit.name} (${[if (unit.ios != null) 'iOS', if (unit.android != null) 'Android'].join(', ')})',
+          '${unit.name} (${[if (unit.ios != null) 'iOS', if (unit.android != null) 'Android', if (unit.web != null) 'web'].join(', ')})',
     )
     .join(', ');

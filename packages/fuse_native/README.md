@@ -58,7 +58,9 @@ import 'battery/battery.g.dart';
 final level = await const Battery().level();
 ```
 
-Use `@NativeView()` to turn a SwiftUI view and a composable into one Flutter widget, with properties and events. See the documentation for [views](https://thejoaov.github.io/flutter-fuse/en/docs/native-modules/views/), [supported types](https://thejoaov.github.io/flutter-fuse/en/docs/native-modules/types/) and [local modules](https://thejoaov.github.io/flutter-fuse/en/docs/native-modules/local-modules/), or the [complete example](https://github.com/thejoaov/flutter-fuse/tree/main/examples/native_modules).
+Use `@NativeView()` to turn a SwiftUI view and a composable into one Flutter widget, with properties and events. To run in the browser too, implement the contract in Dart in `battery.web.dart`, next to it. See [Support the web](https://thejoaov.github.io/flutter-fuse/en/docs/native-modules/web/).
+
+See the documentation for [views](https://thejoaov.github.io/flutter-fuse/en/docs/native-modules/views/), [supported types](https://thejoaov.github.io/flutter-fuse/en/docs/native-modules/types/) and [local modules](https://thejoaov.github.io/flutter-fuse/en/docs/native-modules/local-modules/), or the [complete example](https://github.com/thejoaov/flutter-fuse/tree/main/examples/native_modules).
 
 This package needs an app that generates its native projects with Fuse. It requires Flutter 3.29 and iOS 13 or later. Views need Kotlin 2.0 or later.
 

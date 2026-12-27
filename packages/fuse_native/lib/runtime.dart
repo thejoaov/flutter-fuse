@@ -9,6 +9,9 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import 'src/browser_failure.dart'
+    if (dart.library.js_interop) 'src/browser_failure_web.dart';
+
 export 'dart:typed_data' show Uint8List;
 
 export 'package:flutter/foundation.dart' show TargetPlatform;
@@ -19,8 +22,18 @@ String _channelName(String name) => 'fuse/$name';
 
 void _checkPlatform(String name, Set<TargetPlatform> platforms) {
   if (!kIsWeb && platforms.contains(defaultTargetPlatform)) return;
-  final platform = kIsWeb ? 'the web' : defaultTargetPlatform.name;
-  throw UnsupportedError('$name has no native code for $platform.');
+  throw _UnsupportedPlatform(
+    kIsWeb
+        ? '$name has no code for the web. '
+            'Write it in a *.web.dart file next to its contract.'
+        : '$name has no native code for ${defaultTargetPlatform.name}.',
+  );
+}
+
+/// Also an [Exception], so `on Exception` catches it like any other failure of
+/// a module.
+final class _UnsupportedPlatform extends UnsupportedError implements Exception {
+  _UnsupportedPlatform(super.message);
 }
 
 /// Calls the native side of a module.
@@ -48,6 +61,26 @@ final class NativeChannel {
         'The app does not have the native code of $name.$method. '
         'Run fuse prebuild and build the app again.',
       );
+    }
+  }
+}
+
+/// Calls the web implementation of a module, which is Dart code.
+final class WebModule<T> {
+  const WebModule(this._module);
+
+  final T _module;
+
+  /// Runs [call] and turns errors of the browser into a [PlatformException], as
+  /// the errors of Swift and Kotlin. Its code is the name of the error, such as
+  /// `NotAllowedError`.
+  Future<R> run<R>(Future<R> Function(T module) call) async {
+    try {
+      return await call(_module);
+    } catch (error, stack) {
+      final failure = browserFailure(error);
+      if (failure == null) rethrow;
+      Error.throwWithStackTrace(failure, stack);
     }
   }
 }

@@ -6,7 +6,7 @@ import 'package:path/path.dart' as p;
 import 'config_io.dart';
 
 /// The version of this package. Keep it equal to the one in pubspec.yaml.
-const fuseVersion = '0.2.0';
+const fuseVersion = '0.2.1';
 
 /// The packages released with Fuse.
 const _modules = ['fuse_plugin_sdk', 'fuse_native', 'fuse_widgets'];
@@ -35,6 +35,18 @@ List<String> incompatibleModules(
     );
   }
   return problems;
+}
+
+/// Checks that the app has a `fuse_native` that can run modules on the web.
+void checkWebRuntime(PackageConfig packages) {
+  final package = packages['fuse_native'];
+  if (package == null || package.root.scheme != 'file') return;
+  final version = readPubspec(Directory.fromUri(package.root))['version'];
+  if (version != '0.2.0' && !'$version'.startsWith('0.1.')) return;
+  throw FormatException(
+    'Native modules on the web need fuse_native 0.2.1. The app has $version. '
+    'Run flutter pub upgrade fuse_native.',
+  );
 }
 
 String _series(String version) => version.split('.').take(2).join('.');
