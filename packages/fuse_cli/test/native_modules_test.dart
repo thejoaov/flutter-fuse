@@ -404,6 +404,56 @@ abstract interface class DemoSpec { Future<int> one(); }
       );
       expect(
         check(
+          "import 'demo.native.dart' if (dart.library.js_interop) 'other.dart';\n"
+          'class Demo implements DemoSpec {}',
+          [module],
+        ),
+        isEmpty,
+      );
+      expect(
+        check(
+          "import 'other.dart' if (dart.library.js_interop) 'demo.native.dart';\n"
+          'class Demo implements DemoSpec {}',
+          [module],
+        ),
+        {'Demo'},
+      );
+      expect(
+        check(
+          "import 'demo.native.dart' if (dart.library.io) 'other.dart';\n"
+          'class Demo implements DemoSpec {}',
+          [module],
+        ),
+        {'Demo'},
+      );
+      expect(
+        check(
+          "import 'demo.native.dart' if (dart.library.html) 'other.dart';\n"
+          'class Demo implements DemoSpec {}',
+          [module],
+        ),
+        isEmpty,
+      );
+      expect(
+        check(
+          "import 'demo.native.dart';\n"
+          'abstract class DemoSpec {}\n'
+          'class Demo implements DemoSpec {}',
+          [module],
+        ),
+        isEmpty,
+      );
+      expect(
+        check(
+          "import 'demo.native.dart' as spec;\n"
+          'abstract class DemoSpec {}\n'
+          'class Demo implements spec.DemoSpec {}',
+          [module],
+        ),
+        {'Demo'},
+      );
+      expect(
+        check(
           "import 'demo.native.dart';\n"
           'final label = "\${// note\r\'text\'}";\n'
           'class const Demo() extends Base with Mix implements Other, DemoSpec;',
@@ -461,6 +511,11 @@ abstract interface class DemoSpec { Future<int> one(); }
         'class Battery {}',
         "final label = '\${'class Battery'}';",
         "import 'site.dart' as site;\nclass Battery implements site.BatterySpec {}",
+        "import 'battery.native.dart' if (dart.library.js_interop) 'site.dart';\n"
+            'class Battery implements BatterySpec {}',
+        "import 'battery.native.dart';\n"
+            'abstract class BatterySpec {}\n'
+            'class Battery implements BatterySpec {}',
       ]) {
         write('lib/battery/battery.web.dart', unrelated);
         // The file may have another purpose, so iOS and Android still build,

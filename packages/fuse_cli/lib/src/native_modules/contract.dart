@@ -156,6 +156,7 @@ Set<String> webImplementations(
   final contractImports = <_Import>[];
   final widgetImports = <_Import>[];
   final classes = <_ClassHeader>[];
+  final localTypes = <String>{};
 
   int skipBalanced(int start, String open, String close) {
     var depth = 0;
@@ -192,24 +193,64 @@ Set<String> webImplementations(
 
   _Import? parseImport(int start) {
     if (start + 1 >= tokens.length) return null;
-    final uri = _unquote(tokens[start + 1].text);
+    var uri = _unquote(tokens[start + 1].text);
     if (uri == null) return null;
     var cursor = start + 2;
     String? prefix;
     var deferred = false;
+    var selected = false;
+    var ambiguous = false;
     Set<String>? show;
     final hide = <String>{};
+
+    bool? evalCondition(List<String> parts) {
+      if (parts.isEmpty) return null;
+      final String name;
+      final String expected;
+      final equalsIndex = parts.indexOf('==');
+      if (equalsIndex == -1) {
+        name = parts.join();
+        expected = 'true';
+      } else {
+        if (equalsIndex + 1 >= parts.length) return null;
+        name = parts.sublist(0, equalsIndex).join();
+        final value = _unquote(parts[equalsIndex + 1]);
+        if (value == null) return null;
+        expected = value;
+      }
+      if (name == 'dart.library.js_interop') return expected == 'true';
+      if (name == 'dart.library.io' || name == 'dart.library.ffi') {
+        return expected != 'true';
+      }
+      return null;
+    }
 
     while (cursor < tokens.length) {
       final current = tokens[cursor].text;
       if (current.isEmpty || current == ';') break;
       if (current == 'if') {
         cursor++;
+        final condition = <String>[];
         if (cursor < tokens.length && tokens[cursor].text == '(') {
-          cursor = skipBalanced(cursor, '(', ')');
+          final end = skipBalanced(cursor, '(', ')');
+          for (var i = cursor + 1; i < end - 1; i++) {
+            condition.add(tokens[i].text);
+          }
+          cursor = end;
         }
+        String? branchUri;
         if (cursor < tokens.length && _unquote(tokens[cursor].text) != null) {
+          branchUri = _unquote(tokens[cursor].text);
           cursor++;
+        }
+        if (!selected && !ambiguous) {
+          final matches = evalCondition(condition);
+          if (matches == null) {
+            ambiguous = true;
+          } else if (matches && branchUri != null) {
+            uri = branchUri;
+            selected = true;
+          }
         }
       } else if (current == 'deferred') {
         deferred = true;
@@ -241,8 +282,8 @@ Set<String> webImplementations(
         cursor++;
       }
     }
-    if (deferred) return null;
-    return _Import(uri, prefix: prefix, show: show, hide: hide);
+    if (deferred || ambiguous) return null;
+    return _Import(uri!, prefix: prefix, show: show, hide: hide);
   }
 
   bool isWidgetUri(String uri) =>
@@ -270,6 +311,29 @@ Set<String> webImplementations(
       }
       continue;
     }
+    if (text == 'enum' || text == 'typedef') {
+      if (index + 1 < tokens.length && tokens[index + 1].text.isNotEmpty) {
+        localTypes.add(tokens[index + 1].text);
+      }
+      continue;
+    }
+    if (text == 'mixin' &&
+        index + 1 < tokens.length &&
+        tokens[index + 1].text != 'class' &&
+        tokens[index + 1].text.isNotEmpty) {
+      localTypes.add(tokens[index + 1].text);
+      continue;
+    }
+    if (text == 'extension' &&
+        index + 2 < tokens.length &&
+        tokens[index + 1].text == 'type') {
+      final nameIndex =
+          tokens[index + 2].text == 'const' ? index + 3 : index + 2;
+      if (nameIndex < tokens.length && tokens[nameIndex].text.isNotEmpty) {
+        localTypes.add(tokens[nameIndex].text);
+      }
+      continue;
+    }
     if (text != 'class') continue;
     final isAbstract = isAbstractClass(index);
     // A class can have a constant primary constructor.
@@ -280,6 +344,7 @@ Set<String> webImplementations(
     if (cursor >= tokens.length) break;
     final name = tokens[cursor].text;
     if (name.isEmpty) continue;
+    localTypes.add(name);
     cursor++;
 
     final supers = <_SuperRef>[];
@@ -334,18 +399,18 @@ Set<String> webImplementations(
   final found = <String>{};
   for (final contract in list) {
     final matching = <String>{};
-    bool isDirectSeed(_SuperRef ref) =>
-        contract.isView
-            ? ref.clause == 'extends' &&
-                (ref.typeName == 'StatelessWidget' ||
-                    ref.typeName == 'StatefulWidget') &&
-                widgetImports.any(
-                  (imp) => imp.exposes(ref.typeName, ref.prefix),
-                )
-            : ref.typeName == contract.spec &&
-                contractImports.any(
-                  (imp) => imp.exposes(contract.spec, ref.prefix),
-                );
+    bool isDirectSeed(_SuperRef ref) {
+      if (ref.prefix == null && localTypes.contains(ref.typeName)) return false;
+      return contract.isView
+          ? ref.clause == 'extends' &&
+              (ref.typeName == 'StatelessWidget' ||
+                  ref.typeName == 'StatefulWidget') &&
+              widgetImports.any((imp) => imp.exposes(ref.typeName, ref.prefix))
+          : ref.typeName == contract.spec &&
+              contractImports.any(
+                (imp) => imp.exposes(contract.spec, ref.prefix),
+              );
+    }
 
     for (final header in classes) {
       if (header.supers.any(isDirectSeed)) matching.add(header.name);
