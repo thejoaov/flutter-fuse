@@ -18,8 +18,9 @@ void main() {
       () async {
         const goals = FuseWidgetData('goals');
         final stop = goals.listen((_) => fail('The web has no widgets.'));
+        goals.listen((_) => fail('The web has no widgets.'));
         await goals.update(
-          {'done': 1},
+          {'done': Object()},
           later: {
             DateTime(2030): {'done': 0},
           },

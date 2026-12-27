@@ -13,16 +13,25 @@ abstract class VaultSpec {
   Future<void> browserFailure({required bool later});
 }
 
-/// Has a member called like the one Fuse generates.
+/// Has members called like the names that Fuse uses.
 @NativeModule()
 abstract class SensorSpec {
   Future<bool> isSupported();
+  Future<bool> kIsWeb();
+  Future<String> read({required bool kIsWeb, int? defaultTargetPlatform});
+}
+
+/// Is called like a class of Fuse, and its constructor fails on the web.
+@NativeModule()
+abstract class WebModuleSpec {
+  Future<void> run();
 }
 
 /// Has no code for the web.
 @NativeModule()
 abstract class RadioSpec {
   Future<void> start();
+  Future<bool> kIsWeb();
 }
 
 @NativeView()

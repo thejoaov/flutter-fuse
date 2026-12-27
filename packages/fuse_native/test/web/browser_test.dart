@@ -31,14 +31,29 @@ void main() {
     expect(const Vault().lock(), _failsWith('Locked', 'Try later.'));
   });
 
-  test('names the errors of the browser', () {
-    for (final later in [true, false]) {
-      expect(
-        const Vault().browserFailure(later: later),
-        _failsWith('NotAllowedError', 'Not now.'),
-      );
-    }
+  test('names the errors of a promise', () {
+    expect(
+      const Vault().browserFailure(later: true),
+      _failsWith('NotAllowedError', 'Not now.'),
+    );
   });
+
+  // Fails in WebAssembly on Flutter 3.29, where Dart hides these errors.
+  test('names the errors that JavaScript throws at once', () {
+    expect(
+      const Vault().browserFailure(later: false),
+      _failsWith('NotAllowedError', 'Not now.'),
+    );
+    expect(const WebModule().run(), _failsWith('SyntaxError', 'Broken.'));
+  });
+
+  test(
+    'works with members and classes called like the ones Fuse uses',
+    () async {
+      expect(await const Sensor().kIsWeb(), isTrue);
+      expect(await const Sensor().read(kIsWeb: false), 'web');
+    },
+  );
 
   test('says where it runs', () async {
     expect(Vault.isSupported, isTrue);

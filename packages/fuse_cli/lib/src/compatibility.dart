@@ -45,7 +45,7 @@ void checkWebRuntime(PackageConfig packages) {
   if (version != '0.2.0' && !'$version'.startsWith('0.1.')) return;
   throw FormatException(
     'Native modules on the web need fuse_native 0.2.1. The app has $version. '
-    'Run flutter pub upgrade fuse_native.',
+    'Set fuse_native: ^0.2.1 in pubspec.yaml and run flutter pub get.',
   );
 }
 

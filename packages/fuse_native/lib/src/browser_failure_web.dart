@@ -21,6 +21,9 @@ import 'package:flutter/services.dart';
 /// Errors that the module does not catch arrive in the app this way already.
 /// They are not a Dart [Exception], and their Dart types differ between
 /// JavaScript and WebAssembly builds.
+///
+/// A string also counts as an error of the browser, because JavaScript builds
+/// cannot tell who threw it.
 PlatformException? browserFailure(Object error) {
   if (error is String) return PlatformException(code: 'Error', message: error);
   // Dart objects are never a JSObject, on both compilers.

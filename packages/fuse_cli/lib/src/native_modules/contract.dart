@@ -111,6 +111,19 @@ final class NativeContract {
 List<NativeContract> parseContracts(String source, {required String path}) =>
     _ContractParser(source, path).parse();
 
+/// The names of the classes that [source] declares.
+Set<String> declaredClasses(String source) {
+  final tokens = _ContractParser(source, '')._tokens;
+  return {
+    for (final (index, token) in tokens.indexed)
+      if (token.text == 'class')
+        // A class can have a constant primary constructor.
+        tokens[index + 1].text == 'const'
+            ? tokens[index + 2].text
+            : tokens[index + 1].text,
+  };
+}
+
 final class _Token {
   const _Token(this.text, this.start, this.end, this.docs);
 

@@ -67,9 +67,12 @@ final class NativeChannel {
 
 /// Calls the web implementation of a module, which is Dart code.
 final class WebModule<T> {
-  const WebModule(this._module);
+  WebModule(this._create);
 
-  final T _module;
+  final T Function() _create;
+
+  /// Created by the first call, so [run] also covers its constructor.
+  late final T _module = _create();
 
   /// Runs [call] and turns errors of the browser into a [PlatformException], as
   /// the errors of Swift and Kotlin. Its code is the name of the error, such as

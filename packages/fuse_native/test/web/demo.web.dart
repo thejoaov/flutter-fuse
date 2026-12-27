@@ -40,7 +40,27 @@ class Vault implements VaultSpec {
 class Sensor implements SensorSpec {
   @override
   Future<bool> isSupported() async => true;
+
+  @override
+  Future<bool> kIsWeb() async => true;
+
+  @override
+  Future<String> read({
+    required bool kIsWeb,
+    int? defaultTargetPlatform,
+  }) async => 'web';
 }
+
+class WebModule implements WebModuleSpec {
+  WebModule() {
+    _eval("(() => { throw new SyntaxError('Broken.'); })()");
+  }
+
+  @override
+  Future<void> run() async {}
+}
+
+// There is no class Radio here.
 
 class Badge extends StatelessWidget {
   const Badge({super.key, required this.context, this.count, this.onTapped});

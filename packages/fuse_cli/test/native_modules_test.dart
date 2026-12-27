@@ -287,9 +287,19 @@ abstract interface class DemoSpec { Future<int> one(); }
       expect(describeNativeModules(discover([module])), 'Battery (iOS, web)');
     });
 
+    test('finds a class with any modifiers', () {
+      expect(
+        declaredClasses('final class A {} class const B(); mixin class C {}'),
+        {'A', 'B', 'C'},
+      );
+    });
+
     test('explains a missing class', () {
       writeBattery();
-      write('lib/battery/battery.web.dart', 'class BatteryWeb {}');
+      write(
+        'lib/battery/battery.web.dart',
+        "// class Battery\nclass BatteryWeb { var it = 'class Battery'; }",
+      );
       expect(
         discover,
         _fails('must declare "class Battery implements BatterySpec"'),
@@ -324,7 +334,7 @@ abstract interface class DemoSpec { Future<int> one(); }
       write('lib/battery/battery.web.dart', web);
       expect(
         () => discoverNativeModules(root, config),
-        _fails('flutter pub upgrade fuse_native'),
+        _fails('Set fuse_native: ^0.2.1'),
       );
       native('0.2.1');
       expect(discoverNativeModules(root, config).units, hasLength(1));

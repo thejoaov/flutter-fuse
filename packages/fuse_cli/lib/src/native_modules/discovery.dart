@@ -323,12 +323,9 @@ Set<String> _webClasses(
   Directory root,
 ) {
   if (!file.existsSync()) return const {};
-  final source = file.readAsStringSync();
-  final names = {
-    for (final contract in contracts)
-      if (RegExp('class\\s+${contract.name}\\b').hasMatch(source))
-        contract.name,
-  };
+  final names = declaredClasses(
+    file.readAsStringSync(),
+  ).intersection({for (final contract in contracts) contract.name});
   if (names.isEmpty) {
     final NativeContract(:name, :spec, :isView) = contracts.first;
     throw FormatException(
