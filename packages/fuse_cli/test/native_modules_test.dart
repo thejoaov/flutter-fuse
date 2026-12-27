@@ -687,6 +687,28 @@ abstract interface class DemoSpec { Future<int> one(); }
         ),
         {'Demo'},
       );
+      expect(
+        check(
+          "import 'package:material_ui/material_ui.dart';\n"
+          'class Demo extends StatelessWidget {\n'
+          '  const new({super.key, required this._label});\n'
+          '  final String _label;\n'
+          '}',
+          [view],
+        ),
+        {'Demo'},
+      );
+      expect(
+        check(
+          "import 'package:cupertino_ui/cupertino_ui.dart';\n"
+          'class Demo extends StatefulWidget {\n'
+          '  const Demo({super.key, required this.label});\n'
+          '  final String label;\n'
+          '}',
+          [view],
+        ),
+        {'Demo'},
+      );
     });
 
     test('ignores an existing web file that does not match the contract', () {

@@ -260,6 +260,7 @@ Set<String> webImplementations(
     String? group;
     var depth = 0;
     var isRequired = false;
+    var isFieldFormal = false;
     String? lastIdent;
     var readingDefault = false;
     final named = <String>{};
@@ -267,10 +268,15 @@ Set<String> webImplementations(
 
     void flushParam() {
       if (group == '{' && lastIdent != null) {
-        named.add(lastIdent!);
-        if (isRequired) requiredNamed.add(lastIdent!);
+        final name =
+            isFieldFormal && lastIdent!.startsWith('_') && lastIdent!.length > 1
+                ? lastIdent!.substring(1)
+                : lastIdent!;
+        named.add(name);
+        if (isRequired) requiredNamed.add(name);
       }
       isRequired = false;
+      isFieldFormal = false;
       lastIdent = null;
       readingDefault = false;
     }
@@ -306,9 +312,9 @@ Set<String> webImplementations(
           } else if (!readingDefault) {
             if (text == 'required') {
               isRequired = true;
+            } else if (text == 'this' || text == 'super') {
+              isFieldFormal = true;
             } else if (text != '.' &&
-                text != 'this' &&
-                text != 'super' &&
                 text != 'final' &&
                 text != 'var' &&
                 text != 'covariant' &&
@@ -592,7 +598,9 @@ Set<String> webImplementations(
   bool isWidgetUri(String uri) =>
       uri == 'package:flutter/widgets.dart' ||
       uri == 'package:flutter/material.dart' ||
-      uri == 'package:flutter/cupertino.dart';
+      uri == 'package:flutter/cupertino.dart' ||
+      uri == 'package:material_ui/material_ui.dart' ||
+      uri == 'package:cupertino_ui/cupertino_ui.dart';
 
   void scanTokens(
     List<_Token> fileTokens,
