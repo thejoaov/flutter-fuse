@@ -874,6 +874,47 @@ abstract interface class DemoSpec { Future<int> one(); }
       expect(describeNativeModules(discover()), 'Battery (iOS, Android, web)');
     });
 
+    test('follows mixins, typedefs, and Object mixin applications', () {
+      writeBattery();
+      write(
+        'lib/battery/battery.web.dart',
+        "import 'battery.native.dart';\n"
+            'mixin BatteryImplementation implements BatterySpec {\n'
+            '  @override\n'
+            '  Future<int?> level({bool exact = false}) async => 100;\n'
+            '}\n'
+            'class Battery with BatteryImplementation {}',
+      );
+      expect(describeNativeModules(discover()), 'Battery (iOS, Android, web)');
+
+      write(
+        'lib/battery/battery.web.dart',
+        "import 'battery.native.dart';\n"
+            'mixin BatteryImplementation implements BatterySpec {\n'
+            '  @override\n'
+            '  Future<int?> level({bool exact = false}) async => 100;\n'
+            '}\n'
+            'class Battery = Object with BatteryImplementation implements BatterySpec;',
+      );
+      expect(describeNativeModules(discover()), 'Battery (iOS, Android, web)');
+
+      write(
+        'lib/battery/shared.dart',
+        "import 'battery.native.dart';\n"
+            'abstract class Base implements BatterySpec {}\n'
+            'typedef SharedBase = Base;\n',
+      );
+      write(
+        'lib/battery/battery.web.dart',
+        "import 'shared.dart';\n"
+            'class Battery extends SharedBase {\n'
+            '  @override\n'
+            '  Future<int?> level({bool exact = false}) async => 100;\n'
+            '}',
+      );
+      expect(describeNativeModules(discover()), 'Battery (iOS, Android, web)');
+    });
+
     test('warns when only some contracts of a file are there', () {
       writeBattery();
       write(

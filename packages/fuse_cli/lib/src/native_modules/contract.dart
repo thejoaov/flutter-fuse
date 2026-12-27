@@ -336,12 +336,8 @@ Set<String> webImplementations(
     _ClassHeader header,
     NativeContract contract,
     Set<String> visiting, {
-    required ({_LibraryInfo library, _ClassHeader header})? Function(
-      String rawUri,
-      Uri base,
-      String symbol,
-      Set<String> visiting,
-    )
+    required ({_LibraryInfo library, _ClassHeader? header, _SuperRef? alias})?
+    Function(String rawUri, Uri base, String symbol, Set<String> visiting)
     findImported,
     bool generativeOnly = false,
   }) {
@@ -357,43 +353,68 @@ Set<String> webImplementations(
       final base =
           header.supers.where((ref) => ref.clause == 'extends').firstOrNull;
       if (base != null) {
-        if (base.prefix == null &&
-            scopeLibrary.localTypes.contains(base.typeName)) {
-          final target =
-              scopeLibrary.classes
-                  .where((item) => item.name == base.typeName)
-                  .firstOrNull;
-          if (target != null) {
-            // Mixin applications only forward generative constructors.
-            return hasCallableConstructor(
-              scopeLibrary,
-              target,
-              contract,
-              visiting,
-              findImported: findImported,
-              generativeOnly: true,
-            );
+        var currentLib = scopeLibrary;
+        var currentRef = base;
+        final aliasSeen = <String>{};
+        while (aliasSeen.add(
+          '${currentLib.uri}::${currentRef.prefix ?? ''}::${currentRef.typeName}',
+        )) {
+          if (currentRef.prefix == null &&
+              currentRef.typeName == 'Object' &&
+              !currentLib.localTypes.contains('Object')) {
+            return expectedNamed.isEmpty;
           }
-          return false;
-        }
-        for (final imp in scopeLibrary.imports) {
-          if (!imp.exposes(base.typeName, base.prefix)) continue;
-          final imported = findImported(
-            imp.uri,
-            scopeLibrary.uri,
-            base.typeName,
-            {},
-          );
-          if (imported != null) {
-            return hasCallableConstructor(
-              imported.library,
-              imported.header,
-              contract,
-              visiting,
-              findImported: findImported,
-              generativeOnly: true,
-            );
+          if (currentRef.prefix == null &&
+              currentLib.localTypes.contains(currentRef.typeName)) {
+            final alias = currentLib.typedefs[currentRef.typeName];
+            if (alias != null) {
+              currentRef = alias;
+              continue;
+            }
+            final target =
+                currentLib.classes
+                    .where((item) => item.name == currentRef.typeName)
+                    .firstOrNull;
+            if (target != null) {
+              // Mixin applications only forward generative constructors.
+              return hasCallableConstructor(
+                currentLib,
+                target,
+                contract,
+                visiting,
+                findImported: findImported,
+                generativeOnly: true,
+              );
+            }
+            return false;
           }
+          var advanced = false;
+          for (final imp in currentLib.imports) {
+            if (!imp.exposes(currentRef.typeName, currentRef.prefix)) continue;
+            final imported = findImported(
+              imp.uri,
+              currentLib.uri,
+              currentRef.typeName,
+              {},
+            );
+            if (imported != null) {
+              if (imported.alias != null) {
+                currentLib = imported.library;
+                currentRef = imported.alias!;
+                advanced = true;
+                break;
+              }
+              return hasCallableConstructor(
+                imported.library,
+                imported.header!,
+                contract,
+                visiting,
+                findImported: findImported,
+                generativeOnly: true,
+              );
+            }
+          }
+          if (!advanced) break;
         }
       }
       // Cannot verify an unresolvable base class without its library.
@@ -640,6 +661,7 @@ Set<String> webImplementations(
     final imports = <_Import>[];
     final exports = <_Import>[];
     final classes = <_ClassHeader>[];
+    final typedefs = <String, _SuperRef>{};
     final localTypes = <String>{};
     final seenParts = <String>{};
 
@@ -688,12 +710,59 @@ Set<String> webImplementations(
           }
           continue;
         }
-        if (_recordLocalType(fileTokens, index, localTypes) &&
-            text != 'class') {
+        if (text == 'typedef') {
+          if (index + 1 < fileTokens.length &&
+              fileTokens[index + 1].text.isNotEmpty) {
+            final aliasName = fileTokens[index + 1].text;
+            localTypes.add(aliasName);
+            var cursor = index + 2;
+            if (cursor < fileTokens.length && fileTokens[cursor].text == '<') {
+              cursor = skipBalanced(fileTokens, cursor, '<', '>');
+            }
+            if (cursor < fileTokens.length && fileTokens[cursor].text == '=') {
+              cursor++;
+              if (cursor < fileTokens.length &&
+                  fileTokens[cursor].text.isNotEmpty &&
+                  fileTokens[cursor].text != 'Function' &&
+                  fileTokens[cursor].text != '(') {
+                String? qualifier;
+                var targetName = fileTokens[cursor].text;
+                if (cursor + 2 < fileTokens.length &&
+                    fileTokens[cursor + 1].text == '.') {
+                  qualifier = targetName;
+                  cursor += 2;
+                  targetName = fileTokens[cursor].text;
+                }
+                cursor++;
+                if (cursor < fileTokens.length &&
+                    fileTokens[cursor].text == '<') {
+                  cursor = skipBalanced(fileTokens, cursor, '<', '>');
+                }
+                if (cursor < fileTokens.length &&
+                    fileTokens[cursor].text == ';') {
+                  typedefs[aliasName] = _SuperRef(
+                    'extends',
+                    qualifier,
+                    targetName,
+                  );
+                }
+              }
+            }
+          }
           continue;
         }
-        if (text != 'class') continue;
-        final isAbstract = isAbstractClass(fileTokens, index);
+        final isOrdinaryMixin =
+            text == 'mixin' &&
+            index + 1 < fileTokens.length &&
+            fileTokens[index + 1].text != 'class';
+        if (_recordLocalType(fileTokens, index, localTypes) &&
+            text != 'class' &&
+            !isOrdinaryMixin) {
+          continue;
+        }
+        if (text != 'class' && !isOrdinaryMixin) continue;
+        final isAbstract =
+            isOrdinaryMixin || isAbstractClass(fileTokens, index);
         // A class can have a constant primary constructor.
         var cursor =
             index + 1 < fileTokens.length &&
@@ -742,7 +811,8 @@ Set<String> webImplementations(
             cursor = skipBalanced(fileTokens, cursor, '[', ']');
           } else if (current == 'extends' ||
               current == 'with' ||
-              current == 'implements') {
+              current == 'implements' ||
+              (isOrdinaryMixin && current == 'on')) {
             clause = current;
             expectType = true;
             cursor++;
@@ -799,6 +869,7 @@ Set<String> webImplementations(
       imports: imports,
       exports: exports,
       classes: classes,
+      typedefs: typedefs,
       localTypes: localTypes,
     );
   }
@@ -858,7 +929,8 @@ Set<String> webImplementations(
     return false;
   }
 
-  ({_LibraryInfo library, _ClassHeader header})? findExportedClass(
+  ({_LibraryInfo library, _ClassHeader? header, _SuperRef? alias})?
+  findExportedType(
     String rawUri,
     Uri base,
     String symbol,
@@ -867,12 +939,16 @@ Set<String> webImplementations(
     final lib = loadLibrary(rawUri, base);
     if (lib == null || !visiting.add('${lib.uri}#$symbol')) return null;
     for (final header in lib.classes) {
-      if (header.name == symbol) return (library: lib, header: header);
+      if (header.name == symbol) {
+        return (library: lib, header: header, alias: null);
+      }
     }
+    final alias = lib.typedefs[symbol];
+    if (alias != null) return (library: lib, header: null, alias: alias);
     if (lib.localTypes.contains(symbol)) return null;
     for (final exp in lib.exports) {
       if (!exp.exposes(symbol, null)) continue;
-      final found = findExportedClass(exp.uri, lib.uri, symbol, visiting);
+      final found = findExportedType(exp.uri, lib.uri, symbol, visiting);
       if (found != null) return found;
     }
     return null;
@@ -885,39 +961,65 @@ Set<String> webImplementations(
     Set<String> visiting,
   ) {
     if (!visiting.add('${lib.uri}::${header.name}')) return false;
-    for (final ref in header.supers) {
-      if (contract.isView && ref.clause != 'extends') continue;
-      if (ref.prefix == null && lib.localTypes.contains(ref.typeName)) {
-        final localSuper =
-            lib.classes.where((item) => item.name == ref.typeName).firstOrNull;
-        if (localSuper != null &&
-            classMatchesContract(lib, localSuper, contract, visiting)) {
-          return true;
-        }
-        continue;
+    bool superMatches(
+      _LibraryInfo scope,
+      _SuperRef ref,
+      Set<String> aliasVisiting,
+    ) {
+      if (!aliasVisiting.add(
+        '${scope.uri}::${ref.prefix ?? ''}::${ref.typeName}',
+      )) {
+        return false;
       }
-      for (final imp in lib.imports) {
+      if (ref.prefix == null && scope.localTypes.contains(ref.typeName)) {
+        final alias = scope.typedefs[ref.typeName];
+        if (alias != null) {
+          return superMatches(scope, alias, aliasVisiting);
+        }
+        final localSuper =
+            scope.classes
+                .where((item) => item.name == ref.typeName)
+                .firstOrNull;
+        return localSuper != null &&
+            classMatchesContract(scope, localSuper, contract, visiting);
+      }
+      for (final imp in scope.imports) {
         if (!imp.exposes(ref.typeName, ref.prefix)) continue;
         if (isMatchingWidgetOrContract(
           imp.uri,
-          lib.uri,
+          scope.uri,
           contract,
           ref.typeName,
           {},
         )) {
           return true;
         }
-        final imported = findExportedClass(imp.uri, lib.uri, ref.typeName, {});
-        if (imported != null &&
-            classMatchesContract(
+        final imported = findExportedType(imp.uri, scope.uri, ref.typeName, {});
+        if (imported != null) {
+          if (imported.alias != null) {
+            if (superMatches(
               imported.library,
-              imported.header,
-              contract,
-              visiting,
+              imported.alias!,
+              aliasVisiting,
             )) {
-          return true;
+              return true;
+            }
+          } else if (classMatchesContract(
+            imported.library,
+            imported.header!,
+            contract,
+            visiting,
+          )) {
+            return true;
+          }
         }
       }
+      return false;
+    }
+
+    for (final ref in header.supers) {
+      if (contract.isView && ref.clause != 'extends') continue;
+      if (superMatches(lib, ref, {})) return true;
     }
     return false;
   }
@@ -937,7 +1039,7 @@ Set<String> webImplementations(
             header,
             contract,
             {},
-            findImported: findExportedClass,
+            findImported: findExportedType,
           ),
     )) {
       found.add(contract.name);
@@ -1092,6 +1194,7 @@ final class _LibraryInfo {
     required this.imports,
     required this.exports,
     required this.classes,
+    required this.typedefs,
     required this.localTypes,
   });
 
@@ -1099,6 +1202,7 @@ final class _LibraryInfo {
   final List<_Import> imports;
   final List<_Import> exports;
   final List<_ClassHeader> classes;
+  final Map<String, _SuperRef> typedefs;
   final Set<String> localTypes;
 }
 

@@ -196,9 +196,15 @@ NativeModuleSet discoverNativeModules(
         final onWeb = webClasses?.contains(name) ?? false;
         if (swift == null && kotlin == null && !onWeb) {
           if (webClasses != null) {
+            final expected =
+                contract.isView
+                    ? 'extends StatelessWidget" (or StatefulWidget) with a '
+                        'matching unnamed constructor'
+                    : 'implements ${contract.spec}" with an unnamed '
+                        'constructor callable without arguments';
             throw FormatException(
               '${p.relative(web.path, from: root.path)} must declare "class '
-              '$name ${contract.isView ? 'extends StatelessWidget' : 'implements ${contract.spec}'}".',
+              '$name $expected.',
             );
           }
           throw FormatException(
