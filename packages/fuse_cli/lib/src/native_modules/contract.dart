@@ -344,6 +344,39 @@ Set<String> webImplementations(
     return false;
   }
 
+  bool isCallbackParamAssignable(String rawWidgetParam, ContractType target) {
+    final param = normalizeType(rawWidgetParam);
+    if (param == null) return true;
+    final paramNullable = param.endsWith('?');
+    if (paramNullable && !target.nullable) return false;
+    final paramBase =
+        paramNullable ? param.substring(0, param.length - 1) : param;
+    if (paramBase == 'dynamic' || paramBase == 'Object') return false;
+    if (target.kind == ContractKind.list || target.kind == ContractKind.map) {
+      final generic = splitGeneric(paramBase);
+      if (generic != null) {
+        if (target.kind == ContractKind.list &&
+            generic.head == 'List' &&
+            generic.args.length == 1) {
+          return isCallbackParamAssignable(generic.args.first, target.item!);
+        }
+        if (target.kind == ContractKind.map &&
+            generic.head == 'Map' &&
+            generic.args.length == 2) {
+          final key = normalizeType(generic.args.first);
+          if (key != 'String') return false;
+          return isCallbackParamAssignable(generic.args.last, target.item!);
+        }
+      }
+      if (paramBase == 'List' || paramBase == 'Map') {
+        return paramBase == (target.kind == ContractKind.list ? 'List' : 'Map');
+      }
+      return true;
+    }
+    if (!isKnownSimpleType(paramBase)) return true;
+    return paramBase == target.required.dart;
+  }
+
   bool isEventAssignable(ContractMethod event, String rawParam) {
     final param = normalizeType(rawParam);
     if (param == null || param == 'dynamic' || param == 'Object?') return true;
@@ -360,16 +393,28 @@ Set<String> webImplementations(
     final open = afterFn.indexOf('(');
     final close = afterFn.lastIndexOf(')');
     if (open == -1 || close == -1 || close <= open) return true;
-    final callbackParams = splitTopLevelArgs(
-      afterFn.substring(open + 1, close),
-    );
-    if (callbackParams.length < event.parameters.length) return false;
+    final paramsBody = afterFn.substring(open + 1, close).trim();
+    if (paramsBody.contains('[') || paramsBody.contains('{')) {
+      return false;
+    }
+    final callbackParams =
+        paramsBody.isEmpty ? const <String>[] : splitTopLevelArgs(paramsBody);
+    if (callbackParams.length != event.parameters.length) return false;
+    // Check contravariance: the widget's argument must be assignable to the
+    // generated callback's parameter type.
     for (var i = 0; i < event.parameters.length; i++) {
-      final raw = callbackParams[i];
-      // Strip an optional parameter name (e.g. `int seconds` -> `int`).
-      final parts = raw.split(RegExp(r'\s+'));
-      final callbackType = parts.first;
-      if (!isPropertyAssignable(event.parameters[i].type, callbackType)) {
+      final tokensOfParam =
+          callbackParams[i]
+              .trim()
+              .split(RegExp(r'\s+'))
+              .where((t) => t.isNotEmpty)
+              .toList();
+      if (tokensOfParam.length >= 2) {
+        final last = tokensOfParam.last;
+        if (last != '>' && last != '?') tokensOfParam.removeLast();
+      }
+      final callbackType = tokensOfParam.join();
+      if (!isCallbackParamAssignable(callbackType, event.parameters[i].type)) {
         return false;
       }
     }
@@ -413,6 +458,14 @@ Set<String> webImplementations(
         while (i < bodyEnd - 1) {
           final current = list[i].text;
           if (current == ';' || current == '=' || current == ',') break;
+          if (current == '<') {
+            final end = skipBalanced(list, i, '<', '>');
+            for (var k = i; k < end; k++) {
+              typeParts.add(list[k].text);
+            }
+            i = end;
+            continue;
+          }
           if (current == '(' && typeParts.contains('Function')) {
             final end = skipBalanced(list, i, '(', ')');
             for (var k = i; k < end; k++) {
@@ -518,6 +571,13 @@ Set<String> webImplementations(
           (!readingDefault && text == '<')) {
         if (depth == 0 && group == null && (text == '[' || text == '{')) {
           group = text;
+        } else if (group == '{' && !readingDefault && text == '<') {
+          // Keep generic type arguments (e.g. `List<String>`, `Map<String, int>`).
+          final end = skipBalanced(list, i, '<', '>');
+          paramTokens.add(
+            [for (var k = i; k < end; k++) list[k].text].join(' '),
+          );
+          i = end - 1;
         } else if (group == '{' &&
             !readingDefault &&
             text == '(' &&
@@ -815,9 +875,17 @@ Set<String> webImplementations(
           if (matched && closeParen != null) {
             // Check initializer list for `super.named(...)`.
             var init = closeParen;
+            var inInitializer = false;
             while (init < bodyEnd - 1) {
               final cur = cList[init].text;
-              if (cur == ';' || cur == '{' || cur == '=') break;
+              if (cur == ':') {
+                inInitializer = true;
+                init++;
+                continue;
+              }
+              if (cur == ';' || cur == '{' || (!inInitializer && cur == '=')) {
+                break;
+              }
               if (cur == 'super' &&
                   init + 2 < bodyEnd - 1 &&
                   cList[init + 1].text == '.' &&
@@ -931,6 +999,12 @@ Set<String> webImplementations(
         if (t == '(' || t == '[' || t == '{' || (!inDefault && t == '<')) {
           if (dep == 0 && grp == null && (t == '[' || t == '{')) {
             grp = t;
+          } else if (grp == '{' && !inDefault && t == '<') {
+            final end = skipBalanced(cList, p, '<', '>');
+            pTokens.add(
+              [for (var k = p; k < end; k++) cList[k].text].join(' '),
+            );
+            p = end - 1;
           } else if (grp == '{' &&
               !inDefault &&
               t == '(' &&
@@ -982,9 +1056,17 @@ Set<String> webImplementations(
       String? targetSuperCtor;
       if (header.bodyOpen != null) {
         var init = closeParen;
+        var inInitializer = false;
         while (init < list.length) {
           final cur = list[init].text;
-          if (cur == ';' || cur == '{' || cur == '=') break;
+          if (cur == ':') {
+            inInitializer = true;
+            init++;
+            continue;
+          }
+          if (cur == ';' || cur == '{' || (!inInitializer && cur == '=')) {
+            break;
+          }
           if (cur == 'super' &&
               init + 2 < list.length &&
               list[init + 1].text == '.' &&

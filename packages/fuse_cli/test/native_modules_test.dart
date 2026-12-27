@@ -1128,6 +1128,84 @@ abstract interface class DemoSpec { Future<int> one(); }
         ),
         {'Demo'},
       );
+      expect(
+        webImplementations(
+          "import 'package:flutter/widgets.dart';\n"
+          'abstract class BaseView extends StatelessWidget {\n'
+          '  const BaseView({super.key, Object? label});\n'
+          '  const BaseView.named({super.key, required Object label});\n'
+          '}\n'
+          'class Demo extends BaseView {\n'
+          '  const Demo({super.key, required super.label})\n'
+          '      : ready = true, super.named();\n'
+          '  final bool ready;\n'
+          '}',
+          [nullableView],
+          isContractImport: (_) => false,
+        ),
+        isEmpty,
+      );
+      expect(
+        webImplementations(
+          "import 'package:flutter/widgets.dart';\n"
+          'class Demo extends StatelessWidget {\n'
+          '  const Demo({super.key, this.onEnded});\n'
+          '  final void Function(num)? onEnded;\n'
+          '}',
+          [eventView],
+          isContractImport: (_) => false,
+        ),
+        isEmpty,
+      );
+      expect(
+        webImplementations(
+          "import 'package:flutter/widgets.dart';\n"
+          'class Demo extends StatelessWidget {\n'
+          '  const Demo({super.key, this.onEnded});\n'
+          '  final void Function(int, int)? onEnded;\n'
+          '}',
+          [eventView],
+          isContractImport: (_) => false,
+        ),
+        isEmpty,
+      );
+      final nullableEventView = _one('void onEnded(int? seconds);', view: true);
+      expect(
+        webImplementations(
+          "import 'package:flutter/widgets.dart';\n"
+          'class Demo extends StatelessWidget {\n'
+          '  const Demo({super.key, this.onEnded});\n'
+          '  final void Function(int)? onEnded;\n'
+          '}',
+          [nullableEventView],
+          isContractImport: (_) => false,
+        ),
+        {'Demo'},
+      );
+      expect(
+        webImplementations(
+          "import 'package:flutter/widgets.dart';\n"
+          'class Demo extends StatelessWidget {\n'
+          '  const Demo({super.key, required List<String> items});\n'
+          '}',
+          [listView],
+          isContractImport: (_) => false,
+        ),
+        isEmpty,
+      );
+      final mapView = _one('Map<String, int> get items;', view: true);
+      expect(
+        webImplementations(
+          "import 'package:flutter/widgets.dart';\n"
+          'class Demo extends StatelessWidget {\n'
+          '  const Demo({super.key, required this.items});\n'
+          '  final Map<String, String> items;\n'
+          '}',
+          [mapView],
+          isContractImport: (_) => false,
+        ),
+        isEmpty,
+      );
 
       write('lib/battery/core_types.dart', "export 'dart:core' show Object;\n");
       write(
