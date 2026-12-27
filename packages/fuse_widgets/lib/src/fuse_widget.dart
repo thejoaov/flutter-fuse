@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -30,8 +31,8 @@ typedef FuseWidgetBuilder<T> =
 /// [update], so it never animates by itself and cannot hold controls.
 ///
 /// The `fuse_widgets` plugin finds the widget by [name] in the Fuse config. On
-/// a platform where the config has no Flutter source for it, [update] and
-/// [clear] do nothing.
+/// a platform where the config has no Flutter source for it, such as the web,
+/// [update] and [clear] do nothing.
 final class FuseWidget<T> {
   /// Declares a widget. Give it the same [name] as in the Fuse config.
   const FuseWidget({
@@ -181,6 +182,8 @@ final class FuseWidget<T> {
   }
 
   Future<_Host?> _describe() async {
+    // Browsers have no home screen widgets.
+    if (kIsWeb) return null;
     WidgetsFlutterBinding.ensureInitialized();
     final Map<String, Object?>? host;
     try {

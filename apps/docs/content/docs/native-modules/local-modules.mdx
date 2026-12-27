@@ -53,7 +53,7 @@ import 'package:battery/battery.dart';
 final level = await const Battery().level();
 ```
 
-Fuse compiles everything in the `ios/` and `android/` folders of the module into the app. They can hold more files, images and an Android `res` folder. The module needs no podspec, `Package.swift`, `build.gradle` or plugin class.
+Fuse compiles everything in the `ios/` and `android/` folders of the module into the app. They can hold more files, images and an Android `res` folder. The [web file](./web.mdx) stays next to the contract in `lib/`, because it is Dart code. The module needs no podspec, `Package.swift`, `build.gradle` or plugin class.
 
 A module cannot declare permissions or native dependencies yet. Set permissions in [`fuse.yaml`](../configuration/index.mdx#permissions), and add dependencies with a [plugin](../plugins/index.mdx).
 

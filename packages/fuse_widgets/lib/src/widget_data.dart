@@ -1,14 +1,15 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 /// Data that the app shares with widgets written in Swift or Kotlin.
 ///
 /// List the [name] in `data` of every widget that reads it, in the Fuse config.
-/// On a platform where no widget reads it, [update] and [clear] do nothing and
-/// [listen] never gets an action.
+/// On a platform where no widget reads it, such as the web, [update] and [clear]
+/// do nothing and [listen] never gets an action.
 final class FuseWidgetData {
   /// Refers to the data called [name] in the Fuse config.
   const FuseWidgetData(this.name);
@@ -34,6 +35,7 @@ final class FuseWidgetData {
     Map<String, Object?> data, {
     Map<DateTime, Map<String, Object?>> later = const {},
   }) async {
+    if (kIsWeb) return;
     final entries = [
       (from: 0, data: data),
       for (final MapEntry(:key, :value) in later.entries)
@@ -64,6 +66,7 @@ final class FuseWidgetData {
   ///
   /// Returns a function that stops listening. Each name takes one listener.
   VoidCallback listen(Future<void> Function(FuseWidgetAction action) onAction) {
+    if (kIsWeb) return () {};
     WidgetsFlutterBinding.ensureInitialized();
     if (_listeners.containsKey(name)) {
       throw StateError('Something already listens to the actions of "$name".');
@@ -97,6 +100,8 @@ final class FuseWidgetData {
     String method, [
     Map<String, Object?> arguments = const {},
   ]) async {
+    // Browsers have no home screen widgets.
+    if (kIsWeb) return null;
     // Other isolates have no binding, and send through the root isolate.
     if (RootIsolateToken.instance != null) {
       WidgetsFlutterBinding.ensureInitialized();

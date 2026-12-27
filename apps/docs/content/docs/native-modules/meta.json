@@ -3,6 +3,7 @@
   "pages": [
     "index",
     "views",
+    "web",
     "types",
     "local-modules",
     "workflow"

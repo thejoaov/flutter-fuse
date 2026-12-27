@@ -1,5 +1,13 @@
 # Changelog
 
+## Web support
+
+`fuse_cli` 0.2.1, `fuse_native` 0.2.1 and `fuse_widgets` 0.2.2:
+
+- Implement a native module or view for the web in Dart, next to its Swift and Kotlin files. See [Support the web](https://thejoaov.github.io/flutter-fuse/en/docs/native-modules/web/).
+- Check `isSupported` on a generated class before you use it on a platform that may have no code for it.
+- `fuse_widgets` does nothing on the web, without a message in the console.
+
 ## 0.2.0
 
 - **Breaking on Android:** rename the packages of `fuse_native` and `fuse_widgets` to `com.fuse.fuse_native` and `com.fuse.fuse_widgets`. This removes the widgets drawn in Flutter that people already have on the home screen. See [Move from 0.1 to 0.2](https://thejoaov.github.io/flutter-fuse/en/docs/versions/#move-to-0-2).

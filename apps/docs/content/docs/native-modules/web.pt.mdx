@@ -1,0 +1,193 @@
+---
+title: Atender a web
+description: Escreva um módulo ou uma view para o navegador em Dart, ao lado dos arquivos Swift e Kotlin.
+---
+
+No navegador, um [módulo](./index.mdx) roda código Dart que você escreve ao lado do contrato. O app chama a mesma classe `Battery` em todo lugar. Isto precisa da versão 0.2.1 do `fuse_native` e do `fuse_cli`.
+
+<Files>
+  <Folder name="lib" defaultOpen>
+    <Folder name="battery" defaultOpen>
+      <File name="battery.native.dart" />
+      <File name="battery.web.dart" />
+      <File name="Battery.swift" />
+      <File name="Battery.kt" />
+    </Folder>
+  </Folder>
+</Files>
+
+## Escreva o arquivo da web [#write-the-web-file]
+
+Adicione `web: true` ao contrato:
+
+```dart title="lib/battery/battery.native.dart"
+import 'package:fuse_native/fuse_native.dart';
+
+@NativeModule(web: true)
+abstract class BatterySpec {
+  /// The charge, from 0 to 100, or null when the device does not report it.
+  Future<int?> level();
+}
+```
+
+O arquivo da web tem o nome do contrato, com `.web.dart` no lugar de `.native.dart`. Ele declara uma classe com o mesmo nome usado em Swift e Kotlin, que implementa o contrato e tem um construtor sem parâmetros:
+
+```dart title="lib/battery/battery.web.dart"
+import 'dart:js_interop';
+import 'dart:js_interop_unsafe';
+
+import 'battery.native.dart';
+
+@JS('navigator')
+external _Navigator get _navigator;
+
+extension type _Navigator(JSObject _) implements JSObject {
+  external JSPromise<_BatteryManager> getBattery();
+}
+
+extension type _BatteryManager(JSObject _) implements JSObject {
+  external double get level;
+}
+
+class Battery implements BatterySpec {
+  @override
+  Future<int?> level() async {
+    // Only browsers based on Chromium report the battery.
+    if (!_navigator.has('getBattery')) return null;
+    final battery = await _navigator.getBattery().toDart;
+    return (battery.level * 100).round();
+  }
+}
+```
+
+Se a classe não seguir o contrato, o build da web mostra o erro do compilador do Dart.
+
+Atualize o código gerado e rode o app:
+
+```sh
+dart run fuse_cli generate
+flutter run -d chrome
+```
+
+Não precisa de prebuild, porque o arquivo da web não faz parte de um projeto nativo. O Fuse não gera a pasta `web/`, e `platforms` no `fuse.yaml` só aceita `ios` e `android`. Se o app não tem uma pasta `web/`, rode `flutter create --platforms=web .`.
+
+O código funciona em builds JavaScript e WebAssembly (`flutter build web --wasm`). Use `dart:js_interop` e [`package:web`](https://pub.dev/packages/web), porque `dart:html` não compila para WebAssembly. Só os builds da web compilam este arquivo, então ele pode importar os dois sem nenhum efeito no iOS e no Android.
+
+## Trate as falhas [#handle-failures]
+
+Uma exceção que você lança chega ao app do mesmo jeito. Lance uma `PlatformException` com o nome do erro em Swift ou Kotlin no `code`, e o app trata as três plataformas da mesma forma. Não lance textos nem números, porque os builds JavaScript não os distinguem dos do navegador.
+
+Os erros do navegador também chegam como `PlatformException`. O `code` é o nome deles, como `NotAllowedError`, ou `Error` para textos e números. Para tratar um deles dentro do módulo, leia com `browserFailure`:
+
+```sh
+flutter pub add web
+```
+
+```dart title="lib/clipboard/clipboard.native.dart"
+import 'package:fuse_native/fuse_native.dart';
+
+@NativeModule(web: true)
+abstract class CopiedTextSpec {
+  /// The copied text, or null when the person does not allow it.
+  ///
+  /// Fails with `TextTooLong` above [maxLength].
+  Future<String?> read({int maxLength = 1000});
+}
+```
+
+```dart title="lib/clipboard/clipboard.web.dart"
+import 'dart:js_interop';
+
+import 'package:flutter/services.dart';
+import 'package:fuse_native/web.dart';
+import 'package:web/web.dart';
+
+import 'clipboard.native.dart';
+
+class CopiedText implements CopiedTextSpec {
+  @override
+  Future<String?> read({int maxLength = 1000}) async {
+    final String text;
+    try {
+      text = (await window.navigator.clipboard.readText().toDart).toDart;
+    } catch (error) {
+      // The person did not let the site read the clipboard.
+      if (browserFailure(error)?.code == 'NotAllowedError') return null;
+      rethrow;
+    }
+    if (text.length > maxLength) throw PlatformException(code: 'TextTooLong');
+    return text;
+  }
+}
+```
+
+Alguns erros perdem o nome antes de o Fuse os receber, e chegam como um `Error` do Dart, que o `on Exception` não pega:
+
+- Em builds JavaScript de release, um `TypeError` ou `RangeError` que não vem de uma promise. Os builds de debug mantêm o nome, então você só vê isso depois de um release.
+- Em builds WebAssembly com o Flutter 3.29, qualquer erro que não vem de uma promise.
+
+Quando uma chamada pode falhar assim, capture ali e lance a sua própria exceção:
+
+
+```dart title="lib/link/link.native.dart"
+import 'package:fuse_native/fuse_native.dart';
+
+@NativeModule(web: true)
+abstract class LinkSpec {
+  /// The host of [address]. Fails with `InvalidAddress`.
+  Future<String> host(String address);
+}
+```
+
+```dart title="lib/link/link.web.dart"
+import 'package:flutter/services.dart';
+import 'package:web/web.dart';
+
+import 'link.native.dart';
+
+class Link implements LinkSpec {
+  @override
+  Future<String> host(String address) async {
+    final URL url;
+    try {
+      url = URL(address);
+    } catch (_) {
+      throw PlatformException(code: 'InvalidAddress');
+    }
+    return url.host;
+  }
+}
+```
+
+## Desenhe uma view [#draw-a-view]
+
+O arquivo da web de uma [view](./views.mdx) é um widget com o mesmo nome e os mesmos parâmetros do que o Fuse gera. Para o contrato `Player`, com `@NativeView(web: true)`:
+
+```dart title="lib/player/player.web.dart"
+import 'package:flutter/widgets.dart';
+
+class Player extends StatelessWidget {
+  const Player({
+    super.key,
+    required this.title,
+    required this.duration,
+    this.onEnded,
+  });
+
+  final String title;
+  final int duration;
+  final void Function(int seconds)? onEnded;
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+    onTap: () => onEnded?.call(duration),
+    child: Text(title),
+  );
+}
+```
+
+Para mostrar elementos HTML, retorne um `HtmlElementView`, como faz o [exemplo completo](https://github.com/thejoaov/flutter-fuse/tree/main/examples/native_modules).
+
+## Deixe a web de fora [#leave-the-web-out]
+
+Um contrato sem `web: true` compila mesmo assim, e o Fuse ignora um arquivo `*.web.dart` ao lado dele. Chamá-lo no navegador lança um `UnsupportedError`, então [confira `isSupported`](./workflow.mdx#support-only-one-platform) antes.

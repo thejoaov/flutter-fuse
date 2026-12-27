@@ -1,7 +1,9 @@
-/// Annotations for the contracts that connect Dart to Swift and Kotlin.
+/// Annotations for the contracts that connect Dart to Swift, Kotlin and the web.
 ///
 /// Write a contract in a `*.native.dart` file. `fuse prebuild` reads it, finds
 /// the Swift and Kotlin files with the same name and generates the rest.
+/// With `web: true`, a `*.web.dart` file next to the contract implements it for
+/// the browser.
 library;
 
 /// Marks a contract whose functions are written in Swift and Kotlin.
@@ -21,7 +23,11 @@ library;
 ///
 /// Fuse generates a `Battery` class in `battery.g.dart`, next to the contract.
 final class NativeModule {
-  const NativeModule();
+  const NativeModule({this.web = false});
+
+  /// Whether the `*.web.dart` file next to the contract implements it for the
+  /// web, with a class that has the name of the generated one.
+  final bool web;
 }
 
 /// Marks a contract whose view is written in SwiftUI and Jetpack Compose.
@@ -42,5 +48,10 @@ final class NativeModule {
 ///
 /// Fuse generates a `Player` widget in `player.g.dart`, next to the contract.
 final class NativeView {
-  const NativeView();
+  const NativeView({this.web = false});
+
+  /// Whether the `*.web.dart` file next to the contract implements it for the
+  /// web, with a widget that has the name and the parameters of the generated
+  /// one.
+  final bool web;
 }

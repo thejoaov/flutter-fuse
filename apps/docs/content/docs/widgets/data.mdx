@@ -57,4 +57,4 @@ Future<void> signOut() => streakWidget.clear();
 
 ## Platforms without a drawing
 
-Where the widget has no `.dart` source, `update` and `clear` do nothing. The same code runs everywhere. A native widget gets its data from [`FuseWidgetData`](./native.mdx#send-data-to-it).
+Where the widget has no `.dart` source, and on the web, `update` and `clear` do nothing. The same code runs everywhere. A native widget gets its data from [`FuseWidgetData`](./native.mdx#send-data-to-it).

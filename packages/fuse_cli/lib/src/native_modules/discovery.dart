@@ -5,6 +5,7 @@ import 'package:fuse_plugin_sdk/fuse_plugin_sdk.dart';
 import 'package:package_config/package_config.dart';
 import 'package:path/path.dart' as p;
 
+import '../compatibility.dart';
 import '../config_io.dart';
 import 'contract.dart';
 
@@ -15,6 +16,7 @@ final class NativeUnit {
     required this.file,
     this.ios,
     this.android,
+    this.web,
   });
 
   final NativeContract contract;
@@ -27,6 +29,12 @@ final class NativeUnit {
 
   /// The Kotlin file named after the contract.
   final File? android;
+
+  /// The Dart file with the web implementation, `battery.web.dart` for
+  /// `battery.native.dart`. Contracts of one file share it. It is null when the
+  /// annotation does not have `web: true`, because the file can be older than
+  /// the web support of Fuse.
+  final File? web;
 
   String get name => contract.name;
 
@@ -79,7 +87,8 @@ final class NativeModuleSet {
 /// Finds the contracts of the app and of its local packages.
 ///
 /// A contract in the app has its Swift and Kotlin files next to it. A package
-/// can have them in its `ios` and `android` folders instead.
+/// can have them in its `ios` and `android` folders instead. The web
+/// implementation is Dart code, so it is always next to the contract.
 NativeModuleSet discoverNativeModules(
   Directory root,
   PackageConfig packages, {
@@ -104,6 +113,7 @@ NativeModuleSet discoverNativeModules(
 
     for (final file in contracts) {
       final label = p.relative(file.path, from: root.path);
+      final web = File('${_stem(file)}.web.dart');
       for (final contract in parseContracts(
         file.readAsStringSync(),
         path: label,
@@ -136,11 +146,20 @@ NativeModuleSet discoverNativeModules(
 
         final swift = locate('.swift', iosFolder);
         final kotlin = locate('.kt', androidFolder);
-        if (swift == null && kotlin == null) {
+        final annotation = contract.isView ? 'NativeView' : 'NativeModule';
+        if (contract.web && !web.existsSync()) {
+          throw FormatException(
+            '$label: @$annotation(web: true) needs ${p.basename(web.path)} '
+            'next to it, with the class $name.',
+          );
+        }
+        if (swift == null && kotlin == null && !contract.web) {
           throw FormatException(
             '$label: ${contract.spec} has no native code. Add $name.swift '
             'and $name.kt '
-            '${isApp ? 'next to it' : 'to ios/ and android/ of its package'}.',
+            '${isApp ? 'next to it' : 'to ios/ and android/ of its package'}, '
+            'or ${p.basename(web.path)} next to it and web: true in '
+            '@$annotation.',
           );
         }
         for (final (platform, source, extension) in [
@@ -168,6 +187,7 @@ NativeModuleSet discoverNativeModules(
             file: file,
             ios: swift,
             android: kotlin,
+            web: contract.web ? web : null,
           ),
         );
         if (swift != null) {
@@ -200,6 +220,7 @@ NativeModuleSet discoverNativeModules(
     add(package, isApp: false);
   }
   warnings.addAll(_unlinkedModules(root, local));
+  if (units.any((unit) => unit.web != null)) checkWebRuntime(packages);
   units.sort((a, b) => a.name.compareTo(b.name));
   return NativeModuleSet._(
     root,

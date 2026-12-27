@@ -25,7 +25,8 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-${paths}dev_dependencies:
+${paths}  web: any
+dev_dependencies:
   flutter_test:
     sdk: flutter
 dependency_overrides:

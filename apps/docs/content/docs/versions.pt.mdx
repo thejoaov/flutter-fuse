@@ -12,6 +12,8 @@ Cada versão minor do Fuse é um conjunto de pacotes feitos uns para os outros. 
 | 0.2.0 | 0.2.3 | Funciona. |
 | 0.2.0 | 0.3.0 | Pode quebrar. O `prebuild` e o `doctor` avisam. |
 
+Uma novidade pode precisar de um patch mais novo de dois pacotes. Os [módulos na web](./native-modules/web.mdx) precisam do `fuse_cli` e do `fuse_native` 0.2.1, e o Fuse avisa quando o `fuse_native` é mais antigo.
+
 Ao mudar o minor, mude todos juntos:
 
 ```yaml title="pubspec.yaml"

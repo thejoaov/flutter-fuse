@@ -91,6 +91,7 @@ final class NativeContract {
     required this.methods,
     required this.properties,
     required this.docs,
+    this.web = false,
   });
 
   /// The name without `Spec`, shared by the Dart, Swift and Kotlin sides.
@@ -103,6 +104,9 @@ final class NativeContract {
   /// The properties of a view.
   final List<ContractProperty> properties;
   final List<String> docs;
+
+  /// Whether the annotation says that a Dart file implements it for the web.
+  final bool web;
 
   String get spec => '${name}Spec';
 }
@@ -201,8 +205,8 @@ final class _ContractParser {
         _index++;
         continue;
       }
-      final view = _annotation();
-      if (view != null) contracts.add(_contract(view, docs));
+      final annotation = _annotation();
+      if (annotation != null) contracts.add(_contract(annotation, docs));
     }
     if (contracts.isEmpty) {
       throw FormatException(
@@ -212,23 +216,34 @@ final class _ContractParser {
     return contracts;
   }
 
-  /// Reads one annotation. Returns whether it marks a view, or null when it is
-  /// about something else.
-  bool? _annotation() {
+  /// Reads one annotation. Returns null when it does not mark a contract.
+  ({bool isView, bool web})? _annotation() {
     _index++;
     var name = _name('an annotation');
     while (_take('.')) {
       name = _name('an annotation');
     }
+    final start = _index;
     _skipArguments();
-    return switch (name) {
-      'NativeModule' => false,
-      'NativeView' => true,
-      _ => null,
-    };
+    if (name != 'NativeModule' && name != 'NativeView') return null;
+    var web = false;
+    for (var i = start; i < _index; i++) {
+      if (_tokens[i].text != 'web' || _tokens[i + 1].text != ':') continue;
+      final value = _tokens[i + 2];
+      web = value.text == 'true';
+      if (!web && value.text != 'false' ||
+          !const {',', ')'}.contains(_tokens[i + 3].text)) {
+        _fail('Write web: true or web: false in @$name.', value);
+      }
+    }
+    return (isView: name == 'NativeView', web: web);
   }
 
-  NativeContract _contract(bool isView, List<String> docs) {
+  NativeContract _contract(
+    ({bool isView, bool web}) annotation,
+    List<String> docs,
+  ) {
+    final isView = annotation.isView;
     while (_text == '@') {
       if (_annotation() != null) {
         _fail('A contract is a module or a view, not both.');
@@ -328,6 +343,7 @@ final class _ContractParser {
       methods: methods,
       properties: properties,
       docs: docs,
+      web: annotation.web,
     );
   }
 

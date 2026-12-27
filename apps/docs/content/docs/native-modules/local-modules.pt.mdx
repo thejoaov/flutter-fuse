@@ -53,7 +53,7 @@ import 'package:battery/battery.dart';
 final level = await const Battery().level();
 ```
 
-O Fuse compila no app tudo o que estiver nas pastas `ios/` e `android/` do módulo. Elas podem ter mais arquivos, imagens e uma pasta `res` do Android. O módulo não precisa de podspec, `Package.swift`, `build.gradle` nem classe de plugin.
+O Fuse compila no app tudo o que estiver nas pastas `ios/` e `android/` do módulo. Elas podem ter mais arquivos, imagens e uma pasta `res` do Android. O [arquivo da web](./web.mdx) fica ao lado do contrato em `lib/`, porque é código Dart. O módulo não precisa de podspec, `Package.swift`, `build.gradle` nem classe de plugin.
 
 Um módulo ainda não pode declarar permissões nem dependências nativas. Defina as permissões no [`fuse.yaml`](../configuration/index.mdx#permissions) e adicione dependências com um [plugin](../plugins/index.mdx).
 

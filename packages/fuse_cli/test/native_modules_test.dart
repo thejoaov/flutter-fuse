@@ -4,9 +4,11 @@ import 'package:fuse_cli/src/compatibility.dart';
 import 'package:fuse_cli/src/config_io.dart';
 import 'package:fuse_cli/src/native_modules/contract.dart';
 import 'package:fuse_cli/src/native_modules/dart_writer.dart';
+import 'package:fuse_cli/src/native_modules/discovery.dart';
 import 'package:fuse_cli/src/native_modules/generate.dart';
 import 'package:fuse_cli/src/native_modules/kotlin_writer.dart';
-import 'package:fuse_cli/src/native_modules/native_modules.dart';
+import 'package:fuse_cli/src/native_modules/native_modules.dart'
+    hide NativeModuleSet, discoverNativeModules;
 import 'package:fuse_cli/src/native_modules/swift_writer.dart';
 import 'package:fuse_plugin_sdk/fuse_plugin_sdk.dart';
 import 'package:package_config/package_config.dart';
@@ -244,6 +246,156 @@ abstract interface class DemoSpec { Future<int> one(); }
     test('leaves other packages with *.native.dart files alone', () {
       write('lib/other.native.dart', 'class Unrelated {}');
       expect(discover().units, isEmpty);
+    });
+  });
+
+  group('the web', () {
+    const web = 'class Battery implements BatterySpec {}';
+    final webBattery = _battery.replaceFirst('Module()', 'Module(web: true)');
+
+    test('uses the Dart file next to the contract', () {
+      writeBattery();
+      expect(dartLibrary(discover().units), isNot(contains('battery.web')));
+      write('lib/battery/battery.native.dart', webBattery);
+      write('lib/battery/battery.web.dart', web);
+      final modules = discover();
+      expect(describeNativeModules(modules), 'Battery (iOS, Android, web)');
+      expect(modules.warnings, isEmpty);
+      expect(
+        dartLibrary(modules.units),
+        contains(
+          "import 'battery.g.dart' "
+          r"if (dart.library.js_interop) 'battery.web.dart' as $web;",
+        ),
+      );
+    });
+
+    test('can be the only platform', () {
+      write('lib/battery/battery.native.dart', _battery);
+      expect(discover, _fails('or battery.web.dart next to it and web: true'));
+      write('lib/battery/battery.native.dart', webBattery);
+      write('lib/battery/battery.web.dart', web);
+      expect(describeNativeModules(discover()), 'Battery (web)');
+      expect(writeDartModules(discover()), hasLength(1));
+    });
+
+    test('works in a local package', () {
+      const module = 'modules/battery';
+      const pubspec = '\ndependencies:\n  fuse_native: any\n';
+      write('pubspec.yaml', 'name: app$pubspec  battery: any\n');
+      write('$module/pubspec.yaml', 'name: battery$pubspec');
+      write('$module/lib/src/battery.native.dart', webBattery);
+      write('$module/lib/src/battery.web.dart', web);
+      write('$module/ios/Battery.swift', 'class Battery {}');
+      expect(describeNativeModules(discover([module])), 'Battery (iOS, web)');
+    });
+
+    test('needs web: true in the annotation', () {
+      expect(
+        parseContracts(webBattery, path: 'battery.native.dart').single.web,
+        isTrue,
+      );
+      for (final arguments in ['', 'web: false', 'web: false,']) {
+        expect(
+          parseContracts(
+            _battery.replaceFirst('Module()', 'Module($arguments)'),
+            path: 'battery.native.dart',
+          ).single.web,
+          isFalse,
+        );
+      }
+      for (final value in ['enabled', 'false || true', 'true && false']) {
+        expect(
+          () => parseContracts(
+            _battery.replaceFirst('Module()', 'Module(web: $value)'),
+            path: 'battery.native.dart',
+          ),
+          _fails('Write web: true or web: false'),
+        );
+      }
+    });
+
+    test('ignores a file with another purpose', () {
+      writeBattery();
+      write('lib/battery/battery.web.dart', web);
+      // An app can have the file from before Fuse supported the web.
+      final modules = discover();
+      expect(modules.warnings, isEmpty);
+      expect(describeNativeModules(modules), 'Battery (iOS, Android)');
+      expect(dartLibrary(modules.units), isNot(contains('battery.web')));
+    });
+
+    test('explains a missing file', () {
+      writeBattery();
+      write('lib/battery/battery.native.dart', webBattery);
+      expect(
+        discover,
+        _fails('@NativeModule(web: true) needs battery.web.dart next to it'),
+      );
+    });
+
+    test('can have only some contracts of a file', () {
+      writeBattery();
+      write(
+        'lib/battery/battery.native.dart',
+        '$webBattery@NativeModule()\nabstract class PlugSpec { Future<int> a(); }',
+      );
+      write('lib/battery/Plug.swift', 'class Plug {}');
+      write('lib/battery/Plug.kt', 'package a\nclass Plug');
+      write('lib/battery/battery.web.dart', web);
+      final modules = discover();
+      expect(modules.warnings, isEmpty);
+      expect(modules.units.map((unit) => unit.web != null), [true, false]);
+    });
+
+    test('needs a fuse_native that can run it', () {
+      writeBattery();
+      final config = PackageConfig([
+        Package('fuse_native', Directory(p.join(root.path, 'native')).uri),
+      ]);
+      void native(String version) => write(
+        'native/pubspec.yaml',
+        'name: fuse_native\nversion: $version\n',
+      );
+      native('0.2.0');
+      expect(discoverNativeModules(root, config).units, hasLength(1));
+      write('lib/battery/battery.web.dart', web);
+      write('lib/battery/battery.native.dart', webBattery);
+      for (final old in ['0.1.9', '0.2.0', '0.2.0+1']) {
+        native(old);
+        expect(
+          () => discoverNativeModules(root, config),
+          _fails('Set fuse_native: ^0.2.1'),
+        );
+      }
+      for (final recent in ['0.2.1', '0.2.10', '0.10.0', '1.0.0']) {
+        native(recent);
+        expect(discoverNativeModules(root, config).units, hasLength(1));
+      }
+    });
+
+    test('generates the code that fuse_native tests in a browser', () {
+      const folder = '../fuse_native/test/web';
+      final contract = File('$folder/demo.native.dart');
+      final native = File('unused');
+      final units = [
+        for (final contract in parseContracts(
+          contract.readAsStringSync(),
+          path: contract.path,
+        ))
+          NativeUnit(
+            contract: contract,
+            file: File('$folder/demo.native.dart'),
+            ios: native,
+            android: contract.name == 'Radio' ? null : native,
+            web: contract.web ? File('$folder/demo.web.dart') : null,
+          ),
+      ];
+      final generated = File('$folder/demo.g.dart');
+      if (Platform.environment['FUSE_UPDATE_GOLDENS'] == '1') {
+        generated.writeAsStringSync(dartLibrary(units));
+      }
+      expect(generated.readAsStringSync(), dartLibrary(units));
     });
   });
 
