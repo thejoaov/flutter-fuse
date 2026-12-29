@@ -23,9 +23,12 @@ String kotlinPackage(NativeUnit unit) {
 
 /// The interface or the properties that the Kotlin file of [unit] uses. It has
 /// the same package, so the file needs no import.
-String kotlinContract(NativeUnit unit) {
+String kotlinContract(
+  NativeUnit unit, {
+  String Function(NativeUnit) packageOf = kotlinPackage,
+}) {
   final contract = unit.contract;
-  final package = kotlinPackage(unit);
+  final package = packageOf(unit);
   final body =
       contract.isView
           ? '${_docs(contract.docs, '')}class ${contract.name}Props(\n'
@@ -39,7 +42,11 @@ String kotlinContract(NativeUnit unit) {
 }
 
 /// The class that connects every module to Flutter.
-String kotlinModules(Iterable<NativeUnit> units) {
+String kotlinModules(
+  Iterable<NativeUnit> units, {
+  String registrations = '',
+  String Function(NativeUnit) packageOf = kotlinPackage,
+}) {
   final views = units.where((unit) => unit.contract.isView);
   final modules = units.where((unit) => !unit.contract.isView);
   return '''
@@ -64,7 +71,7 @@ class FuseModules : NativeModules {
     private val channels = mutableListOf<MethodChannel>()
 
     override fun attach(context: NativeContext, messenger: BinaryMessenger, views: PlatformViewRegistry) {
-${[...modules.map(_registerModule), ...views.map(_registerView)].join()}    }
+$registrations${[for (final unit in modules) _registerModule(unit, packageOf(unit)), for (final unit in views) _registerView(unit, packageOf(unit))].join()}    }
 
     override fun detach() {
         channels.forEach { it.setMethodCallHandler(null) }
@@ -111,11 +118,11 @@ String _docs(List<String> docs, [String indent = '    ']) {
   return '$indent/**\n${lines.join()}$indent */\n';
 }
 
-String _registerModule(NativeUnit unit) {
+String _registerModule(NativeUnit unit, String package) {
   final contract = unit.contract;
   final instance = '_${contract.name}'.toLowerCase();
   final creates =
-      '${kotlinPackage(unit)}.${contract.name}'
+      '$package.${contract.name}'
       '(${_takesContext(unit.android!, contract.name) ? 'context' : ''})';
   return '''
         val $instance by lazy { $creates }
@@ -127,9 +134,8 @@ ${contract.methods.map((method) => '                "${method.name}" -> $instanc
 ''';
 }
 
-String _registerView(NativeUnit unit) {
+String _registerView(NativeUnit unit, String package) {
   final contract = unit.contract;
-  final package = kotlinPackage(unit);
   final arguments = [
     for (final property in contract.properties)
       '${_name(property.name)} = ${_decode(property.type, 'properties["${property.name}"]')}',
@@ -317,3 +323,20 @@ private class ComposePlatformView(
     }
 }
 ''';
+
+/// Keep file annotations before the package directive. Only implicit packages
+/// participate in automatic component sharing. Kotlin enforces visibility.
+String kotlinSource(String code, String package, Iterable<String> components) {
+  final header =
+      RegExp(
+        r'^(?:\s+|//[^\n]*|/\*[\s\S]*?\*/|@file:\s*(?:\[[^\]]*\]|[\w.]+(?:\s*\([^)]*\))?)\s*;?)*',
+      ).firstMatch(code)!.end;
+  return [
+    if (header > 0) code.substring(0, header),
+    'package $package',
+    'import $generatedPackage.*',
+    for (final other in components)
+      if (other != package) 'import $other.*',
+    code.substring(header),
+  ].join('\n');
+}

@@ -1,0 +1,142 @@
+---
+title: Rotas nativas
+description: Abra telas SwiftUI e Jetpack Compose pelo Flutter e receba um resultado tipado.
+---
+
+Use `/cities` para escolher uma cidade. A tela usa SwiftUI no iOS, Compose no Android e Dart na web. O Fuse Router controla a pilha, as transições e os gestos de voltar. O `fuse_native` incorpora a view da plataforma no espaço que o layout Flutter oferece.
+
+## Prepare o app [#setup]
+
+Parta do [app com duas telas](./index.mdx). Adicione estes pacotes da mesma cópia local. Mantenha `fuse_router_generator` nas dependências de desenvolvimento mesmo que use `build_runner`.
+
+```yaml title="pubspec.yaml"
+dependencies:
+  fuse_native:
+    path: ../flutter-fuse/packages/fuse_native
+dev_dependencies:
+  fuse_cli:
+    path: ../flutter-fuse/packages/fuse_cli
+dependency_overrides:
+  fuse_plugin_sdk:
+    path: ../flutter-fuse/packages/fuse_plugin_sdk
+```
+
+Rode `flutter pub get`. Escolha o fluxo que corresponde ao seu projeto.
+
+- **Pastas nativas existentes.** Confira as mudanças no Xcode e no Gradle e aplique uma vez. Acrescente `--platform ios` ou `--platform android` para configurar uma plataforma.
+- **Prebuild do Fuse.** O próximo [prebuild](../commands.mdx#prebuild) instala a mesma integração. Pule os comandos de setup abaixo.
+
+```sh
+dart run fuse_cli native setup
+dart run fuse_cli native setup --apply
+```
+
+## Implemente o mesmo caminho [#cities]
+
+Coloque os três arquivos juntos em `lib/app/`. Mantenha `_layout.dart` em Dart. Uma rota dispensa o contrato `@NativeView`. Use uma view SwiftUI acessível ou uma função Compose de nível superior por arquivo. Se houver várias, coloque `// @FuseRoute` logo acima da declaração escolhida e de suas anotações.
+
+```swift title="lib/app/cities.swift"
+import SwiftUI
+
+struct Cities: View {
+    @Environment(\.fuseRouter) private var router
+
+    var body: some View {
+        VStack {
+            ForEach(["Recife", "Fortaleza"], id: \.self) { city in
+                Button(city) { router.back(result: city) }
+            }
+        }
+    }
+}
+```
+
+```kotlin title="lib/app/cities.kt"
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.Button
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+
+@Composable
+fun Cities() {
+    val router = LocalFuseRouter.current
+    Column {
+        for (city in listOf("Recife", "Fortaleza")) {
+            Button(onClick = { router.back(result = city) }) {
+                Text(city)
+            }
+        }
+    }
+}
+```
+
+O widget Dart atende as plataformas sem implementação nativa.
+
+```dart title="lib/app/cities.dart"
+import 'package:fuse_router/fuse_router.dart' as fuse;
+import 'package:material_ui/material_ui.dart';
+
+class Cities extends StatelessWidget {
+  const Cities({super.key});
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final city in ['Recife', 'Fortaleza'])
+            TextButton(
+              onPressed: () => fuse.router.back(result: city),
+              child: Text(city),
+            ),
+        ],
+      ),
+    ),
+  );
+}
+```
+
+## Receba o resultado no Flutter [#result]
+
+Em `lib/app/index.dart` substitua o `onPressed` do botão pelo trecho abaixo. Escolha **Recife** e a tela inicial mostra o resultado. Voltar sem escolher uma cidade devolve `null`.
+
+```dart
+onPressed: () async {
+  final city = await fuse.router.push<String>(Routes.cities());
+  if (context.mounted && city != null) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(city)),
+    );
+  }
+},
+```
+
+```sh
+dart run fuse_cli routes
+flutter run
+```
+
+Depois do setup, os builds móveis sincronizam arquivos novos, renomeados e removidos. Recompile para aplicar mudanças em Swift ou Kotlin. Antes de um build web independente, gere o manifesto Dart.
+
+## Escolha a plataforma [#platforms]
+
+| Arquivos | iOS | Android | Web |
+| --- | --- | --- | --- |
+| `cities.dart`, `cities.swift`, `cities.kt` | SwiftUI | Compose | Dart |
+| `cities.dart`, `cities.swift` | SwiftUI | Dart | Dart |
+| `cities.kt` | — | Compose | — |
+
+Uma rota ausente fica fora da barra de abas e segue o fluxo de `+not-found`. Use `fuse.router.canOpen(Routes.cities())` para conferir a disponibilidade. As proteções de acesso ainda são avaliadas ao navegar. Uma falha ao criar a view permite tentar de novo. A tela Dart só assume quando falta a implementação nativa da plataforma.
+
+## Parâmetros e componentes compartilhados [#parameters]
+
+Em `profile/[id].swift` declare `let id: String` e `@FuseQuery var tab: String?`. Em `profile/[id].kt` use `fun Profile(id: String, @FuseQuery tab: String? = null)`. O gerador reúne os nomes de query das implementações. Mantenha os tipos compatíveis, como texto ou lista. Para capturar o restante do caminho, use `[String]` ou `List<String>`.
+
+Use `_components/` para código compartilhado e contratos `*.native.dart`. Cada arquivo Swift mantém seu escopo `private` e `fileprivate`. O Fuse dá um pacote próprio a cada arquivo Kotlin sem `package` e importa a API do roteador e os componentes sem pacote explícito. Dois arquivos podem declarar `private data class UiState`. Com pacotes explícitos, importe `com.fuse.fuse_native.generated.*` e mantenha nomes de classe únicos em cada pacote.
+
+## Navegue pelo código nativo [#native-navigation]
+
+Use o roteador da tela enquanto ela estiver em foco. Em Swift, use `try await router.push(Routes.cities(), as: String.self)`. Em uma coroutine Kotlin, chame `router.pushForResult<String>(Routes.cities())`. A origem recebe o resultado mesmo coberta por outra tela. Remover a origem cancela a espera. Cancelar a tarefa mantém o destino aberto.
+
+Use `.fuseFocusEffect` ou `FuseFocusEffect` para iniciar e encerrar uma tarefa. Um formulário nativo pode bloquear a saída com `.fuseCanPop` ou `FuseCanPop` e retomá-la uma vez com `attempt.retry()`. Salve rascunhos antes de revalidar a sessão, pois a verificação pendente pode desmontar a view nativa.

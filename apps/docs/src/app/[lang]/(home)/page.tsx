@@ -7,7 +7,8 @@ import { Folders } from '@/home/folders';
 import { highlight } from '@/home/highlight';
 import { Install } from '@/home/install';
 import { OpeningMark } from '@/home/opening-mark';
-import { batteryDart, batteryKotlin, batterySwift, batteryUse, config, plist, plugin, streak, teaTimer } from '@/home/snippets';
+import { NativeRoutes, RouteExplorer } from '@/home/routes';
+import { batteryDart, batteryKotlin, batterySwift, batteryUse, cityScreens, config, plist, plugin, streak, teaTimer } from '@/home/snippets';
 import { Stage } from '@/home/stage';
 import { Triptych } from '@/home/triptych';
 import { Widgets } from '@/home/widgets';
@@ -65,6 +66,18 @@ export default async function HomePage({ params }: PageProps<'/[lang]'>) {
         <Folders copy={copy.folders} />
       </section>
 
+      <section className="field field-lilac" id="router">
+        <h2>{copy.router.title}</h2>
+        <p className="field-text">{copy.router.text}</p>
+        <RouteExplorer copy={copy.router} calls={[
+          highlight('fuse.router.push(Routes.index());', 'dart'),
+          highlight("fuse.router.push(Routes.profile(id: '0042'));", 'dart'),
+          highlight("fuse.router.push(Routes.profile(id: '0017'));", 'dart'),
+          highlight("fuse.router.push('/oops');", 'dart'),
+        ]} />
+        <Link href={`${docs}/router`} className="home-link">{copy.router.link}</Link>
+      </section>
+
       <section className="field">
         <h2>{copy.widgets.title}</h2>
         <p className="field-text">{copy.widgets.text}</p>
@@ -99,6 +112,17 @@ export default async function HomePage({ params }: PageProps<'/[lang]'>) {
         <Link href={`${docs}/native-modules`} className="home-link">
           {copy.native.link}
         </Link>
+      </section>
+
+      <section className="field" id="native-routes">
+        <h2>{copy.nativeRoutes.title}</h2>
+        <p className="field-text">{copy.nativeRoutes.text}</p>
+        <NativeRoutes copy={copy.nativeRoutes} screens={{
+          ios: highlight(cityScreens.swift, 'swift'),
+          android: highlight(cityScreens.kotlin, 'kotlin'),
+          web: highlight(cityScreens.dart, 'dart'),
+        }} />
+        <Link href={`${docs}/router/native`} className="home-link">{copy.nativeRoutes.link}</Link>
       </section>
 
       <section className="field field-lilac">

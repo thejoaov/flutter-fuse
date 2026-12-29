@@ -10,6 +10,52 @@ void main() {
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
 
+  testWidgets(
+    'a failed native route reports a local creation error and can retry',
+    (t) async {
+      var attempts = 0;
+      final errors = <Object>[];
+      messenger.setMockMethodCallHandler(SystemChannels.platform_views, (
+        call,
+      ) async {
+        if (call.method == 'create') {
+          if (++attempts == 1) throw PlatformException(code: 'missing-view');
+          final args = call.arguments as Map<Object?, Object?>;
+          messenger.setMockMethodCallHandler(
+            MethodChannel('fuse/Probe/${args['id']}'),
+            (call) async => null,
+          );
+        }
+        return null;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(
+          SystemChannels.platform_views,
+          null,
+        ),
+      );
+      Widget create() => Directionality(
+        textDirection: TextDirection.ltr,
+        child: NativeViewHost(
+          key: UniqueKey(),
+          name: 'Probe',
+          platforms: _both,
+          properties: const {},
+          onEvent: (_, _) {},
+          onError: errors.add,
+        ),
+      );
+      await t.pumpWidget(create());
+      await t.pumpAndSettle();
+      expect(errors.single, isA<PlatformException>());
+      await t.pumpWidget(create());
+      await t.pumpAndSettle();
+      expect(attempts, 2);
+      expect(errors, hasLength(1));
+    },
+    variant: TargetPlatformVariant(_both),
+  );
+
   group('a module', () {
     const channel = MethodChannel('fuse/Battery');
     const native = NativeChannel('Battery', platforms: _both);

@@ -3,7 +3,7 @@ import type { Lang } from '@/lib/i18n';
 const en = {
   metaTitle: 'Fuse, native projects for Flutter from one config',
   metaDescription:
-    'Fuse generates the ios and android folders of your Flutter app from fuse.yaml and Dart plugins.',
+    'Generate iOS and Android projects from fuse.yaml, navigate by file with Fuse Router and open SwiftUI or Compose screens in Flutter.',
   hero: {
     title: 'Your native projects, written in one file.',
     text: 'Fuse generates the ios and android folders of your Flutter app from fuse.yaml and Dart plugins.',
@@ -37,6 +37,26 @@ const en = {
     gone: 'Deleted. Your config still has everything.',
     remove: 'Delete the folders',
     build: 'Run prebuild',
+  },
+  router: {
+    title: 'Your files become routes.',
+    text: 'Fuse Router turns files in lib/app into screens. Open a file or try a different profile ID. The URL and the Dart call follow along.',
+    files: 'Route files',
+    back: 'Go back',
+    home: 'Choose a profile',
+    days: 'days in a row',
+    missing: 'Page not found',
+    returnHome: 'Go home',
+    link: 'Start with Fuse Router',
+  },
+  nativeRoutes: {
+    title: 'One route for SwiftUI, Compose and Flutter.',
+    text: 'Open /cities from Flutter. Switch platforms to see which file Fuse Router uses. Choose a city and see the result come back to Dart.',
+    platforms: 'Preview platform',
+    select: 'Choose a city',
+    again: 'Open /cities again',
+    result: 'Flutter received',
+    link: 'Build a native route',
   },
   widgets: {
     title: 'Home screen widgets, drawn in Flutter.',
@@ -86,7 +106,7 @@ export type Copy = typeof en;
 const pt: Copy = {
   metaTitle: 'Fuse, projetos nativos do Flutter a partir de uma configuração',
   metaDescription:
-    'O Fuse gera as pastas ios e android do seu app Flutter a partir do fuse.yaml e de plugins em Dart.',
+    'Gere os projetos iOS e Android com fuse.yaml, navegue por arquivos com o Fuse Router e abra telas SwiftUI ou Compose no Flutter.',
   hero: {
     title: 'Seus projetos nativos, escritos em um só arquivo.',
     text: 'O Fuse gera as pastas ios e android do seu app Flutter a partir do fuse.yaml e de plugins em Dart.',
@@ -120,6 +140,26 @@ const pt: Copy = {
     gone: 'Apagadas. Sua configuração continua com tudo.',
     remove: 'Apagar as pastas',
     build: 'Rodar o prebuild',
+  },
+  router: {
+    title: 'Seus arquivos viram rotas.',
+    text: 'O Fuse Router transforma arquivos de lib/app em telas. Abra um arquivo ou troque o ID do perfil e veja como ficam a URL e a chamada em Dart.',
+    files: 'Arquivos de rota',
+    back: 'Voltar',
+    home: 'Escolha um perfil',
+    days: 'dias seguidos',
+    missing: 'Página não encontrada',
+    returnHome: 'Ir para o início',
+    link: 'Começar com o Fuse Router',
+  },
+  nativeRoutes: {
+    title: 'A mesma rota em SwiftUI, Compose e Flutter.',
+    text: 'Abra /cities pelo Flutter. Troque de plataforma para ver qual arquivo o Fuse Router usa. Escolha uma cidade e veja o resultado voltar ao Dart.',
+    platforms: 'Plataforma da prévia',
+    select: 'Escolha uma cidade',
+    again: 'Abrir /cities de novo',
+    result: 'O Flutter recebeu',
+    link: 'Criar uma rota nativa',
   },
   widgets: {
     title: 'Widgets da tela de início, desenhados em Flutter.',

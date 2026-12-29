@@ -1,0 +1,142 @@
+---
+title: Native routes
+description: Open SwiftUI and Jetpack Compose screens from Flutter and receive a typed result.
+---
+
+Use `/cities` to choose a city. The iOS screen uses SwiftUI, Android uses Compose and the web uses Dart. Fuse Router manages the stack, transitions and back gestures. `fuse_native` embeds the platform view in the space provided by the Flutter layout.
+
+## Prepare the app [#setup]
+
+Start with the [two-screen app](./index.mdx). Add these packages from the same checkout. Keep `fuse_router_generator` in development dependencies even if you use `build_runner`.
+
+```yaml title="pubspec.yaml"
+dependencies:
+  fuse_native:
+    path: ../flutter-fuse/packages/fuse_native
+dev_dependencies:
+  fuse_cli:
+    path: ../flutter-fuse/packages/fuse_cli
+dependency_overrides:
+  fuse_plugin_sdk:
+    path: ../flutter-fuse/packages/fuse_plugin_sdk
+```
+
+Run `flutter pub get`. Choose the setup that matches your project.
+
+- **Existing native folders.** Preview the Xcode and Gradle edits, then apply them once. Append `--platform ios` or `--platform android` to target one platform.
+- **Fuse prebuild.** Your next [prebuild](../commands.mdx#prebuild) installs the same hooks. Skip the setup commands below.
+
+```sh
+dart run fuse_cli native setup
+dart run fuse_cli native setup --apply
+```
+
+## Implement the same path [#cities]
+
+Place the three files together in `lib/app/`. Keep `_layout.dart` in Dart. A route file needs no `@NativeView` contract. Use one accessible SwiftUI view or top-level composable per file. If there are several, put `// @FuseRoute` immediately above the chosen declaration and its annotations.
+
+```swift title="lib/app/cities.swift"
+import SwiftUI
+
+struct Cities: View {
+    @Environment(\.fuseRouter) private var router
+
+    var body: some View {
+        VStack {
+            ForEach(["Recife", "Fortaleza"], id: \.self) { city in
+                Button(city) { router.back(result: city) }
+            }
+        }
+    }
+}
+```
+
+```kotlin title="lib/app/cities.kt"
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.Button
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+
+@Composable
+fun Cities() {
+    val router = LocalFuseRouter.current
+    Column {
+        for (city in listOf("Recife", "Fortaleza")) {
+            Button(onClick = { router.back(result = city) }) {
+                Text(city)
+            }
+        }
+    }
+}
+```
+
+The Dart widget handles any platform without a native implementation.
+
+```dart title="lib/app/cities.dart"
+import 'package:fuse_router/fuse_router.dart' as fuse;
+import 'package:material_ui/material_ui.dart';
+
+class Cities extends StatelessWidget {
+  const Cities({super.key});
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final city in ['Recife', 'Fortaleza'])
+            TextButton(
+              onPressed: () => fuse.router.back(result: city),
+              child: Text(city),
+            ),
+        ],
+      ),
+    ),
+  );
+}
+```
+
+## Get the result in Flutter [#result]
+
+In `lib/app/index.dart` replace the button's `onPressed` callback with this one. Pick **Recife** and the home screen displays it. Going back without choosing a city returns `null`.
+
+```dart
+onPressed: () async {
+  final city = await fuse.router.push<String>(Routes.cities());
+  if (context.mounted && city != null) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(city)),
+    );
+  }
+},
+```
+
+```sh
+dart run fuse_cli routes
+flutter run
+```
+
+After setup, mobile builds synchronize new, renamed and deleted files. Rebuild to pick up Swift or Kotlin changes. For a separate web build, generate the Dart manifest first.
+
+## Choose a platform [#platforms]
+
+| Files | iOS | Android | Web |
+| --- | --- | --- | --- |
+| `cities.dart`, `cities.swift`, `cities.kt` | SwiftUI | Compose | Dart |
+| `cities.dart`, `cities.swift` | SwiftUI | Dart | Dart |
+| `cities.kt` | — | Compose | — |
+
+A missing route stays out of the tab bar and follows the `+not-found` flow. Use `fuse.router.canOpen(Routes.cities())` to check availability. Access guards still run when navigating. A native view creation error offers a retry. The Dart fallback applies only when the platform has no native implementation.
+
+## Parameters and shared components [#parameters]
+
+For `profile/[id].swift` declare `let id: String` and `@FuseQuery var tab: String?`. For `profile/[id].kt` use `fun Profile(id: String, @FuseQuery tab: String? = null)`. The generator combines query names across implementations. Use compatible scalar or list types. A catch-all uses `[String]` or `List<String>`.
+
+Use `_components/` for shared code and `*.native.dart` contracts. Swift files keep their own `private` and `fileprivate` declarations. Fuse gives each Kotlin file without a `package` its own package and imports the router API and unpackaged components. Two files can each declare `private data class UiState`. With explicit packages, import `com.fuse.fuse_native.generated.*` and keep class names unique in each package.
+
+## Navigate from native code [#native-navigation]
+
+Use the screen's router while it has focus. In Swift, await `try await router.push(Routes.cities(), as: String.self)`. In a Kotlin coroutine, call `router.pushForResult<String>(Routes.cities())`. The original caller receives the result even while covered. Removing the caller cancels the wait. Cancelling a task leaves the destination open.
+
+Use `.fuseFocusEffect` or `FuseFocusEffect` to start and stop work. A native form can block an exit with `.fuseCanPop` or `FuseCanPop` and resume it once with `attempt.retry()`. Persist drafts before a session recheck, since pending access can unmount a native view.

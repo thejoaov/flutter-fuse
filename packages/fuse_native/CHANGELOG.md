@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Support recoverable platform view creation failures through `NativeViewHost.onError`. The router uses this to retry the same screen.
+
 ## 0.2.1
 
 - Implement a module or a view for the web in Dart, in a `*.web.dart` file next to its contract. Turn it on with `@NativeModule(web: true)` or `@NativeView(web: true)`. It works in JavaScript and WebAssembly builds, and needs `fuse_cli` 0.2.1.

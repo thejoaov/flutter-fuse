@@ -1,0 +1,26 @@
+name: fuse_integration
+publish_to: none
+version: 1.0.0+1
+environment:
+  sdk: ^3.13.0
+dependencies:
+  flutter:
+    sdk: flutter
+  fuse_router:
+    path: ../../packages/fuse_router
+  fuse_native:
+    path: ../../packages/fuse_native
+  material_ui: ^1.0.0
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  lints: ^5.1.1
+  fuse_cli:
+    path: ../../packages/fuse_cli
+  fuse_router_generator:
+    path: ../../packages/fuse_router_generator
+dependency_overrides:
+  fuse_plugin_sdk:
+    path: ../../packages/fuse_plugin_sdk
+flutter:
+  uses-material-design: true

@@ -28,6 +28,12 @@ If you know Expo, this is the idea of Expo Prebuild applied to Flutter.
 ## What you can do with it
 
 <Cards>
+  <Card title="Navigate with Fuse Router" href="./router/index.mdx">
+    Turn files under lib/app into screens with typed URLs and per-tab history.
+  </Card>
+  <Card title="Build native routes" href="./router/native.mdx">
+    Open the same route in SwiftUI, Compose or Flutter and return a result to Dart.
+  </Card>
   <Card title="Configure both platforms" href="./configuration/index.mdx">
     IDs, names, icons, splash screens, permissions, deep links and build settings in one file.
   </Card>
@@ -49,7 +55,10 @@ If you know Expo, this is the idea of Expo Prebuild applied to Flutter.
 
 | Package | Use it to |
 | --- | --- |
-| [`fuse_cli`](https://pub.dev/packages/fuse_cli) | Run Fuse. Every app needs it, as a development dependency. |
+| [`fuse_cli`](https://pub.dev/packages/fuse_cli) | Run Fuse commands as a development dependency. |
+| [`fuse_router`](./router/index.mdx) | Navigate by file path and use native tabs and toolbars. |
+| [`fuse_router_generator`](./router/index.mdx#generate) | Generate `lib/routes.g.dart` and typed destinations. |
+| [`fuse_router_builder`](./router/index.mdx#watch) | Integrate route generation with `build_runner`. |
 | [`fuse_widgets`](https://pub.dev/packages/fuse_widgets) | Add home screen widgets. |
 | [`fuse_live_activities`](https://pub.dev/packages/fuse_live_activities) | Show a card with a timer, actions and local alerts. |
 | [`fuse_native`](https://pub.dev/packages/fuse_native) | Call Swift and Kotlin from Dart. |

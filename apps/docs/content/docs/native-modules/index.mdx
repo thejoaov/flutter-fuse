@@ -5,13 +5,13 @@ description: Write native functions next to your Dart code and call them as a Da
 
 You will read the battery level with the native API of each platform, from three files in one folder. Fuse writes the platform channel between them and adds the native files to the Xcode and Gradle projects.
 
-This guide assumes an app that already [generates its native projects with Fuse](../quick-start.mdx). `fuse_native` needs Flutter 3.29 and iOS 13 or later.
+You can use [prebuild](../quick-start.mdx) or keep existing projects with [native setup](../commands.mdx#native). To open a full screen, see [Native routes](../router/native.mdx). `fuse_native` needs Flutter 3.29 and iOS 13 or later.
 
 ```sh
-flutter pub add fuse_native
+flutter pub add fuse_native dev:fuse_cli
 ```
 
-It is a regular dependency, because the app needs it at run time.
+The app uses `fuse_native` at runtime. The CLI is a development dependency. For manual setup in this version, see the [local dependencies](../router/native.mdx#setup).
 
 <Files>
   <Folder name="lib" defaultOpen>
@@ -71,11 +71,13 @@ The names connect the three files. `BatterySpec` looks for `Battery.swift` and `
 
 ## Call it
 
+If you maintain the native folders, run `dart run fuse_cli native setup` and then `dart run fuse_cli native setup --apply`. If Fuse generates those folders, run prebuild.
+
 ```sh
 dart run fuse_cli prebuild
 ```
 
-The prebuild writes `battery.g.dart` next to the contract, with the class you call:
+Fuse writes `battery.g.dart` next to the contract, with the class you call:
 
 ```dart title="lib/battery/battery_text.dart"
 import 'battery.g.dart';

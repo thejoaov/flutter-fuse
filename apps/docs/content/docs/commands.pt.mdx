@@ -9,7 +9,9 @@ Rode os comandos na pasta do app com `dart run fuse_cli`. Se você instalar a CL
 | --- | --- |
 | [`init`](#init) | Cria o `fuse.yaml`. |
 | [`prebuild`](#prebuild) | Gera `ios/` e `android/`. |
-| [`generate`](#generate) | Atualiza o código dos módulos nativos. |
+| [`routes`](#routes) | Gera as rotas de `lib/app/`. |
+| [`native`](#native) | Configura ou sincroniza Xcode e Gradle. |
+| [`generate`](#generate) | Atualiza rotas e módulos nativos. |
 | [`run:android`, `run:ios`](#run) | Roda o app. |
 | [`build`](#build) | Compila o app. |
 | [`config`](#config) | Mostra a configuração final. |
@@ -37,7 +39,25 @@ Substitui as pastas nativas por novas, feitas a partir do modelo e da sua config
 | `--template` | Um arquivo `.tar.gz`, um repositório do GitHub ou um pacote do pub.dev para usar [no lugar do modelo do Flutter](./existing-app.mdx#use-a-custom-template). |
 | `--skip-dependency-update` | Pacotes de um modelo próprio que não devem entrar no `pubspec.yaml`, separados por vírgula. |
 
+## routes [#routes]
+
+Lê as telas do [Fuse Router](./router/index.mdx) e escreve `lib/routes.g.dart`. Adicione `fuse_router_generator` às dependências de desenvolvimento. Use `--watch` para acompanhar mudanças. O comando funciona sem prebuild.
+
+## native [#native]
+
+Para [rotas nativas](./router/native.mdx) e [módulos](./native-modules/index.mdx), use `fuse_native` e adicione `fuse_cli` às dependências de desenvolvimento. Se o app usa prebuild, ele já instala a integração.
+
+| Comando | Efeito |
+| --- | --- |
+| `native setup` | Mostra as mudanças planejadas nos projetos existentes. |
+| `native setup --apply` | Instala a sincronização antes da compilação. Pode repetir sem duplicar registros. |
+| `native sync` | Atualiza os fontes gerados. O Xcode e o Gradle executam esse comando durante o build. |
+
+Use `--platform ios` ou `--platform android` para limitar o comando a um projeto.
+
 ## generate [#generate]
+
+Também gera as rotas quando encontra `lib/app/` e o gerador, exceto quando o `build_runner` cuida delas.
 
 Atualiza o código Dart, Swift e Kotlin gerado a partir dos [contratos dos módulos nativos](./native-modules/index.mdx), sem mexer no resto dos projetos. Ele avisa quando é preciso rodar um prebuild.
 

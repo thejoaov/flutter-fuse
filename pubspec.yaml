@@ -3,6 +3,9 @@ publish_to: none
 environment:
   sdk: ^3.7.0
 workspace:
+  - packages/fuse_router
+  - packages/fuse_router_generator
+  - packages/fuse_router_builder
   - packages/fuse_plugin_sdk
   - packages/fuse_cli
   - packages/fuse_widgets

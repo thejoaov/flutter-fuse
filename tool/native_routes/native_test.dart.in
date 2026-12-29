@@ -1,0 +1,21 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:integration_test/integration_test.dart';
+import 'package:fuse_integration/main.dart' as app;
+import 'package:fuse_integration/routes.g.dart';
+
+void main() {
+  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  testWidgets('native stack, nested results, blocked exit and retry', (tester) async {
+    app.main();
+    await tester.pumpAndSettle();
+    String? value;
+    final paths = <String>{};
+    fuseRouter.push<String>(Routes.probe()).then((v) => value = v);
+    for (var i = 0; i < 180 && value == null; i++) {
+      await tester.pump(const Duration(milliseconds: 60));
+      paths.add(fuseRouter.uri.path);
+    }
+    expect(paths, containsAll(['/probe', '/reply/0042/books', '/']));
+    expect(value, 'Recife');
+  });
+}

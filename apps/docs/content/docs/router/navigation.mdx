@@ -1,0 +1,97 @@
+---
+title: Navigation and layouts
+description: Match paths, read URL parameters, preserve tab history and return a result to another screen.
+---
+
+## Match a URL [#paths]
+
+The generator reads the tree under `lib/app/`. For each segment it prefers a literal, then a single parameter, then a catch-all. The entire path must match.
+
+| File | Example | Value |
+| --- | --- | --- |
+| `index.dart` | `/` | Home |
+| `profile/new.dart` | `/profile/new` | Fixed destination |
+| `profile/[id].dart` | `/profile/0042` | `id = '0042'` |
+| `docs/[...slug].dart` | `/docs/flutter/router` | `slug = ['flutter', 'router']` |
+| `(home,search)/profile/[id].dart` | `/profile/42` | One copy in each group |
+| `+not-found.dart` | `/oops` | Unmatched path |
+
+A catch-all requires at least one segment. Add `docs/index.dart` for `/docs`. Keep reusable widgets under `_components/` so they never create routes.
+
+## Read parameters [#parameters]
+
+For `/profile/0042?id=99&tag=dart&tag=flutter`, read these values inside the profile widget.
+
+```dart
+final params = fuse.useLocalSearchParams(context);
+final id = params['id'];             // '0042'
+final queryId = params.query['id'];  // '99'
+final first = params['tag'];         // 'dart'
+final tags = params.getAll('tag');   // ['dart', 'flutter']
+```
+
+Path arguments are strings, or `List<String>` for a catch-all. In a constructor, mark query arguments with `@fuse.Query()` and use a nullable type or a default. `String` takes the first value and `List<String>` takes all values in order. `useGlobalSearchParams` follows the active URL even when your screen is in the background.
+
+## Organize a stack or tabs [#layouts]
+
+A `_layout.dart` widget controls its children. Add this layout to the [profile example](./index.mdx). The anchor places Home below the profile when a deep link opens it.
+
+```dart title="lib/app/_layout.dart"
+import 'package:flutter/widgets.dart';
+import 'package:fuse_router/fuse_router.dart' as fuse;
+
+const anchor = 'index';
+
+class Layout extends StatelessWidget {
+  const Layout({super.key});
+
+  @override
+  Widget build(BuildContext context) => const fuse.Stack();
+}
+```
+
+Use `fuse.Slot()` inside a custom wrapper or `fuse.Drawer()` for a drawer. With `fuse.Tabs()`, each tab keeps its stack. Tapping the current tab returns to its root. Unlisted children appear automatically. Hide a button with `TabsOptions(href: null)` or give a dynamic tab a concrete address.
+
+```dart
+const fuse.Tabs(children: [
+  fuse.TabScreen(name: 'index', options: fuse.TabsOptions(title: 'Home')),
+  fuse.TabScreen(name: 'profile/[id]', options: fuse.TabsOptions(href: null)),
+])
+```
+
+For a shared screen, `/(search)/profile/42` selects the search group explicitly. Without a group, Fuse tries the active group and then alphabetical order. The public path stays `/profile/42`.
+
+`fuse.NativeTabs()` and `fuse.NativeToolbar` use system controls on iOS and Android with just `fuse_router`. To write the screen itself in SwiftUI or Compose, follow [Native routes](./native.mdx).
+
+## Choose a navigation action [#actions]
+
+| `fuse.router` | Behavior |
+| --- | --- |
+| `push<T>(url)` | Open a new instance. Await its result or `null`. |
+| `back(result: value)` | Return the value to the caller. At the root, return `false`. |
+| `navigate(url)` | Reuse the nearest matching screen and replace its query, or open a new screen. |
+| `replace(url)` | Recreate the top screen in place. |
+| `dismissTo(url)` | Return to a matching screen or replace the top screen. |
+| `dismiss(n)`, `dismissAll()` | Close screens up to the root of the innermost stack. |
+| `setParams(changes)` | Patch a query. Use `null` to remove a key. Changing an ID recreates the screen. |
+
+## Open links in the app and on the web [#links]
+
+Use the generated destination with `fuse.Link` inside a widget. To open the app from the operating system, configure a scheme or domain in the [native projects](../configuration/index.mdx#links-that-open-the-app) and publish the domain association files for HTTPS links.
+
+```dart
+fuse.Link(
+  href: Routes.profile(id: '0042'),
+  child: const Text('Profile 0042'),
+)
+```
+
+For `/profile/0042` on the web without `#`, add `flutter_web_plugins` as a Flutter SDK dependency and import `package:flutter_web_plugins/url_strategy.dart`. In `main()`, call `WidgetsFlutterBinding.ensureInitialized()` and `usePathUrlStrategy()` before `runApp()`. Configure the server to serve `index.html` for app paths. Test opening the profile in a new tab, refreshing and using Back and Forward.
+
+## Focus and access [#focus]
+
+Use `PopScope` to block an exit with unsaved changes. In `build`, call `fuse.useFocusEffect(context, callback, dependencies: [id])`. Return a cleanup function to run on blur. Set `onlyWhenAppActive: true` to also pause when the app leaves the resumed state.
+
+For a private group, pass a `fuse.Guard('(account)')` to `createFuseRouter(guards: [guard])`. It starts pending. Call `guard.update(fuse.Access.allowed, sessionKey: userId)` after signing in. Denial clears protected history, including inactive tabs. A new session key discards the previous account's protected state. Use a non-secret identifier and check access in your service too.
+
+Use `fuse.useRouter(context)` for the nearest router. The global `fuse.router` points to the primary instance. Set `restorationScopeId` on the app to restore history after Flutter recreates it.

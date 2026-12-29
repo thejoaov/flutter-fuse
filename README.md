@@ -31,6 +31,8 @@ Prebuild replaces the native projects you already have. If yours has native chan
 
 ## What you can do
 
+- [Navigate by file path](packages/fuse_router) with typed URLs, protected screens and native tabs.
+- [Mix Flutter, SwiftUI and Compose screens](examples/native_routes) under `lib/app/` with the same navigation stack.
 - [Configure both platforms](https://thejoaov.github.io/flutter-fuse/en/docs/configuration/) in one file: name, icon, splash, permissions, links and build settings.
 - [Add home screen widgets](https://thejoaov.github.io/flutter-fuse/en/docs/widgets/) drawn in Flutter, or written in Swift and Kotlin.
 - [Add Live Activities](https://thejoaov.github.io/flutter-fuse/en/docs/live-activities/) with local timers and actions on the lock screen.
@@ -41,7 +43,10 @@ Prebuild replaces the native projects you already have. If yours has native chan
 
 | Package | Purpose |
 | --- | --- |
-| [`fuse_cli`](packages/fuse_cli) | Generates the native projects. |
+| [`fuse_cli`](packages/fuse_cli) | Generates native projects and runs the route generator. |
+| [`fuse_router`](packages/fuse_router) | File-based routing and native navigation controls. |
+| [`fuse_router_generator`](packages/fuse_router_generator) | CLI and shared Dart code generator. |
+| [`fuse_router_builder`](packages/fuse_router_builder) | Optional build_runner integration. |
 | [`fuse_widgets`](packages/fuse_widgets) | Home screen widgets. |
 | [`fuse_live_activities`](packages/fuse_live_activities) | Local Live Activities and Android Live Updates. |
 | [`fuse_native`](packages/fuse_native) | Swift and Kotlin next to your Dart code. |
@@ -51,6 +56,7 @@ Packages of the same minor version work together. See [Versions and compatibilit
 
 ## Examples
 
+- [Router](examples/router), with a shared profile and separate tab histories.
 - [Camera](examples/camera), with a config plugin.
 - [Widgets](examples/widgets), drawn in Flutter.
 - [Tea timer](packages/fuse_live_activities/example), with a Live Activity and both Android layouts.

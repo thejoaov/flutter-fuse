@@ -9,7 +9,9 @@ Run commands from the app folder with `dart run fuse_cli`. If you install the CL
 | --- | --- |
 | [`init`](#init) | Creates `fuse.yaml`. |
 | [`prebuild`](#prebuild) | Generates `ios/` and `android/`. |
-| [`generate`](#generate) | Updates the code of native modules. |
+| [`routes`](#routes) | Generates routes from `lib/app/`. |
+| [`native`](#native) | Configures or synchronizes Xcode and Gradle. |
+| [`generate`](#generate) | Updates routes and native modules. |
 | [`run:android`, `run:ios`](#run) | Runs the app. |
 | [`build`](#build) | Builds the app. |
 | [`config`](#config) | Prints the resolved config. |
@@ -37,7 +39,25 @@ Replaces the native folders with new ones, built from the template and your conf
 | `--template` | A `.tar.gz` file, a GitHub repository or a pub.dev package to use [instead of the Flutter template](./existing-app.mdx#use-a-custom-template). |
 | `--skip-dependency-update` | Packages of a custom template to keep out of `pubspec.yaml`, separated by commas. |
 
+## routes [#routes]
+
+Reads [Fuse Router](./router/index.mdx) screens and writes `lib/routes.g.dart`. Add `fuse_router_generator` to development dependencies. Use `--watch` to follow changes. This works without prebuild.
+
+## native [#native]
+
+For [native routes](./router/native.mdx) and [modules](./native-modules/index.mdx), use `fuse_native` and add `fuse_cli` to development dependencies. Prebuild installs the integration automatically.
+
+| Command | Effect |
+| --- | --- |
+| `native setup` | Previews planned edits to existing projects. |
+| `native setup --apply` | Installs the build hooks. Repeating this command keeps a single registration. |
+| `native sync` | Updates generated sources. Xcode and Gradle run this command during the build. |
+
+Use `--platform ios` or `--platform android` to select one project.
+
 ## generate [#generate]
+
+Also generates routes when `lib/app/` and the generator are present, unless the `build_runner` adapter handles them.
 
 Updates the Dart, Swift and Kotlin code generated from your [native module contracts](./native-modules/index.mdx), without touching the rest of the projects. It tells you when a prebuild is needed.
 

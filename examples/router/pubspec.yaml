@@ -1,0 +1,21 @@
+name: fuse_router_example
+publish_to: none
+version: 1.0.0+1
+environment:
+  sdk: ^3.13.0
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_web_plugins:
+    sdk: flutter
+  fuse_router:
+    path: ../../packages/fuse_router
+  material_ui: ^1.0.0
+dev_dependencies:
+  lints: ^5.1.1
+  flutter_test:
+    sdk: flutter
+  fuse_router_generator:
+    path: ../../packages/fuse_router_generator
+flutter:
+  uses-material-design: true

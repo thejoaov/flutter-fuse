@@ -107,3 +107,48 @@ final tea = LiveActivity(
 
 await FuseLiveActivities.save(tea);
 `;
+
+export const cityScreens = {
+  swift: `
+struct Cities: View {
+  @Environment(\\.fuseRouter) var router
+
+  var body: some View {
+    VStack {
+      let cities = ["Recife", "Fortaleza"]
+      ForEach(cities, id: \\.self) { city in
+        Button(city) {
+          router.back(result: city)
+        }
+      }
+    }
+  }
+}`,
+  kotlin: `
+@Composable
+fun Cities() {
+  val router = LocalFuseRouter.current
+  val cities = listOf("Recife", "Fortaleza")
+  Column {
+    for (city in cities) {
+      Button(onClick = {
+        router.back(result = city)
+      }) { Text(city) }
+    }
+  }
+}`,
+  dart: `
+class Cities extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      for (final city in ['Recife', 'Fortaleza'])
+        TextButton(
+          onPressed: () =>
+              fuse.router.back(result: city),
+          child: Text(city),
+        ),
+    ],
+  );
+}`,
+};

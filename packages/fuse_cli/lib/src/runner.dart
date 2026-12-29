@@ -469,7 +469,30 @@ Future<void> executeGenerated(
           );
           modules.warnings.forEach(stderr.writeln);
           writeDartModules(modules);
-          addNativeModuleMods(mods, modules);
+          if (hasNativeDependency(root)) {
+            NativeBuild(
+              modules,
+              packages,
+              projectPackageUri(root)!,
+            ).prebuild(mods);
+          } else {
+            final app = Directory(p.join(root.path, 'lib', 'app'));
+            if (packages['fuse_router'] != null &&
+                app.existsSync() &&
+                app
+                    .listSync(recursive: true, followLinks: false)
+                    .whereType<File>()
+                    .any(
+                      (file) =>
+                          ['.swift', '.kt'].contains(p.extension(file.path)) &&
+                          !p.split(file.path).contains('_components'),
+                    )) {
+              throw const FormatException(
+                'Native routes require flutter pub add fuse_native and fuse prebuild or fuse native setup --apply.',
+              );
+            }
+            addNativeModuleMods(mods, modules);
+          }
           if (modules.units.isNotEmpty) {
             stderr.writeln('Native modules: ${describeNativeModules(modules)}');
           }

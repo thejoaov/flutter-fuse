@@ -5,6 +5,8 @@ description: Move your native changes into a config file without losing any of t
 
 A prebuild replaces `ios/` and `android/`. In an app with native changes, move those changes into Fuse first and compare the result with what you have.
 
+You can keep the existing folders and adopt [Fuse Router](./router/index.mdx) directly. For modules, views or [native routes](./router/native.mdx), use [native setup](./commands.mdx#native) to integrate with the existing build.
+
 <Callout type="warn">
   Commit or back up both native folders before you start, including generated files that Git ignores.
 </Callout>

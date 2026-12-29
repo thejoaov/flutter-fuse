@@ -9,7 +9,14 @@ import 'config_io.dart';
 const fuseVersion = '0.2.1';
 
 /// The packages released with Fuse.
-const _modules = ['fuse_plugin_sdk', 'fuse_native', 'fuse_widgets'];
+const _modules = [
+  'fuse_plugin_sdk',
+  'fuse_native',
+  'fuse_widgets',
+  'fuse_router',
+  'fuse_router_generator',
+  'fuse_router_builder',
+];
 
 /// Describes the Fuse packages of an app that were not made for this version.
 ///

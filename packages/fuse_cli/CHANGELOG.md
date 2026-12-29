@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- Isolate Kotlin routes and components without an explicit package so private class and object names can repeat. Import shared components and use the router generator's package for inline contracts.
+
+- Compile Swift routes, components and modules in separate files so `private` and `fileprivate` helpers can reuse names across files. Rerun `fuse native setup --apply` or prebuild to update existing projects.
+
+- Add `fuse native setup` for existing iOS and Android projects. Use `--apply` to install the same build-time sync as prebuild. Generate registrations for SwiftUI and Compose routes alongside module and view contracts.
+
+- Add `fuse routes` and `fuse routes --watch`. Generate file-based routes during development when the app uses the Fuse Router generator.
+
 ## 0.2.1
 
 - Use the `*.web.dart` file next to a contract with `web: true` on the web. It needs `fuse_native` 0.2.1.

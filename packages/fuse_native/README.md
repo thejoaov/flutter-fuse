@@ -50,7 +50,9 @@ class Battery(private val context: Context) : BatterySpec {
 }
 ```
 
-Run `dart run fuse_cli prebuild` and call it:
+For a project managed by Fuse, run `dart run fuse_cli prebuild`. For an existing Flutter project, preview the edits with `dart run fuse_cli native setup`, then install them with `dart run fuse_cli native setup --apply`. Both workflows synchronize contracts, native sources and [optional file-based screens](../../examples/native_routes) before the mobile build. Keep `fuse_cli` in dev dependencies.
+
+Call the generated module from Dart.
 
 ```dart
 import 'battery/battery.g.dart';

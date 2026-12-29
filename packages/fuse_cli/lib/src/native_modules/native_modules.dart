@@ -1,4 +1,8 @@
+import 'dart:convert';
 import 'dart:io';
+import 'package:crypto/crypto.dart';
+import 'package:package_config/package_config.dart';
+import '../config_io.dart';
 
 import 'package:fuse_plugin_sdk/fuse_plugin_sdk.dart';
 import 'package:path/path.dart' as p;
@@ -10,6 +14,9 @@ import 'kotlin_writer.dart';
 import 'swift_writer.dart';
 
 export 'discovery.dart' show NativeModuleSet, discoverNativeModules;
+
+part 'sync.dart';
+part 'swift_sources.dart';
 
 const _owner = 'fuse_native';
 const _swiftFile = 'FuseModules/FuseModules.swift';

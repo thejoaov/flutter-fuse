@@ -1,0 +1,113 @@
+---
+title: Comece com o Fuse Router
+description: Transforme lib/app em uma pilha de navegação do Flutter e abra um perfil pelo ID.
+---
+
+Crie `lib/app/profile/[id].dart` e abra `/profile/0042`. O Fuse Router monta o widget com a string `'0042'` em `id`. O mesmo endereço funciona em um link e dentro do app.
+
+## Instale os pacotes [#install]
+
+Use Flutter 3.47 ou posterior e Dart 3.13 ou posterior. Você pode manter os projetos Android e iOS atuais. Telas Dart funcionam sem prebuild e sem `fuse_native`.
+
+Para usar esta [cópia local](../versions.mdx#use-a-local-checkout), deixe o app ao lado do repositório `flutter-fuse`. Acrescente estas entradas ao `pubspec.yaml` do app. O exemplo usa os widgets Material do `material_ui`.
+
+```yaml title="pubspec.yaml"
+dependencies:
+  fuse_router:
+    path: ../flutter-fuse/packages/fuse_router
+  material_ui: ^1.0.0
+dev_dependencies:
+  fuse_router_generator:
+    path: ../flutter-fuse/packages/fuse_router_generator
+```
+
+## Crie duas telas [#screens]
+
+<Files>
+  <Folder name="lib" defaultOpen>
+    <Folder name="app" defaultOpen>
+      <File name="index.dart" />
+      <Folder name="profile" defaultOpen>
+        <File name="[id].dart" />
+      </Folder>
+    </Folder>
+    <File name="main.dart" />
+    <File name="routes.g.dart" />
+  </Folder>
+</Files>
+
+O arquivo `index.dart` abre em `/`. O gerador cria a função `Routes.profile` no próximo passo. Ela exige o ID e aceita o parâmetro de consulta opcional `tab`.
+
+```dart title="lib/app/index.dart"
+import 'package:fuse_router/fuse_router.dart' as fuse;
+import 'package:material_ui/material_ui.dart';
+import '../routes.g.dart';
+
+class Home extends StatelessWidget {
+  const Home({super.key});
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: Center(
+      child: FilledButton(
+        onPressed: () => fuse.router.push<void>(
+          Routes.profile(id: '0042', tab: 'posts'),
+        ),
+        child: const Text('Open profile'),
+      ),
+    ),
+  );
+}
+```
+
+Use um widget público por arquivo, com construtor sem nome e parâmetros nomeados. Se houver mais de um candidato, coloque `@fuse.Route()` acima da classe da tela.
+
+```dart title="lib/app/profile/[id].dart"
+import 'package:fuse_router/fuse_router.dart' as fuse;
+import 'package:material_ui/material_ui.dart';
+
+class Profile extends StatelessWidget {
+  const Profile({
+    super.key,
+    required this.id,
+    @fuse.Query() this.tab = 'overview',
+  });
+
+  final String id;
+  final String tab;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: Text('Profile $id')),
+    body: Center(child: Text(tab)),
+  );
+}
+```
+
+## Gere as rotas [#generate]
+
+```sh
+flutter pub get
+dart run fuse_router_generator
+```
+
+O gerador lê `lib/app/` e escreve `lib/routes.g.dart`. Passe `fuseRouter` para `MaterialApp.router`, `CupertinoApp.router` ou `WidgetsApp.router`. Você também pode usar `fuse.FuseApp` para seguir o estilo da plataforma. Aqui usamos Material em todas elas.
+
+```dart title="lib/main.dart"
+import 'package:flutter/widgets.dart';
+import 'package:fuse_router/fuse_router.dart' as fuse;
+import 'routes.g.dart';
+
+void main() => runApp(fuse.FuseApp.material(routerConfig: fuseRouter));
+```
+
+Rode `flutter run` e toque em **Open profile**. Em `/profile/0042?tab=posts` a tela mostra **Profile 0042** e **posts**. Remova `tab` da chamada e a tela mostra **overview**.
+
+## Mantenha as rotas em dia [#watch]
+
+Rode `dart run fuse_router_generator --watch` enquanto edita as telas. Com a [CLI do Fuse](../commands.mdx#routes), `dart run fuse_cli routes --watch` faz o mesmo. Se o app já usa `build_runner`, adicione `fuse_router_builder` e `build_runner` às dependências de desenvolvimento e use `dart run build_runner watch`. Na cópia local, aponte `fuse_router_generator` para o caminho local em `dependency_overrides`. Use um watcher por vez.
+
+<Cards>
+  <Card title="Navegação e layouts" href="./navigation.mdx">Leia parâmetros, organize abas e devolva resultados.</Card>
+  <Card title="Rotas nativas" href="./native.mdx">Abra telas SwiftUI e Compose pelo Flutter.</Card>
+</Cards>

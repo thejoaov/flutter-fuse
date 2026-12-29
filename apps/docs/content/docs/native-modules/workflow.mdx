@@ -10,7 +10,7 @@ description: What to run after a change, how to test, and what happens when a pl
 | Swift or Kotlin code | Build the app again. Hot reload only covers Dart. |
 | A contract | Run `dart run fuse_cli generate`, then build again. |
 | A `*.web.dart` file | Hot reload it. Run `dart run fuse_cli generate` when you change `web: true` in the contract. |
-| Which Swift or Kotlin files exist | Run `dart run fuse_cli prebuild`. |
+| Added, renamed or deleted Swift or Kotlin app files | After [native setup](../commands.mdx#native) or an updated prebuild, the next `flutter run` or `flutter build` synchronizes the files. |
 
 `generate` is fast because it leaves the native projects alone. It tells you when a prebuild is needed.
 

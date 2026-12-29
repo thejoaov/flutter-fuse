@@ -10,7 +10,7 @@ description: O que rodar depois de uma mudança, como testar e o que acontece qu
 | Código Swift ou Kotlin | Compile o app de novo. O hot reload só cobre Dart. |
 | Um contrato | Rode `dart run fuse_cli generate` e compile de novo. |
 | Um arquivo `*.web.dart` | Use o hot reload. Rode `dart run fuse_cli generate` quando mudar o `web: true` do contrato. |
-| Quais arquivos Swift ou Kotlin existem | Rode `dart run fuse_cli prebuild`. |
+| Criou, renomeou ou removeu um arquivo Swift ou Kotlin do app | Com [native setup](../commands.mdx#native) ou prebuild atualizado, o próximo `flutter run` ou `flutter build` sincroniza os arquivos. |
 
 O `generate` é rápido porque não mexe nos projetos nativos. Ele avisa quando é preciso rodar um prebuild.
 

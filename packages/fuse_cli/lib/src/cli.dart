@@ -11,6 +11,7 @@ import 'config_io.dart';
 import 'launcher_assets.dart';
 import 'local_build.dart';
 import 'native_modules/generate.dart';
+import 'native_modules/native_modules.dart';
 import 'plists.dart';
 import 'prebuild.dart';
 import 'runner.dart';
@@ -26,6 +27,18 @@ Future<int> runCli(List<String> args) async {
           help: 'Show command help.',
         )
         ..addFlag('version', negatable: false, help: 'Show the Fuse version.');
+  parser.addCommand('native')
+    ..addFlag('help', abbr: 'h', negatable: false)
+    ..addFlag(
+      'apply',
+      negatable: false,
+      help: 'Apply the displayed setup to existing native projects.',
+    )
+    ..addOption(
+      'platform',
+      defaultsTo: 'all',
+      allowed: ['ios', 'android', 'all'],
+    );
   parser.addCommand('prebuild')
     ..addFlag('help', abbr: 'h', negatable: false, help: 'Show command help.')
     ..addFlag(
@@ -59,6 +72,13 @@ Future<int> runCli(List<String> args) async {
   parser
       .addCommand('generate')
       .addFlag('help', abbr: 'h', negatable: false, help: 'Show command help.');
+  parser.addCommand('routes')
+    ..addFlag('help', abbr: 'h', negatable: false)
+    ..addFlag(
+      'watch',
+      negatable: false,
+      help: 'Regenerate lib/routes.g.dart when lib/app changes.',
+    );
   parser.addCommand('config')
     ..addFlag('help', abbr: 'h', negatable: false, help: 'Show command help.')
     ..addFlag(
@@ -140,7 +160,9 @@ Future<int> runCli(List<String> args) async {
     );
     return 1;
   }
-  final directories = build ? command.rest.skip(1).toList() : command.rest;
+  final native = command.name == 'native';
+  final directories =
+      native || build ? command.rest.skip(1).toList() : command.rest;
   if (directories.length > 1) {
     stderr.writeln('Fuse: Unexpected argument ${directories[1]}.');
     return 1;
@@ -149,8 +171,31 @@ Future<int> runCli(List<String> args) async {
     final root = appRoot(
       directories.isEmpty ? Directory.current : Directory(directories.single),
     );
+    if (native) {
+      final op = command.rest.firstOrNull;
+      if (op != 'setup' && op != 'sync') {
+        throw const FormatException(
+          'Use fuse native setup [--apply] or fuse native sync.',
+        );
+      }
+      final uri = projectPackageUri(root);
+      if (uri == null) {
+        throw const FormatException('Run flutter pub get first.');
+      }
+      configureNative(
+        root,
+        await loadPackageConfigUri(uri),
+        uri,
+        command.option('platform')!,
+        setup: op == 'setup',
+        apply: command.flag('apply'),
+      );
+      return 0;
+    }
     final needsApp =
-        build || run || const {'prebuild', 'generate'}.contains(command.name);
+        build ||
+        run ||
+        const {'prebuild', 'generate', 'routes'}.contains(command.name);
     if (needsApp) requireFlutterApp(root);
     if (command.name == 'doctor') return await _doctor(root);
     if (command.name == 'init') {
@@ -160,11 +205,51 @@ Future<int> runCli(List<String> args) async {
     final toolchain = await _checkFlutter(root);
     final delegated = await delegateToApp(root, args, dart: toolchain.dart);
     if (delegated != null) return delegated;
+    final routes = command.name == 'routes';
+    final autoRoutes =
+        (build || run || command.name == 'generate') &&
+        Directory(p.join(root.path, 'lib', 'app')).existsSync();
+    Future<Process> Function(bool)? generateRoutes;
+    if (routes || autoRoutes) {
+      final uri = projectPackageUri(root)!;
+      final packages = await loadPackageConfigUri(uri);
+      final generator = packages['fuse_router_generator'];
+      if (generator == null && routes) {
+        throw const FormatException(
+          'Add fuse_router_generator to dev_dependencies and run flutter pub get.',
+        );
+      }
+      // build_runner owns this output when its adapter is installed.
+      if (generator != null &&
+          (routes || packages['fuse_router_builder'] == null)) {
+        generateRoutes =
+            (watch) => Process.start(
+              toolchain.dart,
+              [
+                '--packages=${uri.toFilePath()}',
+                generator.root
+                    .resolve('bin/fuse_router_generator.dart')
+                    .toFilePath(),
+                if (watch) '--watch',
+              ],
+              workingDirectory: root.path,
+              mode: ProcessStartMode.inheritStdio,
+            );
+        final generatorProcess = await generateRoutes(
+          routes && command.flag('watch'),
+        );
+        final status = await generatorProcess.exitCode;
+        if (routes || status != 0) return status;
+      }
+    }
     if (command.name == 'generate') {
-      generateNativeModules(
-        root,
-        await loadPackageConfigUri(projectPackageUri(root)!),
-      );
+      final uri = projectPackageUri(root)!;
+      final packages = await loadPackageConfigUri(uri);
+      if (nativeBuildConfigured(root)) {
+        configureNative(root, packages, uri, 'all', setup: false);
+      } else {
+        generateNativeModules(root, packages);
+      }
       return 0;
     }
     if (build || run) {
@@ -188,15 +273,20 @@ Future<int> runCli(List<String> args) async {
         );
         if (status != 0 || !nativeProjectExists(root, platform)) return status;
       }
-      return await runLocalFlutter(
-        root,
-        toolchain.flutter,
-        platform: platform,
-        buildTarget: target,
-        device: run ? command.option('device') : null,
-        envMode: envMode,
-        arguments: flutterArgs,
-      );
+      final watcher = run ? await generateRoutes?.call(true) : null;
+      try {
+        return await runLocalFlutter(
+          root,
+          toolchain.flutter,
+          platform: platform,
+          buildTarget: target,
+          device: run ? command.option('device') : null,
+          envMode: envMode,
+          arguments: flutterArgs,
+        );
+      } finally {
+        watcher?.kill();
+      }
     }
     return await runProject(
       root,
@@ -237,7 +327,9 @@ Usage: fuse <command> [options]
 
   init       Create fuse.yaml for an existing Flutter app.
   prebuild   Generate android/ and ios/ from configuration.
-  generate   Update the Dart code of native modules after a contract changes.
+  native     Configure existing native projects with native setup [--apply].
+  generate   Update the Dart code of native modules and file-based routes.
+  routes     Generate file-based routes without running prebuild.
   config     Inspect resolved configuration and native mods.
   doctor     Check the local Flutter toolchain and app setup.
   run:android  Run Android with Flutter after generating a missing project.
@@ -251,7 +343,9 @@ ${parser.usage}''';
 String _commandUsage(ArgParser parser, String name) {
   final summary = switch (name) {
     'prebuild' => 'Generate the requested native Flutter projects.',
-    'generate' => 'Update the code generated from *.native.dart contracts.',
+    'native' => 'Use native setup [--apply] or native sync.',
+    'generate' => 'Update code generated from native contracts and routes.',
+    'routes' => 'Generate lib/routes.g.dart from lib/app.',
     'config' => 'Inspect the resolved app configuration.',
     'init' => 'Create the initial Fuse configuration.',
     'build' => 'Build a Flutter app, generating a missing native project.',

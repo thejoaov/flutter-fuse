@@ -1,0 +1,97 @@
+---
+title: Navegação e layouts
+description: Resolva caminhos, leia parâmetros da URL, preserve o histórico das abas e devolva um resultado a outra tela.
+---
+
+## Encontre a tela de uma URL [#paths]
+
+O gerador lê a árvore em `lib/app/`. Em cada segmento, ele prioriza um nome fixo, depois um parâmetro simples e por último um parâmetro que captura o restante. A rota precisa corresponder ao caminho inteiro.
+
+| Arquivo | Exemplo | Valor |
+| --- | --- | --- |
+| `index.dart` | `/` | Início |
+| `profile/new.dart` | `/profile/new` | Destino fixo |
+| `profile/[id].dart` | `/profile/0042` | `id = '0042'` |
+| `docs/[...slug].dart` | `/docs/flutter/router` | `slug = ['flutter', 'router']` |
+| `(home,search)/profile/[id].dart` | `/profile/42` | Uma cópia por grupo |
+| `+not-found.dart` | `/oops` | Caminho sem correspondência |
+
+Um parâmetro como `[...slug]` exige pelo menos um segmento. Adicione `docs/index.dart` para atender `/docs`. Guarde widgets reutilizáveis em `_components/` para que fiquem fora da lista de rotas.
+
+## Leia os parâmetros [#parameters]
+
+Para `/profile/0042?id=99&tag=dart&tag=flutter`, leia estes valores no widget do perfil.
+
+```dart
+final params = fuse.useLocalSearchParams(context);
+final id = params['id'];             // '0042'
+final queryId = params.query['id'];  // '99'
+final first = params['tag'];         // 'dart'
+final tags = params.getAll('tag');   // ['dart', 'flutter']
+```
+
+Os argumentos do caminho são strings, ou `List<String>` para o restante do caminho. No construtor, marque a query com `@fuse.Query()` e use um tipo anulável ou um valor padrão. `String` recebe o primeiro valor e `List<String>` recebe todos em ordem. `useGlobalSearchParams` acompanha a URL ativa mesmo quando a sua tela está em segundo plano.
+
+## Organize pilhas e abas [#layouts]
+
+O widget de `_layout.dart` controla as telas filhas. Adicione este layout ao [exemplo de perfil](./index.mdx). O `anchor` coloca o início abaixo do perfil quando um link abre a tela diretamente.
+
+```dart title="lib/app/_layout.dart"
+import 'package:flutter/widgets.dart';
+import 'package:fuse_router/fuse_router.dart' as fuse;
+
+const anchor = 'index';
+
+class Layout extends StatelessWidget {
+  const Layout({super.key});
+
+  @override
+  Widget build(BuildContext context) => const fuse.Stack();
+}
+```
+
+Use `fuse.Slot()` dentro de um layout próprio ou `fuse.Drawer()` para um menu lateral. Com `fuse.Tabs()`, cada aba mantém sua pilha. Tocar na aba atual volta à raiz dela. Telas omitidas aparecem automaticamente. Oculte um botão com `TabsOptions(href: null)` ou indique um destino concreto para uma aba dinâmica.
+
+```dart
+const fuse.Tabs(children: [
+  fuse.TabScreen(name: 'index', options: fuse.TabsOptions(title: 'Home')),
+  fuse.TabScreen(name: 'profile/[id]', options: fuse.TabsOptions(href: null)),
+])
+```
+
+Para uma tela compartilhada, `/(search)/profile/42` escolhe explicitamente o grupo de busca. Sem grupo, o Fuse tenta o grupo ativo e depois a ordem alfabética. O caminho público continua `/profile/42`.
+
+`fuse.NativeTabs()` e `fuse.NativeToolbar` usam controles do sistema no iOS e Android apenas com `fuse_router`. Para escrever a própria tela em SwiftUI ou Compose, siga [Rotas nativas](./native.mdx).
+
+## Escolha a ação de navegação [#actions]
+
+| `fuse.router` | Comportamento |
+| --- | --- |
+| `push<T>(url)` | Abre uma nova instância. Aguarde o resultado ou `null`. |
+| `back(result: value)` | Devolve o valor a quem abriu a tela. Na raiz, retorna `false`. |
+| `navigate(url)` | Reutiliza a tela correspondente mais próxima e substitui a query ou abre uma nova tela. |
+| `replace(url)` | Recria a tela do topo no mesmo lugar. |
+| `dismissTo(url)` | Volta à tela correspondente ou substitui o topo. |
+| `dismiss(n)`, `dismissAll()` | Fecha telas até a raiz da pilha mais interna. |
+| `setParams(changes)` | Altera parte da query. Use `null` para remover uma chave. Mudar o ID recria a tela. |
+
+## Abra links no app e na web [#links]
+
+Para abrir o perfil a partir de um widget, passe o destino gerado a `fuse.Link`. Para abrir o app pelo sistema, configure o esquema ou domínio nos [projetos nativos](../configuration/index.mdx#links-that-open-the-app) e publique os arquivos de associação do domínio para links HTTPS.
+
+```dart
+fuse.Link(
+  href: Routes.profile(id: '0042'),
+  child: const Text('Profile 0042'),
+)
+```
+
+Para usar `/profile/0042` na web sem `#`, adicione `flutter_web_plugins` como dependência do SDK Flutter e importe `package:flutter_web_plugins/url_strategy.dart`. Em `main()`, chame `WidgetsFlutterBinding.ensureInitialized()` e `usePathUrlStrategy()` antes de `runApp()`. Configure o servidor para entregar `index.html` nos caminhos do app. Teste abrir o perfil em uma nova aba, recarregar e usar Voltar e Avançar.
+
+## Foco e acesso [#focus]
+
+Use `PopScope` para bloquear a saída com alterações pendentes. Em `build`, chame `fuse.useFocusEffect(context, callback, dependencies: [id])`. Retorne uma função de limpeza para quando a tela perder o foco. Use `onlyWhenAppActive: true` para pausar também quando o app sair do estado ativo.
+
+Para um grupo privado, passe um `fuse.Guard('(account)')` para `createFuseRouter(guards: [guard])`. O acesso começa pendente. Chame `guard.update(fuse.Access.allowed, sessionKey: userId)` após o login. A negativa limpa o histórico protegido, inclusive em abas inativas. Uma nova chave de sessão descarta o estado protegido da conta anterior. Use um identificador sem dados secretos e valide o acesso também no serviço.
+
+Use `fuse.useRouter(context)` para obter o roteador mais próximo. O global `fuse.router` aponta para a instância principal. Defina `restorationScopeId` no app para restaurar o histórico quando o Flutter recriar o app.

@@ -8,7 +8,7 @@ import {
   useSpring,
   useTransform,
 } from 'motion/react';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { CodeFile, CodeLine } from './code';
 import type { Copy } from './copy';
 import type { Line } from './highlight';
@@ -23,13 +23,16 @@ export type StepLine = { step: number; line: Line };
 export function Stage({ lines, copy }: { lines: StepLine[]; copy: Copy['stage'] }) {
   const section = useRef<HTMLElement>(null);
   const last = copy.steps.length - 1;
-  const [scrolled, setScrolled] = useState(0);
+  const [step, setStep] = useState(0);
   const still = useReducedMotion() ?? false;
-  const step = still ? last : scrolled;
+  // Match the static first frame until hydration, even with reduced motion.
+  useEffect(() => {
+    if (still) setStep(last);
+  }, [still, last]);
 
   const { scrollYProgress } = useScroll({ target: section, offset: ['start start', 'end end'] });
   useMotionValueEvent(scrollYProgress, 'change', (value) => {
-    setScrolled(Math.min(last, Math.max(0, Math.floor(value * (last + 1)))));
+    if (!still) setStep(Math.min(last, Math.max(0, Math.floor(value * (last + 1)))));
   });
 
   const { scrollYProgress: entry } = useScroll({ target: section, offset: ['start 75%', 'start start'] });

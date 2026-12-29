@@ -97,10 +97,14 @@ class NativeViewHost extends StatefulWidget {
     required this.platforms,
     required this.properties,
     required this.onEvent,
+    this.onError,
   });
 
   /// The name of the view, such as `Player`.
   final String name;
+
+  /// Report recoverable creation failures to an enclosing route.
+  final ValueChanged<Object>? onError;
 
   /// The platforms with native code for this view.
   final Set<TargetPlatform> platforms;
@@ -142,13 +146,30 @@ class _NativeViewHostState extends State<NativeViewHost> {
     _update();
   }
 
-  void _update() => _channel?.invokeMethod<void>('update', widget.properties);
+  Future<void> _update() async {
+    try {
+      await _channel?.invokeMethod<void>('update', widget.properties);
+    } on Exception catch (error) {
+      if (!mounted) return;
+      final onError = widget.onError;
+      if (onError == null) rethrow;
+      onError(error);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     _checkPlatform(widget.name, widget.platforms);
     final viewType = _channelName(widget.name);
     final direction = Directionality.of(context);
+    if (widget.onError != null) {
+      return _RecoverableView(
+        viewType: viewType,
+        properties: widget.properties,
+        created: _onCreated,
+        failed: widget.onError!,
+      );
+    }
     if (defaultTargetPlatform == TargetPlatform.iOS) {
       return UiKitView(
         viewType: viewType,
@@ -193,3 +214,134 @@ bool _sameValue(Object? a, Object? b) => switch ((a, b)) {
         a.keys.every((key) => b.containsKey(key) && _sameValue(a[key], b[key])),
   _ => a == b,
 };
+
+/// Standard platform widgets report asynchronous creation errors globally.
+/// Own the controller here so the failed route can offer a local retry.
+class _RecoverableView extends StatefulWidget {
+  const _RecoverableView({
+    required this.viewType,
+    required this.properties,
+    required this.created,
+    required this.failed,
+  });
+  final String viewType;
+  final Map<String, Object?> properties;
+  final ValueChanged<int> created;
+  final ValueChanged<Object> failed;
+  @override
+  State<_RecoverableView> createState() => _RecoverableViewState();
+}
+
+class _RecoverableViewState extends State<_RecoverableView> {
+  final focus = FocusNode();
+  final id = platformViewsRegistry.getNextPlatformViewId();
+  Object? controller;
+  Future<void> release(Object view) =>
+      view is UiKitViewController
+          ? view.dispose()
+          : (view as AndroidViewController).dispose();
+  bool started = false;
+  Future<void> create(Size size, TextDirection direction) async {
+    if (!mounted) return;
+    Object? view;
+    try {
+      const codec = StandardMessageCodec();
+      void requestFocus() {
+        if (mounted) focus.requestFocus();
+      }
+
+      if (defaultTargetPlatform == TargetPlatform.iOS) {
+        view = await PlatformViewsService.initUiKitView(
+          id: id,
+          viewType: widget.viewType,
+          layoutDirection: direction,
+          creationParams: widget.properties,
+          creationParamsCodec: codec,
+          onFocus: requestFocus,
+        );
+      } else {
+        // Keep both Compose hierarchies attached during a native-to-native
+        // transition. Texture-backed views can stall with overlapping surfaces.
+        final android = PlatformViewsService.initExpensiveAndroidView(
+          id: id,
+          viewType: widget.viewType,
+          layoutDirection: direction,
+          creationParams: widget.properties,
+          creationParamsCodec: codec,
+          onFocus: requestFocus,
+        );
+        view = android;
+        await android.create(size: size, position: Offset.zero);
+      }
+      if (!mounted) {
+        await release(view);
+        return;
+      }
+      setState(() => controller = view);
+      widget.created(id);
+    } catch (error) {
+      if (mounted) widget.failed(error);
+      if (view != null && view != controller) await release(view);
+    }
+  }
+
+  @override
+  void dispose() {
+    focus.dispose();
+    if (controller != null) release(controller!);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final direction = Directionality.of(context);
+    final view = controller;
+    if (view == null) {
+      return LayoutBuilder(
+        builder: (context, constraints) {
+          final size = constraints.biggest;
+          if (!started && size.isFinite && !size.isEmpty) {
+            started = true;
+            WidgetsBinding.instance.addPostFrameCallback(
+              (_) => create(size, direction),
+            );
+          }
+          return const SizedBox.expand();
+        },
+      );
+    }
+    return Focus(
+      focusNode: focus,
+      onFocusChange: (focused) {
+        if (focused) {
+          SystemChannels.textInput.invokeMethod<void>(
+            'TextInput.setPlatformViewClient',
+            {'platformViewId': id},
+          );
+        } else if (view is AndroidViewController) {
+          view.clearFocus();
+        }
+      },
+      child:
+          view is UiKitViewController
+              ? _IOSSurface(view)
+              : AndroidViewSurface(
+                controller: view as AndroidViewController,
+                hitTestBehavior: PlatformViewHitTestBehavior.opaque,
+                gestureRecognizers:
+                    const <Factory<OneSequenceGestureRecognizer>>{},
+              ),
+    );
+  }
+}
+
+class _IOSSurface extends LeafRenderObjectWidget {
+  const _IOSSurface(this.controller);
+  final UiKitViewController controller;
+  @override
+  RenderUiKitView createRenderObject(BuildContext context) => RenderUiKitView(
+    viewController: controller,
+    hitTestBehavior: PlatformViewHitTestBehavior.opaque,
+    gestureRecognizers: const <Factory<OneSequenceGestureRecognizer>>{},
+  );
+}

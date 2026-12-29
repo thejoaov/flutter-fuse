@@ -28,6 +28,12 @@ Se você conhece o Expo, é a ideia do Expo Prebuild aplicada ao Flutter.
 ## O que dá para fazer [#what-you-can-do-with-it]
 
 <Cards>
+  <Card title="Navegar com o Fuse Router" href="./router/index.mdx">
+    Transforme os arquivos de lib/app em telas com URLs tipadas e pilhas por aba.
+  </Card>
+  <Card title="Criar rotas nativas" href="./router/native.mdx">
+    Abra a mesma rota em SwiftUI, Compose ou Flutter e receba o resultado em Dart.
+  </Card>
   <Card title="Configurar as duas plataformas" href="./configuration/index.mdx">
     IDs, nomes, ícones, telas de abertura, permissões, deep links e opções de build em um arquivo.
   </Card>
@@ -49,7 +55,10 @@ Se você conhece o Expo, é a ideia do Expo Prebuild aplicada ao Flutter.
 
 | Pacote | Use para |
 | --- | --- |
-| [`fuse_cli`](https://pub.dev/packages/fuse_cli) | Rodar o Fuse. Todo app precisa dele, como dependência de desenvolvimento. |
+| [`fuse_cli`](https://pub.dev/packages/fuse_cli) | Rodar os comandos do Fuse como dependência de desenvolvimento. |
+| [`fuse_router`](./router/index.mdx) | Navegar por arquivos e usar abas e barras nativas. |
+| [`fuse_router_generator`](./router/index.mdx#generate) | Gerar `lib/routes.g.dart` e os destinos tipados. |
+| [`fuse_router_builder`](./router/index.mdx#watch) | Integrar o gerador ao `build_runner`. |
 | [`fuse_widgets`](https://pub.dev/packages/fuse_widgets) | Adicionar widgets da tela de início. |
 | [`fuse_live_activities`](https://pub.dev/packages/fuse_live_activities) | Manter um cartão com timer, ações e avisos locais. |
 | [`fuse_native`](https://pub.dev/packages/fuse_native) | Chamar Swift e Kotlin a partir do Dart. |

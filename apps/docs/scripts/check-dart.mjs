@@ -14,18 +14,19 @@ const write = (file, text) => {
 };
 const run = (command, ...args) => execFileSync(command, args, { cwd: app, stdio: 'inherit' });
 
-const names = ['fuse_cli', 'fuse_live_activities', 'fuse_native', 'fuse_plugin_sdk', 'fuse_widgets'];
+const names = ['fuse_cli', 'fuse_live_activities', 'fuse_native', 'fuse_plugin_sdk', 'fuse_router', 'fuse_router_generator', 'fuse_widgets'];
 const paths = names.map((name) => `  ${name}:\n    path: ${join(packages, name)}\n`).join('');
 write(
   'pubspec.yaml',
   `name: fuse_docs_examples
 publish_to: none
 environment:
-  sdk: ^3.7.0
+  sdk: ^3.13.0
 dependencies:
   flutter:
     sdk: flutter
-${paths}  web: any
+${paths}  material_ui: ^1.0.0
+  web: any
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -45,7 +46,8 @@ for (const page of pages) {
     seen.set(title, copy + 1);
     const section = page.includes('/') ? page.split('/')[0] : 'start';
     const folder = copy ? `${section}-${copy}` : section;
-    const file = `lib/${folder.replace(/-/g, '_')}/${title.replace(/^lib\//, '')}`;
+    // The route generator discovers files under lib/app and writes lib/routes.g.dart.
+    const file = section === 'router' ? title : `lib/${folder.replace(/-/g, '_')}/${title.replace(/^lib\//, '')}`;
     write(file, source);
     if (lang === 'dart') count++;
     // Fuse asks for native code, which a page about contracts does not show.
