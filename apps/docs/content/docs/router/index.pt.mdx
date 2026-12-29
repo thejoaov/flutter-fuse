@@ -9,16 +9,14 @@ Crie `lib/app/profile/[id].dart` e abra `/profile/0042`. O Fuse Router monta o w
 
 Use Flutter 3.47 ou posterior e Dart 3.13 ou posterior. Você pode manter os projetos Android e iOS atuais. Telas Dart funcionam sem prebuild e sem `fuse_native`.
 
-Para usar esta [cópia local](../versions.mdx#use-a-local-checkout), deixe o app ao lado do repositório `flutter-fuse`. Acrescente estas entradas ao `pubspec.yaml` do app. O exemplo usa os widgets Material do `material_ui`.
+Acrescente estas entradas ao `pubspec.yaml` do app. O exemplo usa os widgets Material do `material_ui`.
 
 ```yaml title="pubspec.yaml"
 dependencies:
-  fuse_router:
-    path: ../flutter-fuse/packages/fuse_router
+  fuse_router: ^0.2.0
   material_ui: ^1.0.0
 dev_dependencies:
-  fuse_router_generator:
-    path: ../flutter-fuse/packages/fuse_router_generator
+  fuse_router_generator: ^0.2.0
 ```
 
 ## Crie duas telas [#screens]
@@ -105,7 +103,7 @@ Rode `flutter run` e toque em **Open profile**. Em `/profile/0042?tab=posts` a t
 
 ## Mantenha as rotas em dia [#watch]
 
-Rode `dart run fuse_router_generator --watch` enquanto edita as telas. Com a [CLI do Fuse](../commands.mdx#routes), `dart run fuse_cli routes --watch` faz o mesmo. Se o app já usa `build_runner`, adicione `fuse_router_builder` e `build_runner` às dependências de desenvolvimento e use `dart run build_runner watch`. Na cópia local, aponte `fuse_router_generator` para o caminho local em `dependency_overrides`. Use um watcher por vez.
+Rode `dart run fuse_router_generator --watch` enquanto edita as telas. Com a [CLI do Fuse](../commands.mdx#routes), `dart run fuse_cli routes --watch` faz o mesmo. Se o app já usa `build_runner`, adicione `fuse_router_builder` e `build_runner` às dependências de desenvolvimento e use `dart run build_runner watch`. Use um watcher por vez.
 
 <Cards>
   <Card title="Navegação e layouts" href="./navigation.mdx">Leia parâmetros, organize abas e devolva resultados.</Card>

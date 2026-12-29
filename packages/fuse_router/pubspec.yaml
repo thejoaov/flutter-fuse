@@ -2,6 +2,8 @@ name: fuse_router
 description: File-based Flutter navigation with typed URLs, independent stacks, protected routes and native tabs and toolbars.
 version: 0.2.0
 repository: https://github.com/thejoaov/flutter-fuse
+issue_tracker: https://github.com/thejoaov/flutter-fuse/issues
+documentation: https://thejoaov.github.io/flutter-fuse/en/docs/router/
 environment:
   sdk: ^3.13.0
   flutter: '>=3.47.0'

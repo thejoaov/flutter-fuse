@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.2
 
 - Support recoverable platform view creation failures through `NativeViewHost.onError`. The router uses this to retry the same screen.
 

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.2
 
 - Isolate Kotlin routes and components without an explicit package so private class and object names can repeat. Import shared components and use the router generator's package for inline contracts.
 

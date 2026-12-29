@@ -4,7 +4,11 @@ Build Flutter navigation from files under `lib/app/`. Fuse Router owns route mat
 
 ## Start with an app
 
-See the [example](../../examples/router) for local path dependencies. Use Flutter 3.47 or newer with Dart 3.13 or newer. Add `fuse_router` to dependencies and `fuse_router_generator` to dev dependencies.
+Use Flutter 3.47 or newer with Dart 3.13 or newer. See the [getting started guide](https://thejoaov.github.io/flutter-fuse/en/docs/router/) and the [example](https://github.com/thejoaov/flutter-fuse/tree/main/examples/router).
+
+```sh
+flutter pub add fuse_router dev:fuse_router_generator
+```
 
 Create `lib/app/index.dart` and `lib/app/profile/[id].dart`. Each file should declare one public widget with an unnamed constructor. If several widgets are public, mark the page with `@fuse.Route()`. A screen can read its parameters from the constructor, the context or both.
 
@@ -30,7 +34,7 @@ class Profile extends StatelessWidget {
 }
 ```
 
-Generate `lib/routes.g.dart` with `dart run fuse_router_generator`. Add `--watch` to watch for changes. The [Fuse CLI](../fuse_cli) also provides `dart run fuse_cli routes --watch` and runs the generator during `run:android`, `run:ios`, `build` and `generate`. Projects using `build_runner` can use the [builder](../fuse_router_builder) instead. Generation works without prebuild.
+Generate `lib/routes.g.dart` with `dart run fuse_router_generator`. Add `--watch` to watch for changes. The [Fuse CLI](https://pub.dev/packages/fuse_cli) also provides `dart run fuse_cli routes --watch` and runs the generator during `run:android`, `run:ios`, `build` and `generate`. Projects using `build_runner` can use the [builder](https://pub.dev/packages/fuse_router_builder) instead. Generation works without prebuild.
 
 In `lib/main.dart`, pass the generated configuration to the app.
 
@@ -98,9 +102,9 @@ Use Flutter's `PopScope` to protect drafts. Use `fuse.useFocusEffect(context, ca
 
 ## SwiftUI and Compose screens
 
-Add `fuse_native` and add `fuse_cli` to dev dependencies. In an existing Flutter project run `dart run fuse_cli native setup` to preview changes, then repeat with `--apply`. Fuse prebuild installs the hooks automatically. Keep layouts in Dart. Place a SwiftUI view in `lib/app/search.swift` and a composable in `lib/app/search.kt`. Both implement `/search`. An optional `search.dart` handles platforms without a native implementation. A platform with no implementation omits this route. Check availability with `router.canOpen(Routes.search())`. Guards are evaluated on navigation.
+Use `fuse_native: ^0.2.2` in dependencies and `fuse_cli: ^0.2.2` in dev dependencies. In an existing Flutter project run `dart run fuse_cli native setup` to preview changes, then repeat with `--apply`. Fuse prebuild installs the hooks automatically. Keep layouts in Dart. Place a SwiftUI view in `lib/app/search.swift` and a composable in `lib/app/search.kt`. Both implement `/search`. An optional `search.dart` handles platforms without a native implementation. A platform with no implementation omits this route. Check availability with `router.canOpen(Routes.search())`. Guards are evaluated on navigation.
 
-See the [runnable example](../../examples/native_routes) for query injection, typed results, focus and exit confirmation. During a pending access check, the router removes the native surface and its command channel. Reauthorization mounts a new surface. Persist unsaved data in the app if it must survive that step.
+See the [runnable example](https://github.com/thejoaov/flutter-fuse/tree/main/examples/native_routes) for query injection, typed results, focus and exit confirmation. During a pending access check, the router removes the native surface and its command channel. Reauthorization mounts a new surface. Persist unsaved data in the app if it must survive that step.
 
 ## Sessions and links
 
@@ -113,6 +117,6 @@ account.update(fuse.Access.allowed, sessionKey: 'account-42');
 
 Use the expanded file path or group prefix in a guard, without a leading slash or extension. A guard begins pending. A pending destination waits for authorization. Rechecking an authorized page hides it while retaining its state. Denial and identity changes clear protected history across tabs, including blocked pages. Choose a stable, non-secret identity string. The router saves paths, parameters and identity markers in restoration and browser state. Enforce authorization in the data service too.
 
-Configure URL schemes and associated domains in the host projects or through [Fuse configuration](../../apps/docs/content/docs/configuration/index.mdx). Domain association files belong on your site. For path URLs on web, call `usePathUrlStrategy()` before starting the app and serve the Flutter entry document for application paths. The example includes the Flutter web setup.
+Configure URL schemes and associated domains in the host projects or through [Fuse configuration](https://thejoaov.github.io/flutter-fuse/en/docs/configuration/). Domain association files belong on your site. For path URLs on web, call `usePathUrlStrategy()` before starting the app and serve the Flutter entry document for application paths. The example includes the Flutter web setup.
 
-See the [v1 specification](../../docs/router-spec.md) for the detailed contract and [validation notes](../../docs/router-validation.md) for the tests.
+See the [v1 specification](https://github.com/thejoaov/flutter-fuse/blob/main/docs/router-spec.md) for the detailed contract and [validation notes](https://github.com/thejoaov/flutter-fuse/blob/main/docs/router-validation.md) for the tests.
