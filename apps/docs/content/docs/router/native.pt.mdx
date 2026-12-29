@@ -7,18 +7,13 @@ Use `/cities` para escolher uma cidade. A tela usa SwiftUI no iOS, Compose no An
 
 ## Prepare o app [#setup]
 
-Parta do [app com duas telas](./index.mdx). Adicione estes pacotes da mesma cópia local. Mantenha `fuse_router_generator` nas dependências de desenvolvimento mesmo que use `build_runner`.
+Parta do [app com duas telas](./index.mdx). Acrescente estas dependências ao `pubspec.yaml`. Mantenha `fuse_router_generator` nas dependências de desenvolvimento mesmo que use `build_runner`.
 
 ```yaml title="pubspec.yaml"
 dependencies:
-  fuse_native:
-    path: ../flutter-fuse/packages/fuse_native
+  fuse_native: ^0.2.2
 dev_dependencies:
-  fuse_cli:
-    path: ../flutter-fuse/packages/fuse_cli
-dependency_overrides:
-  fuse_plugin_sdk:
-    path: ../flutter-fuse/packages/fuse_plugin_sdk
+  fuse_cli: ^0.2.2
 ```
 
 Rode `flutter pub get`. Escolha o fluxo que corresponde ao seu projeto.

@@ -50,7 +50,7 @@ class Battery(private val context: Context) : BatterySpec {
 }
 ```
 
-For a project managed by Fuse, run `dart run fuse_cli prebuild`. For an existing Flutter project, preview the edits with `dart run fuse_cli native setup`, then install them with `dart run fuse_cli native setup --apply`. Both workflows synchronize contracts, native sources and [optional file-based screens](../../examples/native_routes) before the mobile build. Keep `fuse_cli` in dev dependencies.
+For a project managed by Fuse, run `dart run fuse_cli prebuild`. For an existing Flutter project, preview the edits with `dart run fuse_cli native setup`, then install them with `dart run fuse_cli native setup --apply`. Both workflows synchronize contracts, native sources and [optional file-based screens](https://github.com/thejoaov/flutter-fuse/tree/main/examples/native_routes) before the mobile build. Keep `fuse_cli` in dev dependencies.
 
 Call the generated module from Dart.
 
@@ -64,8 +64,8 @@ Use `@NativeView()` to turn a SwiftUI view and a composable into one Flutter wid
 
 See the documentation for [views](https://thejoaov.github.io/flutter-fuse/en/docs/native-modules/views/), [supported types](https://thejoaov.github.io/flutter-fuse/en/docs/native-modules/types/) and [local modules](https://thejoaov.github.io/flutter-fuse/en/docs/native-modules/local-modules/), or the [complete example](https://github.com/thejoaov/flutter-fuse/tree/main/examples/native_modules).
 
-This package needs an app that generates its native projects with Fuse. It requires Flutter 3.29 and iOS 13 or later. Views need Kotlin 2.0 or later.
+This package requires Flutter 3.29 and iOS 13 or later. Views need Kotlin 2.0 or later.
 
 ## Versions
 
-Use the same minor version of every Fuse package. For example, any 0.2.x of `fuse_native` works with any 0.2.x of `fuse_cli`.
+Use the same minor version of every Fuse package. Manual setup and native routes need `fuse_cli` and `fuse_native` 0.2.2 or later.

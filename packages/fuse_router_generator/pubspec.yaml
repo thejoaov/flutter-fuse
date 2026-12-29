@@ -2,11 +2,13 @@ name: fuse_router_generator
 description: Generate a Fuse Router manifest, page constructors and typed URL helpers from Flutter source files.
 version: 0.2.0
 repository: https://github.com/thejoaov/flutter-fuse
+issue_tracker: https://github.com/thejoaov/flutter-fuse/issues
+documentation: https://thejoaov.github.io/flutter-fuse/en/docs/router/
 environment:
   sdk: ^3.13.0
 resolution: workspace
 dependencies:
-  analyzer: '>=14.3.0 <15.0.0'
+  analyzer: '>=13.3.0 <15.0.0'
   crypto: ^3.0.3
   path: ^1.9.0
   yaml: ^3.1.3

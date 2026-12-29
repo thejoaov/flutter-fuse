@@ -7,18 +7,13 @@ Use `/cities` to choose a city. The iOS screen uses SwiftUI, Android uses Compos
 
 ## Prepare the app [#setup]
 
-Start with the [two-screen app](./index.mdx). Add these packages from the same checkout. Keep `fuse_router_generator` in development dependencies even if you use `build_runner`.
+Start with the [two-screen app](./index.mdx). Add these dependencies to your `pubspec.yaml`. Keep `fuse_router_generator` in development dependencies even if you use `build_runner`.
 
 ```yaml title="pubspec.yaml"
 dependencies:
-  fuse_native:
-    path: ../flutter-fuse/packages/fuse_native
+  fuse_native: ^0.2.2
 dev_dependencies:
-  fuse_cli:
-    path: ../flutter-fuse/packages/fuse_cli
-dependency_overrides:
-  fuse_plugin_sdk:
-    path: ../flutter-fuse/packages/fuse_plugin_sdk
+  fuse_cli: ^0.2.2
 ```
 
 Run `flutter pub get`. Choose the setup that matches your project.

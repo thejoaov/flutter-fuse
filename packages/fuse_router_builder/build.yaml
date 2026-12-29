@@ -1,6 +1,6 @@
 builders:
   fuse_router:
-    import: "package:fuse_router_builder/builder.dart"
+    import: "package:fuse_router_builder/fuse_router_builder.dart"
     builder_factories: ["routesBuilder"]
     build_extensions:
       "$lib$": ["routes.g.dart"]

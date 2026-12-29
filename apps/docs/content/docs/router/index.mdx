@@ -9,16 +9,14 @@ Create `lib/app/profile/[id].dart` and open `/profile/0042`. Fuse Router builds 
 
 Use Flutter 3.47 or later and Dart 3.13 or later. You can keep your existing Android and iOS projects. Dart screens work without prebuild or `fuse_native`.
 
-For this [local checkout](../versions.mdx#use-a-local-checkout), keep the app next to the `flutter-fuse` repository. Merge these entries into the app's `pubspec.yaml`. The example uses the Material widgets from `material_ui`.
+Merge these entries into the app's `pubspec.yaml`. The example uses the Material widgets from `material_ui`.
 
 ```yaml title="pubspec.yaml"
 dependencies:
-  fuse_router:
-    path: ../flutter-fuse/packages/fuse_router
+  fuse_router: ^0.2.0
   material_ui: ^1.0.0
 dev_dependencies:
-  fuse_router_generator:
-    path: ../flutter-fuse/packages/fuse_router_generator
+  fuse_router_generator: ^0.2.0
 ```
 
 ## Create two screens [#screens]
@@ -105,7 +103,7 @@ Run `flutter run` and tap **Open profile**. At `/profile/0042?tab=posts` the scr
 
 ## Keep the manifest current [#watch]
 
-Run `dart run fuse_router_generator --watch` while editing screens. With the [Fuse CLI](../commands.mdx#routes), `dart run fuse_cli routes --watch` does the same. If your app already uses `build_runner`, add `fuse_router_builder` and `build_runner` to development dependencies and use `dart run build_runner watch`. For a local checkout, override `fuse_router_generator` with its local path. Run one watcher at a time.
+Run `dart run fuse_router_generator --watch` while editing screens. With the [Fuse CLI](../commands.mdx#routes), `dart run fuse_cli routes --watch` does the same. If your app already uses `build_runner`, add `fuse_router_builder` and `build_runner` to development dependencies and use `dart run build_runner watch`. Run one watcher at a time.
 
 <Cards>
   <Card title="Navigation and layouts" href="./navigation.mdx">Read parameters, organize tabs and return results.</Card>
