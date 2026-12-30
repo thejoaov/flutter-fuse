@@ -108,12 +108,19 @@ void main() {
     File(native).parent.createSync(recursive: true);
     File('${bin.path}/fuse-test').copySync(native);
 
+    // Compiled once, because the command runs many times.
+    final cli = '${fixture.path}/fuse_cli.dill';
+    final compiled = await Process.run(Platform.resolvedExecutable, [
+      ...['compile', 'kernel', '--packages=${packageConfig.toFilePath()}'],
+      ...['-o', cli, executable],
+    ]);
+    expect(compiled.exitCode, 0, reason: '${compiled.stderr}');
+
     // Python gives the command a terminal that receives the answer.
     Future<(String, int)> run({String? answer}) async {
       final command = [
         Platform.resolvedExecutable,
-        '--packages=${packageConfig.toFilePath()}',
-        executable,
+        cli,
         ...['test', app.path, '-t', 'a || b', '-t', 'c', '-x', 'slow'],
         '--run-skipped',
       ];
