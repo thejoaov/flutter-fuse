@@ -12,6 +12,15 @@ thread_local! {
     static PID: Cell<u32> = const { Cell::new(0) };
 }
 
+/// Files and folders that fuse_test.yaml leaves to the official engine.
+pub static LISTED: std::sync::OnceLock<Vec<PathBuf>> = std::sync::OnceLock::new();
+
+/// Whether this file starts on the official engine.
+pub fn official(path: &str) -> Result<bool> {
+    let listed = LISTED.get().into_iter().flatten();
+    let listed = listed.into_iter().any(|p| Path::new(path).starts_with(p));
+    Ok(listed || Known::new(path)?.contains())
+}
 pub fn enabled() -> bool {
     env::var("FUSE_FALLBACK").as_deref() == Ok("1")
 }
@@ -145,8 +154,7 @@ impl Run {
         path: &str,
         once: &mut dyn FnMut(Engine) -> Result<bool>,
     ) -> Result<bool> {
-        let known = Known::new(path)?;
-        if known.contains() {
+        if official(path)? {
             note!("OFFICIAL {path}");
             return self.official(index, path, once);
         }
@@ -168,7 +176,7 @@ impl Run {
         note!("FALLBACK {pid} {path}: {reason}");
         let passed = self.official(index, path, once)?;
         if passed {
-            known.add()?;
+            Known::new(path)?.add()?;
         }
         Ok(passed)
     }

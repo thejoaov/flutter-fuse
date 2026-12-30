@@ -3,7 +3,7 @@ description: Experimental native runner that makes `fuse test` faster than `flut
 version: 0.2.0
 repository: https://github.com/thejoaov/flutter-fuse
 issue_tracker: https://github.com/thejoaov/flutter-fuse/issues
-documentation: https://thejoaov.github.io/flutter-fuse/en/docs/
+documentation: https://thejoaov.github.io/flutter-fuse/en/docs/testing/
 topics:
   - flutter
   - testing

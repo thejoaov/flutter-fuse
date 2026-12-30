@@ -1,0 +1,75 @@
+---
+title: Test runner
+description: Run the tests of a Flutter package faster with fuse test.
+---
+
+`fuse test` runs the tests of a Flutter package. With the `fuse_test` package in the app, it uses a native runner that keeps compiled code between runs, so running again after an edit is much faster than with `flutter test`.
+
+<Callout type="warn">
+  `fuse_test` is experimental. To go back to `flutter test`, run `flutter pub remove fuse_test`.
+</Callout>
+
+## Run the tests
+
+[Install `fuse_cli`](./quick-start.mdx#install-fuse), then run in the package folder:
+
+```sh
+dart run fuse_cli test
+```
+
+The first time, the command offers to add `fuse_test` to `dev_dependencies` and download it. You can also add it yourself:
+
+```sh
+flutter pub add dev:fuse_test
+```
+
+If you refuse, the command runs `flutter test`. In CI, or without a terminal, it never asks. Commit the change to `pubspec.yaml` to use the runner there too.
+
+The first run of a small project takes about as long as `flutter test`. See the [command options](./commands.mdx#test) to choose tests by tag.
+
+## Configure the runner
+
+It works without a config file. To change how it runs, create `fuse_test.yaml` next to `pubspec.yaml`:
+
+```yaml title="fuse_test.yaml"
+concurrency: 4
+flutter_tester:
+  - test/goldens
+  - test/engine_test.dart
+```
+
+| Key | Effect | Default |
+| --- | --- | --- |
+| `concurrency` | How many test files run at the same time, from 1 to 15. Use less on a computer with little memory. | One for each processor, up to 15 |
+| `flutter_tester` | Files and folders that always run with the engine of Flutter. Paths start at the package folder. | None |
+
+An unknown key, or a path that does not exist, stops the command with an error. `flutter test` does not read this file.
+
+## Configure the tests
+
+Tags, timeouts, retries and skipped tests stay in [`dart_test.yaml`](https://pub.dev/packages/test#package-configuration), which works in `flutter test` too. The runner also uses `flutter_test_config.dart`.
+
+```yaml title="dart_test.yaml"
+exclude_tags: slow
+tags:
+  database:
+    timeout: 2x
+```
+
+If the runner does not know a key of that file, it says so and runs `flutter test` for the whole package.
+
+## When Flutter runs a file
+
+Each test file runs in its own process, on an engine made for tests. A file that fails there runs again with `flutter_tester`, the engine of your Flutter SDK, and only that result counts. If it passes, the runner remembers it and starts there until you edit the file.
+
+Add a file to `flutter_tester` when it should never use the other engine. Golden files are the common case, because images can differ between the two.
+
+## What it does not do
+
+Use `flutter test` to run one file or one test by name, to collect coverage, and to update golden files.
+
+`fuse_test` needs Flutter 3.47 or later, on macOS, Linux with glibc 2.31 or later, or Windows on x64. On other systems `fuse test` runs `flutter test`.
+
+## Clear the cache
+
+Compiled code is in `.dart_tool/fuse_test`. `flutter clean` deletes it, and the next run makes it again. The compiler stays open for 15 minutes after the last run, except in CI.

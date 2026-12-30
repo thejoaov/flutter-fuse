@@ -23,6 +23,20 @@ It keeps the compiler and the compiled code between runs, and starts every test 
 
 On other systems, `fuse test` runs `flutter test`.
 
+## Configure it
+
+It works without a config file. To change how it runs, create `fuse_test.yaml` next to `pubspec.yaml`:
+
+```yaml
+# How many test files run at the same time, from 1 to 15. One for each processor by default.
+concurrency: 4
+# Files and folders that always run with the engine of Flutter.
+flutter_tester:
+  - test/goldens
+```
+
+Tags, timeouts and skipped tests stay in `dart_test.yaml`. See the [documentation](https://thejoaov.github.io/flutter-fuse/en/docs/testing/).
+
 ## Build it
 
 The [Test runner workflow](https://github.com/thejoaov/flutter-fuse/blob/main/.github/workflows/test_runner.yml) builds every system on GitHub Actions. To change the runner, `tool/build.sh` builds the one of your computer into `native/`, which git ignores.

@@ -84,11 +84,7 @@ Options after `--` go to `flutter build`.
 
 ## test [#test]
 
-Runs the tests of the package. With [`fuse_test`](https://pub.dev/packages/fuse_test) in `dev_dependencies`, it uses a native runner that keeps compiled code between runs. The first run of a small project takes about as long as `flutter test`. The next ones are faster, also after an edit.
-
-If the app does not have `fuse_test`, the command offers to add it. If you refuse, or if nobody can answer, as in CI, it runs `flutter test`.
-
-> `fuse_test` is experimental. To go back to `flutter test`, run `flutter pub remove fuse_test`.
+Runs the tests of the package, with the experimental `fuse_test` runner if the app has it and with `flutter test` if not. See [Test runner](./testing.mdx) to install and configure it.
 
 ```sh
 dart run fuse_cli test --exclude-tags slow
@@ -100,9 +96,7 @@ dart run fuse_cli test --exclude-tags slow
 | `-x`, `--exclude-tags` | Leaves out the tests with these tags. |
 | `--run-skipped` | Runs skipped tests too. |
 
-With `fuse_test`, a file that fails runs again with `flutter_tester`, and only that result counts. Golden files made here can differ from the ones of Flutter, so update them with `flutter test --update-goldens`.
-
-`fuse_test` needs Flutter 3.47 or later, on macOS, Linux with glibc 2.31 or later, or Windows on x64. On other systems the command runs `flutter test`. The `.env` files are loaded in [`test` mode](./configuration/dart-config.mdx).
+The `.env` files are loaded in [`test` mode](./configuration/dart-config.mdx).
 
 ## config [#config]
 

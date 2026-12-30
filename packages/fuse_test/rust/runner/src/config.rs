@@ -447,6 +447,50 @@ pub struct Config {
     exclude: Vec<Selector>,
     fold: Option<(bool, Vec<String>)>,
 }
+/// fuse_test.yaml has what only this runner needs. The rest is in dart_test.yaml.
+#[derive(Debug, Default)]
+pub struct Own {
+    pub concurrency: Option<usize>,
+    pub flutter_tester: Vec<PathBuf>,
+}
+impl Own {
+    pub fn read(app: &Path) -> Result<Self> {
+        let path = app.join("fuse_test.yaml");
+        if !path.exists() {
+            return Ok(Self::default());
+        }
+        let mut documents = YamlLoader::load_from_str(&fs::read_to_string(path)?)?;
+        let map = match documents.pop() {
+            None | Some(Yaml::Null) => return Ok(Self::default()),
+            Some(Yaml::Hash(map)) => map,
+            _ => bail!("expected keys and values"),
+        };
+        for key in map.keys() {
+            let key = key.as_str().context("a key is not a string")?;
+            ensure!(
+                ["concurrency", "flutter_tester"].contains(&key),
+                "unknown key {key:?}. Use concurrency or flutter_tester"
+            );
+        }
+        let fields = Fields(&map);
+        let concurrency = match fields.get("concurrency") {
+            Yaml::Null => None,
+            Yaml::Integer(n @ 1..=15) => Some(*n as usize),
+            _ => bail!("concurrency must be a number from 1 to 15"),
+        };
+        let mut flutter_tester = vec![];
+        for name in fields.list("flutter_tester")? {
+            let path = app.join(&name);
+            ensure!(path.exists(), "flutter_tester: {name} does not exist");
+            // The same form as the paths of the tests, also with `./` or `..`.
+            flutter_tester.push(system::canonical(&path)?);
+        }
+        Ok(Self {
+            concurrency,
+            flutter_tester,
+        })
+    }
+}
 /// Options of `flutter test` that this runner understands.
 #[derive(Clone, Default)]
 pub struct Options {
@@ -998,6 +1042,39 @@ mod tests {
     }
 
     /// See dart_ui/probe/config_oracle.dart.
+    #[test]
+    fn reads_fuse_test_yaml() -> Result<()> {
+        let root = env::temp_dir().join(format!("fuse-own-{:032x}", rand::random::<u128>()));
+        fs::create_dir_all(root.join("test/goldens"))?;
+        let root = system::canonical(&root)?;
+        let read = |text: &str| {
+            fs::write(root.join("fuse_test.yaml"), text)?;
+            Own::read(&root)
+        };
+        let own = read("concurrency: 4\nflutter_tester:\n  - ./test/goldens\n")?;
+        assert_eq!(own.concurrency, Some(4));
+        assert_eq!(own.flutter_tester, [root.join("test").join("goldens")]);
+        for empty in ["", "# nothing\n", "concurrency:\nflutter_tester:\n"] {
+            let own = read(empty)?;
+            assert_eq!((own.concurrency, own.flutter_tester.len()), (None, 0));
+        }
+        for (wrong, why) in [
+            ("concurrency: 0", "from 1 to 15"),
+            ("concurrency: many", "from 1 to 15"),
+            ("jobs: 4", "unknown key \"jobs\""),
+            ("flutter_tester: test/goldens", "expected a list"),
+            (
+                "flutter_tester: [test/golden]",
+                "test/golden does not exist",
+            ),
+            ("- a", "expected keys"),
+        ] {
+            let error = format!("{:#}", read(wrong).unwrap_err());
+            assert!(error.contains(why), "{wrong}: {error}");
+        }
+        fs::remove_dir_all(root)?;
+        Ok(())
+    }
     #[test]
     #[ignore = "needs FUSE_CONFIG_ORACLE"]
     fn agrees_with_package_test() {

@@ -355,6 +355,8 @@ pub(super) fn test(args: Vec<String>) -> Result<ExitCode> {
         "no pubspec.yaml in {}",
         app.display()
     );
+    let own = config::Own::read(&app).context("fuse_test.yaml")?;
+    let _ = fallback::LISTED.set(own.flutter_tester);
     let sdk = official::resolved_sdk(&app)?;
     let work = app.join(".dart_tool").join("fuse_test");
     fs::create_dir_all(&work)?;
@@ -384,7 +386,8 @@ pub(super) fn test(args: Vec<String>) -> Result<ExitCode> {
         unsafe { env::set_var(name, value) };
     }
     unsafe { env::set_var("FUSE_TRAIN_FLAGS", format!("{gc} --background_compilation")) };
-    let jobs = thread::available_parallelism().map_or(2, |n| n.get().min(15));
+    let processors = || thread::available_parallelism().map_or(2, |n| n.get().min(15));
+    let jobs = own.concurrency.unwrap_or_else(processors);
     run([vec![jobs.to_string()], args].concat(), true)
 }
 

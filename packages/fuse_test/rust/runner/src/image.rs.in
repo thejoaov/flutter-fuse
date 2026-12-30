@@ -144,10 +144,12 @@ fn training_set(
         .iter()
         .map(|path| source::reach(graph, path, "imports"))
         .collect::<Result<Vec<_>>>()?;
+    // One that starts on the official engine makes no image.
+    let usable = |i: usize| Ok::<_, anyhow::Error>(!broken.contains_key(&i) && !fallback::official(&paths[i])?);
     // Training shares one process, so leave out suites that need their own.
     let mut eligible = Vec::new();
     for (i, path) in paths.iter().enumerate() {
-        if !broken.contains_key(&i)
+        if usable(i)?
             && (spec == "all" || super::standalone::risks(graph, path)?.is_empty())
         {
             eligible.push(i);
@@ -155,7 +157,12 @@ fn training_set(
     }
     if eligible.is_empty() {
         // The first suite has the process to itself. See `Training::run`.
-        eligible.extend((0..paths.len()).find(|i| !broken.contains_key(i)));
+        for i in 0..paths.len() {
+            if usable(i)? {
+                eligible.push(i);
+                break;
+            }
+        }
     }
     note!("ELIGIBLE {}", eligible.len());
     let mut covered: HashSet<&str> = HashSet::new();
