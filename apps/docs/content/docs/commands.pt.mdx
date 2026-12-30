@@ -14,6 +14,7 @@ Rode os comandos na pasta do app com `dart run fuse_cli`. Se você instalar a CL
 | [`generate`](#generate) | Atualiza rotas e módulos nativos. |
 | [`run:android`, `run:ios`](#run) | Roda o app. |
 | [`build`](#build) | Compila o app. |
+| [`test`](#test) | Roda os testes. |
 | [`config`](#config) | Mostra a configuração final. |
 | [`doctor`](#doctor) | Confere as ferramentas e o app. |
 
@@ -80,6 +81,28 @@ dart run fuse_cli build apk -- --debug
 ```
 
 As opções depois de `--` vão para o `flutter build`.
+
+## test [#test]
+
+Roda os testes do pacote. Com o [`fuse_test`](https://pub.dev/packages/fuse_test) em `dev_dependencies`, usa um runner nativo que guarda o código compilado entre as execuções. A primeira execução de um projeto pequeno leva mais ou menos o tempo do `flutter test`. As próximas são mais rápidas, inclusive depois de uma edição.
+
+Se o app não tem o `fuse_test`, o comando oferece adicioná-lo. Se você recusar, ou se ninguém puder responder, como em CI, ele roda o `flutter test`.
+
+> O `fuse_test` é experimental. Para voltar ao `flutter test`, rode `flutter pub remove fuse_test`.
+
+```sh
+dart run fuse_cli test --exclude-tags slow
+```
+
+| Opção | Efeito |
+| --- | --- |
+| `-t`, `--tags` | Roda só os testes com essas tags. |
+| `-x`, `--exclude-tags` | Deixa de fora os testes com essas tags. |
+| `--run-skipped` | Roda também os testes pulados. |
+
+Com o `fuse_test`, um arquivo que falha roda de novo no `flutter_tester`, e só esse resultado vale. Imagens golden feitas aqui podem ser diferentes das do Flutter, então atualize com `flutter test --update-goldens`.
+
+O `fuse_test` precisa do Flutter 3.47 ou mais novo, no macOS, no Linux com glibc 2.31 ou mais nova, ou no Windows x64. Em outros sistemas o comando roda o `flutter test`. Os arquivos `.env` são carregados no [modo `test`](./configuration/dart-config.mdx).
 
 ## config [#config]
 

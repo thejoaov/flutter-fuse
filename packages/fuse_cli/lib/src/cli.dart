@@ -107,6 +107,21 @@ Future<int> runCli(List<String> args) async {
       ..addOption('device', abbr: 'd', help: 'Select a Flutter device by ID.');
   }
   parser.addCommand('build').addFlag('help', abbr: 'h', negatable: false);
+  parser.addCommand('test')
+    ..addFlag('help', abbr: 'h', negatable: false, help: 'Show command help.')
+    ..addMultiOption(
+      'tags',
+      abbr: 't',
+      splitCommas: false,
+      help: 'Run only tests with these tags.',
+    )
+    ..addMultiOption(
+      'exclude-tags',
+      abbr: 'x',
+      splitCommas: false,
+      help: 'Leave out tests with these tags.',
+    )
+    ..addFlag('run-skipped', negatable: false, help: 'Run skipped tests too.');
   final separator = args.indexOf('--');
   final forwards =
       args.firstOrNull == 'build' ||
@@ -201,6 +216,14 @@ Future<int> runCli(List<String> args) async {
     if (command.name == 'init') {
       await _init(root, importNative: command.flag('import'));
       return 0;
+    }
+    // Checking Flutter and loading the app's Fuse take longer than small suites.
+    if (command.name == 'test') {
+      return await runTests(root, [
+        for (final name in ['tags', 'exclude-tags'])
+          for (final tags in command.multiOption(name)) '--$name=$tags',
+        if (command.flag('run-skipped')) '--run-skipped',
+      ]);
     }
     final toolchain = await _checkFlutter(root);
     final delegated = await delegateToApp(root, args, dart: toolchain.dart);
@@ -335,6 +358,7 @@ Usage: fuse <command> [options]
   run:android  Run Android with Flutter after generating a missing project.
   run:ios      Run iOS with Flutter after generating a missing project.
   build        Build an APK, app bundle, iOS app or IPA with Flutter.
+  test         Run the tests of a Flutter package.
 
 Run fuse <command> --help for command options.
 
@@ -349,6 +373,7 @@ String _commandUsage(ArgParser parser, String name) {
     'config' => 'Inspect the resolved app configuration.',
     'init' => 'Create the initial Fuse configuration.',
     'build' => 'Build a Flutter app, generating a missing native project.',
+    'test' => 'Run the tests of a Flutter package.',
     'run:android' || 'run:ios' => 'Run the Flutter app on a platform device.',
     _ => 'Check the app and Flutter toolchain.',
   };

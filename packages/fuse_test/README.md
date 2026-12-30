@@ -1,0 +1,30 @@
+<p>
+  <img alt="Fuse" src="https://raw.githubusercontent.com/thejoaov/flutter-fuse/main/assets/icon.png" width="64" height="64">
+</p>
+
+# Fuse Test
+
+An experimental native runner for the tests of a Flutter package. With it in the app, [`fuse test`](https://pub.dev/packages/fuse_cli) is faster than `flutter test`.
+
+```sh
+flutter pub add dev:fuse_test
+dart run fuse_cli test
+```
+
+If the app does not have this package, `fuse test` offers to add it. To go back to `flutter test`, remove it.
+
+It keeps the compiler and the compiled code between runs, and starts every test file in a process of its own. A file that fails runs again with the engine of your Flutter SDK, and only that result counts. It needs Flutter 3.47 or later.
+
+| System | Processor |
+| --- | --- |
+| macOS | ARM64, x64 |
+| Linux with glibc 2.31 or later | ARM64, x64 |
+| Windows | x64 |
+
+On other systems, `fuse test` runs `flutter test`.
+
+## Build it
+
+The [Test runner workflow](https://github.com/thejoaov/flutter-fuse/blob/main/.github/workflows/test_runner.yml) builds every system on GitHub Actions. To change the runner, `tool/build.sh` builds the one of your computer into `native/`, which git ignores.
+
+`tool/edits.py` edits a small app in 28 ways and checks the result of the runner after each one.

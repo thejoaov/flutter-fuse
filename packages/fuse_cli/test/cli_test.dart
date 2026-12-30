@@ -1,3 +1,4 @@
+import 'dart:ffi' show Abi;
 import 'dart:io';
 import 'dart:isolate';
 
@@ -82,4 +83,97 @@ void main() {
     },
     skip: Platform.isWindows,
   );
+
+  test('test uses the fuse_test of the app, or offers to add it', () async {
+    File('${app.path}/.env').writeAsStringSync('FROM_DOTENV=dotenv\n');
+    File('${app.path}/.env.local').writeAsStringSync('FROM_DOTENV=local\n');
+    final pubspec = File('${app.path}/pubspec.yaml');
+    final config = File('${app.path}/.dart_tool/package_config.json')
+      ..createSync(recursive: true);
+    const without = '{"configVersion": 2, "packages": []}';
+    const withRunner =
+        '{"configVersion": 2, "packages": [{"name": "fuse_test", '
+        '"rootUri": "../../runner", "packageUri": "lib/"}]}';
+    const report =
+        'printf "%s\\n" "\${0##*/}" "\$PWD" "\$FROM_DOTENV" "\${PATH%%:*}" "\$@"; '
+        'exit 7';
+    await script('fuse-test', report);
+    await script(
+      'flutter',
+      'if [ "\$1" = pub ]; then echo "\$@"; '
+          "echo '$withRunner' > .dart_tool/package_config.json; exit; fi\n"
+          '$report',
+    );
+    final native = '${fixture.path}/runner/native/${Abi.current()}/fuse-test';
+    File(native).parent.createSync(recursive: true);
+    File('${bin.path}/fuse-test').copySync(native);
+
+    // Python gives the command a terminal that receives the answer.
+    Future<(String, int)> run({String? answer}) async {
+      final command = [
+        Platform.resolvedExecutable,
+        '--packages=${packageConfig.toFilePath()}',
+        executable,
+        ...['test', app.path, '-t', 'a || b', '-t', 'c', '-x', 'slow'],
+        '--run-skipped',
+      ];
+      const terminal =
+          'import os, pty, sys; '
+          'sys.exit(os.waitstatus_to_exitcode(pty.spawn(sys.argv[1:])))';
+      final child = await Process.start(
+        answer == null ? command.first : 'python3',
+        answer == null ? command.sublist(1) : ['-c', terminal, ...command],
+        // Fuse does not ask in CI.
+        environment: {'CI': '', 'FUSE_FLUTTER': '${bin.path}/flutter'},
+      );
+      if (answer != null) child.stdin.writeln(answer);
+      final output = await Future.wait([
+        child.stdout.transform(systemEncoding.decoder).join(),
+        child.stderr.transform(systemEncoding.decoder).join(),
+      ]);
+      await child.stdin.close();
+      return (output.join().replaceAll('\r', ''), await child.exitCode);
+    }
+
+    String tested(String program) => [
+      program,
+      app.resolveSymbolicLinksSync(),
+      'dotenv',
+      bin.path,
+      ...['test', '--tags=a || b', '--tags=c', '--exclude-tags=slow'],
+      '--run-skipped\n',
+    ].join('\n');
+
+    config.writeAsStringSync(without);
+    var (output, code) = await run();
+    expect(output, startsWith(tested('flutter')));
+    expect(output, contains('flutter pub add dev:fuse_test'));
+    expect(code, 7);
+
+    (output, code) = await run(answer: 'n');
+    expect(output, contains('[Y/n]'));
+    expect(output, endsWith(tested('flutter')));
+    expect(config.readAsStringSync(), without);
+    expect(code, 7);
+
+    (output, code) = await run(answer: '');
+    expect(output, contains('pub add dev:fuse_test\n'));
+    expect(output, contains('experimental.\n'));
+    expect(output, endsWith(tested('fuse-test')));
+    expect(code, 7);
+
+    (output, code) = await run();
+    expect(output, startsWith(tested('fuse-test')));
+    expect(output, isNot(contains('pub ')));
+
+    pubspec.writeAsStringSync('dev_dependencies: {fuse_test: any}\n');
+    config.writeAsStringSync(without);
+    (output, code) = await run();
+    expect(output, startsWith('pub get\n${tested('fuse-test')}'));
+
+    File(native).deleteSync();
+    (output, code) = await run();
+    expect(output, startsWith(tested('flutter')));
+    expect(output, contains('no program for'));
+  }, skip: Platform.isWindows);
 }

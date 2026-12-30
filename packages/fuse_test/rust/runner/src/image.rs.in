@@ -1,0 +1,376 @@
+// Single writer in a trusted, private cache. Verify both blobs before launch.
+fn part(name: &str) -> Result<PathBuf> {
+    Ok(cache(&PathBuf::from(env::var("W")?).join("lab")).join(name))
+}
+
+/// What a process of its own starts from: only kernels, an image of the framework,
+/// which any edit keeps, or an image that also holds the project.
+pub(super) const KERNEL: u8 = 0;
+pub(super) const FRAMEWORK: u8 = 1;
+pub(super) const PROJECT: u8 = 2;
+pub(super) fn folder(level: u8, name: &str) -> Result<PathBuf> {
+    Ok(part(if level == PROJECT { name } else { "framework" })?.join("appjit"))
+}
+
+/// An image, usable while everything that shaped it is the same.
+pub(super) struct Saved {
+    folder: PathBuf,
+    inputs: Vec<u8>,
+}
+impl Saved {
+    /// Removes an image that no longer fits, before someone starts from it.
+    fn open(level: u8, name: &str, more: &str) -> Result<(Self, bool)> {
+        let folder = folder(level, name)?;
+        fs::create_dir_all(&folder)?;
+        let programs = [env::var("FUSE_UI_LIB")?.into(), system::dart(&system::sdk()?, "dartvm")];
+        let mut inputs = stamps(&programs)?;
+        inputs.extend(Entry::identity(&part("framework")?)?.bytes());
+        inputs.extend(format!("{:?} {more}\n", env::var("FUSE_JIT_MODE")).bytes());
+        inputs.extend(system::cpu_features().bytes());
+        inputs.extend(env::var("FUSE_NO_SAMPLING").unwrap_or_default().bytes());
+        let saved = Self { folder, inputs };
+        let old = fs::read(saved.folder.join("stamp"));
+        let hit = old.is_ok_and(|old| saved.stamp().is_ok_and(|new| old == new));
+        if !hit {
+            saved.discard()?;
+        }
+        note!("APPJIT {name} {}", if hit { "hit" } else { "miss" });
+        Ok((saved, hit))
+    }
+    fn discard(&self) -> Result<()> {
+        for name in ["stamp", "data", "code"] {
+            if self.folder.join(name).exists() {
+                fs::remove_file(self.folder.join(name))?;
+            }
+        }
+        Ok(())
+    }
+    fn stamp(&self) -> Result<Vec<u8>> {
+        let mut out = self.inputs.clone();
+        out.extend(stamps(&["data", "code"].map(|n| self.folder.join(n)))?);
+        Ok(out)
+    }
+    fn finish(&self) -> Result<()> {
+        Ok(fs::write(self.folder.join("stamp"), self.stamp()?)?)
+    }
+}
+/// Place of each suite in the program, and a digest of the project code it reaches.
+type Suites = std::collections::BTreeMap<String, (usize, String)>;
+
+/// Also what else shaped the program, which all of them share.
+fn suites(
+    inputs: &str,
+    program: &Path,
+    own: &str,
+    paths: &[String],
+    graph: &Value,
+    broken: &std::collections::BTreeMap<usize, String>,
+) -> Result<(Suites, String)> {
+    let mut rest = String::new();
+    let mut files = std::collections::HashMap::new();
+    for line in inputs.lines() {
+        let (hash, file) = line.split_once("  ").context("input")?;
+        if graph.get(file).is_some() {
+            files.insert(file, hash);
+        } else if Path::new(file) != program {
+            rest += line;
+            // The graph does not follow local packages. One that imports the project back
+            // hides which suites a file reaches, so any edit then counts for all of them.
+            if file.ends_with(".dart") && fs::read_to_string(file)?.contains(own) {
+                rest += inputs;
+            }
+        }
+    }
+    let mut out = Suites::new();
+    for (i, path) in paths.iter().enumerate().filter(|(i, _)| !broken.contains_key(i)) {
+        // The imports name the flutter_test_config.dart that runs the suite as well.
+        let mut digest = blake3::Hasher::new();
+        digest.update(graph[path]["imports"].to_string().as_bytes());
+        for file in source::reach(graph, path, "imports")?.into_iter().collect::<BTreeSet<_>>() {
+            // The compiler did not read the other choices of a conditional import.
+            digest.update(file.as_bytes());
+            digest.update(files.get(file).copied().unwrap_or("unused").as_bytes());
+        }
+        out.insert(path.clone(), (i, digest.finalize().to_string()));
+    }
+    Ok((out, rest))
+}
+
+fn train_flags() -> String {
+    tuning::flags("FUSE_TRAIN_FLAGS")
+        .or_else(|| tuning::flags("FUSE_DART_FLAGS"))
+        .unwrap_or_default()
+}
+
+/// Makes the image of the framework. It runs no suite. See framework.dart.in.
+pub(super) fn exercise(saved: &Saved) -> Result<()> {
+    let start = Instant::now();
+    let log = PathBuf::from(env::var("W")?).join("lab/exercise.log");
+    let out = File::create(&log)?;
+    let image = Image { level: FRAMEWORK, save: true };
+    let mut cmd = Worker::command(true, "framework", false, image)?;
+    cmd.stdin(Stdio::null()).stdout(out.try_clone()?).stderr(out);
+    let mut child = Worker(cmd.spawn()?, None);
+    let status = loop {
+        if let Some(status) = child.0.try_wait()? {
+            break status;
+        }
+        ensure!(start.elapsed() < Duration::from_secs(120), "the exercise did not end");
+        thread::sleep(Duration::from_millis(5));
+    };
+    let text = fs::read_to_string(log)?;
+    ensure!(status.success() && text.contains("FUSE_SAVED "), "exercise: {status}\n{text}");
+    saved.finish()?;
+    note!("APPJIT framework saved {:.4}", start.elapsed().as_secs_f64());
+    Ok(())
+}
+
+/// Suites that exercise the training process. This choice affects speed only:
+/// every suite still runs later in its own process.
+fn training_set(
+    paths: &[String],
+    graph: &Value,
+    broken: &std::collections::BTreeMap<usize, String>,
+) -> Result<Vec<usize>> {
+    let spec = env::var("FUSE_TRAIN_FILES").unwrap_or_else(|_| "12".into());
+    if let Some(list) = spec.strip_prefix('=') {
+        return Ok(list.split(',').map(str::parse).collect::<Result<_, _>>()?);
+    }
+    let count = if spec == "all" { paths.len() } else { spec.parse()? };
+    // An image that takes longer than the suites it helps is no help.
+    let count = count.min(paths.len().div_ceil(5));
+    // Greedy cover of project libraries reached by each suite.
+    let reach = paths
+        .iter()
+        .map(|path| source::reach(graph, path, "imports"))
+        .collect::<Result<Vec<_>>>()?;
+    // Training shares one process, so leave out suites that need their own.
+    let mut eligible = Vec::new();
+    for (i, path) in paths.iter().enumerate() {
+        if !broken.contains_key(&i)
+            && (spec == "all" || super::standalone::risks(graph, path)?.is_empty())
+        {
+            eligible.push(i);
+        }
+    }
+    if eligible.is_empty() {
+        // The first suite has the process to itself. See `Training::run`.
+        eligible.extend((0..paths.len()).find(|i| !broken.contains_key(i)));
+    }
+    note!("ELIGIBLE {}", eligible.len());
+    let mut covered: HashSet<&str> = HashSet::new();
+    let mut chosen = Vec::new();
+    while chosen.len() < count {
+        let score = |i: usize| {
+            let new: usize = reach[i].difference(&covered).count();
+            let size = graph[&paths[i]]["size"].as_u64().unwrap_or(0);
+            // Libraries per unit of estimated cost, in integers.
+            (new as u64 * 1_000_000 / (20_000 + size), size)
+        };
+        let Some(next) = eligible
+            .iter()
+            .copied()
+            .filter(|i| !chosen.contains(i))
+            .max_by_key(|&i| score(i))
+        else {
+            break;
+        };
+        covered.extend(&reach[next]);
+        chosen.push(next);
+    }
+    Ok(chosen)
+}
+
+/// What suites can start from now, and the images worth making.
+pub(super) struct Images {
+    pub level: u8,
+    /// Suites with the same code as in the image of the project, and their place there.
+    pub old: std::collections::HashMap<usize, usize>,
+    pub framework: Option<Saved>,
+    pub training: Option<Training>,
+}
+pub(super) fn images(
+    lab: &Path,
+    paths: &[String],
+    settings: &config::Settings,
+    graph: &Value,
+    broken: &std::collections::BTreeMap<usize, String>,
+) -> Result<Images> {
+    let mut out = Images {
+        level: KERNEL,
+        old: Default::default(),
+        framework: None,
+        training: None,
+    };
+    if env::var("FUSE_APPJIT").as_deref() != Ok("1") || broken.len() == paths.len() {
+        return Ok(out);
+    }
+    ensure!(env::var("FUSE_LAYOUT").as_deref() != Ok("split"), "training needs one kernel");
+    let flags = train_flags();
+    let name = "worker";
+    let set = training_set(paths, graph, broken)?;
+    // A small project does not win back the training, which every edit would repeat.
+    let large = set.len() >= 5;
+    // There are no inputs if a source was saved while it compiled. See `Entry::keep`.
+    if let (true, Ok(inputs)) = (large, fs::read_to_string(part(name)?.join("inputs"))) {
+        let program = lab.join(format!("{name}.dart"));
+        let own = &official::PROJECT.get().context("project")?.name;
+        let (now, rest) = suites(&inputs, &program, &format!("package:{own}/"), paths, graph, broken)?;
+        let (saved, hit) = Saved::open(PROJECT, name, &format!("{flags} {rest}"))?;
+        let list = saved.folder.join("suites");
+        if hit {
+            let old: Suites = serde_json::from_slice(&fs::read(&list)?)?;
+            for (path, (i, digest)) in &now {
+                if let Some((place, _)) = old.get(path).filter(|(_, was)| was == digest) {
+                    out.old.insert(*i, *place);
+                }
+            }
+            note!("STALE {}", now.len() - out.old.len());
+            if out.old.len() == now.len() {
+                return Ok(out);
+            }
+        }
+        // One processor makes the image, and all of them run the suites that lack it.
+        // Beyond half of the suites, the next run would miss it too much.
+        let processors = thread::available_parallelism().map_or(1, |n| n.get());
+        if now.len() - out.old.len() > (set.len() * processors / 2).min(now.len() / 2) {
+            out.old.clear();
+            saved.discard()?;
+            fs::write(list, serde_json::to_vec(&now)?)?;
+            out.training = Some(Training {
+                name: name.to_owned(),
+                lab: lab.to_owned(),
+                paths: paths.to_vec(),
+                settings: settings.clone(),
+                set,
+                flags: flags.clone(),
+                saved,
+            });
+        }
+    }
+    let (saved, hit) = Saved::open(FRAMEWORK, "framework", &flags)?;
+    match hit {
+        true => out.level = FRAMEWORK,
+        false => out.framework = Some(saved),
+    }
+    Ok(out)
+}
+
+/// A missing image of the project. The run may start before it exists.
+pub(super) struct Training {
+    name: String,
+    lab: PathBuf,
+    paths: Vec<String>,
+    settings: config::Settings,
+    set: Vec<usize>,
+    flags: String,
+    saved: Saved,
+}
+
+impl Training {
+    /// The first suite is a real one: its process is as fresh as any other. The rest
+    /// only exercises the process before it saves the image, and is never reported.
+    pub(super) fn first(&self) -> usize {
+        self.set[0]
+    }
+    pub(super) fn run(&self, real: &Run, engine: Engine) -> Result<bool> {
+        let start = Instant::now();
+        let listener = TcpListener::bind("127.0.0.1:0")?;
+        let port = listener.local_addr()?.port();
+        let routes: Vec<_> = self
+            .set
+            .iter()
+            .map(|i| (*i, format!("{:032x}", rand::random::<u128>())))
+            .collect();
+        let joined: Vec<_> = routes
+            .iter()
+            .map(|(i, token)| format!("{i}:{port}:{token}"))
+            .collect();
+        let log = self.lab.join("training.log");
+        let out = File::create(&log)?;
+        let mut cmd = Worker::command(true, &self.name, false, Image { level: PROJECT, save: true })?;
+        let child = cmd
+            .env("FUSE_DART_FLAGS", &self.flags)
+            .env("FUSE_ROUTE", "/train")
+            .env("FUSE_TRAIN_ROUTES", joined.join(","))
+            .stdin(Stdio::null())
+            .stdout(out.try_clone()?)
+            .stderr(out)
+            .spawn()?;
+        let mut child = Worker(child, None);
+        let ((index, token), rest) = routes.split_first().context("training set")?;
+        let (pid, path) = (child.0.id(), &self.paths[*index]);
+        fallback::started(pid);
+        note!("ASSIGN {pid} {index} {path}");
+        let mut socket = connect(&listener, token, Some(&mut child))?;
+        if engine == Engine::Trial {
+            fallback::watch(&mut socket, pid)?;
+        }
+        let passed = real
+            .suite(&mut socket, *index, engine)
+            .with_context(|| path.clone());
+        note!("{}", fs::read_to_string(&log)?);
+        if !passed? {
+            return Ok(false);
+        }
+        note!("REAP {pid} {index}");
+        // An image only makes suites faster. Losing it is no failure.
+        match self.save(&listener, rest, child, &log, start) {
+            Ok(()) => real.raise(PROJECT),
+            Err(e) => note!("APPJIT unavailable: {e:#}"),
+        }
+        Ok(true)
+    }
+    fn save(
+        &self,
+        listener: &TcpListener,
+        routes: &[(usize, String)],
+        mut child: Worker,
+        log: &Path,
+        start: Instant,
+    ) -> Result<()> {
+        let run = Run {
+            report: Mutex::new(Report::new(&self.lab.join("training.json"), false)?),
+            start,
+            next_id: AtomicUsize::new(self.paths.len()),
+            next_file: AtomicUsize::new(0),
+            cases: AtomicUsize::new(0),
+            settings: self.settings.clone(),
+            paths: self.paths.clone(),
+            indices: vec![],
+            kernels: vec![],
+            quiet: true,
+            image: KERNEL.into(),
+            old: Default::default(),
+        };
+        let mut skipped = 0;
+        for (index, token) in routes {
+            let mut socket = connect(listener, token, Some(&mut child))?;
+            #[cfg_attr(not(test), allow(irrefutable_let_patterns))]
+            if let Socket::Web(ws, _) = &socket {
+                ws.get_ref().set_read_timeout(Some(Duration::from_secs(12)))?;
+            }
+            let begin = Instant::now();
+            if !run.suite(&mut socket, *index, Engine::Configured).unwrap_or(false) {
+                skipped += 1;
+            }
+            note!(
+                "TRAINED {:.2} {}",
+                begin.elapsed().as_secs_f64(),
+                self.paths[*index].rsplit('/').next().unwrap_or_default()
+            );
+        }
+        let ran = start.elapsed().as_secs_f64();
+        let status = child.0.wait()?;
+        let log = fs::read_to_string(log)?;
+        ensure!(
+            status.success() && log.contains("FUSE_SAVED "),
+            "failed to train {}: {status}\n{log}",
+            self.name
+        );
+        note!("TRAINING files={} imperfect={skipped} ran={ran:.2}", self.set.len());
+        self.saved.finish()?;
+        note!("APPJIT {} saved {:.4}", self.name, start.elapsed().as_secs_f64());
+        Ok(())
+    }
+}

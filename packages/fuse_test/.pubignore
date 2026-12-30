@@ -1,0 +1,3 @@
+# Replaces .gitignore, because the binaries are published.
+/rust/
+/tool/

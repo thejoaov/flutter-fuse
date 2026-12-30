@@ -1,0 +1,17 @@
+[package]
+name = "fuse-test"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+anyhow = "1"
+# The order of `forTag` decides which tag wins.
+serde_json = { version = "1", features = ["preserve_order"] }
+tungstenite = "0.28"
+rand = "0.9"
+blake3 = { version = "1", features = ["pure"] }
+yaml-rust2 = { version = "0.10", default-features = false }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+libc = "0.2"

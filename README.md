@@ -37,6 +37,7 @@ Prebuild replaces the native projects you already have. If yours has native chan
 - [Add home screen widgets](https://thejoaov.github.io/flutter-fuse/en/docs/widgets/) drawn in Flutter, or written in Swift and Kotlin.
 - [Add Live Activities](https://thejoaov.github.io/flutter-fuse/en/docs/live-activities/) with local timers and actions on the lock screen.
 - [Call Swift and Kotlin](https://thejoaov.github.io/flutter-fuse/en/docs/native-modules/) from files next to your Dart code, with a [web version](https://thejoaov.github.io/flutter-fuse/en/docs/native-modules/web/) in Dart.
+- [Run your tests faster](https://thejoaov.github.io/flutter-fuse/en/docs/commands/#test) with `fuse test` and the experimental `fuse_test`.
 - [Change any native file](https://thejoaov.github.io/flutter-fuse/en/docs/plugins/) with a Dart plugin.
 
 ## Packages
@@ -51,6 +52,7 @@ Prebuild replaces the native projects you already have. If yours has native chan
 | [`fuse_live_activities`](packages/fuse_live_activities) | Local Live Activities and Android Live Updates. |
 | [`fuse_native`](packages/fuse_native) | Swift and Kotlin next to your Dart code. |
 | [`fuse_plugin_sdk`](packages/fuse_plugin_sdk) | The API for config plugins. |
+| [`fuse_test`](packages/fuse_test) | Experimental native runner for `fuse test`. |
 
 Packages of the same minor version work together. See [Versions and compatibility](https://thejoaov.github.io/flutter-fuse/en/docs/versions/) for the supported Flutter versions.
 
