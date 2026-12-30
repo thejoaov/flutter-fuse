@@ -17,8 +17,8 @@ void main() {
   });
 
   testWidgets('decodes and paints an image', (tester) async {
-    final bytes =
-        (await rootBundle.load('assets/dot.png')).buffer.asUint8List();
+    final bytes = (await rootBundle.load('assets/dot.png')).buffer
+        .asUint8List();
     await tester.runAsync(() async {
       final codec = await ui.instantiateImageCodec(bytes);
       final image = (await codec.getNextFrame()).image;
