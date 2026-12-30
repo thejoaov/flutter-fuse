@@ -449,16 +449,63 @@ pub struct Config {
 }
 /// What only this runner needs, from fuse_test.yaml or the `tests` key of the Fuse
 /// config, which arrives as JSON. The rest is in dart_test.yaml.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct Own {
     pub concurrency: Option<usize>,
     pub flutter_tester: Vec<PathBuf>,
+    /// Folders with tests, and how their files are called.
+    pub paths: Vec<PathBuf>,
+    pub filename: Vec<String>,
+}
+pub static OWN: std::sync::OnceLock<Own> = std::sync::OnceLock::new();
+const FILENAME: &str = "*_test.dart";
+
+/// `*` is any text, and `?` any character.
+fn matches(pattern: &str, name: &str) -> bool {
+    let mut rest = pattern.chars();
+    match rest.next() {
+        None => name.is_empty(),
+        Some('*') => {
+            let mut ends = name.char_indices().map(|(i, _)| i).chain([name.len()]);
+            ends.any(|i| matches(rest.as_str(), &name[i..]))
+        }
+        Some(c) => {
+            let mut name = name.chars();
+            name.next().is_some_and(|n| c == '?' || c == n) && matches(rest.as_str(), name.as_str())
+        }
+    }
 }
 impl Own {
+    fn new(app: &Path) -> Self {
+        Self {
+            concurrency: None,
+            flutter_tester: vec![],
+            paths: vec![app.join("test")],
+            filename: vec![FILENAME.into()],
+        }
+    }
+    pub fn is_test(&self, name: &str) -> bool {
+        self.filename.iter().any(|p| matches(p, name))
+    }
+    /// What `flutter test` has to be told, because it does not read this configuration.
+    pub fn told(&self, app: &Path, files: &[String]) -> Result<Vec<String>> {
+        let relative = |path: &Path| -> Result<String> {
+            Ok(path.strip_prefix(app)?.to_str().context("path")?.into())
+        };
+        if self.filename != [FILENAME] {
+            // shortcut: Windows allows 32,000 characters, about 500 files. Then split the run.
+            ensure!(!files.is_empty(), "no test files");
+            return files.iter().map(|f| relative(Path::new(f))).collect();
+        }
+        match self.paths == [app.join("test")] {
+            true => Ok(vec![]),
+            false => self.paths.iter().map(|p| relative(p)).collect(),
+        }
+    }
     pub fn read(app: &Path, fuse: Option<&str>) -> Result<Self> {
         let path = app.join("fuse_test.yaml");
         match (path.exists(), fuse) {
-            (false, None) => Ok(Self::default()),
+            (false, None) => Ok(Self::new(app)),
             (true, None) => Self::parse(app, &fs::read_to_string(path)?, "flutter_tester")
                 .context("fuse_test.yaml"),
             // JSON is YAML. The keys follow the style of each file.
@@ -471,15 +518,15 @@ impl Own {
     fn parse(app: &Path, text: &str, listed: &str) -> Result<Self> {
         let mut documents = YamlLoader::load_from_str(text)?;
         let map = match documents.pop() {
-            None | Some(Yaml::Null) => return Ok(Self::default()),
+            None | Some(Yaml::Null) => return Ok(Self::new(app)),
             Some(Yaml::Hash(map)) => map,
             _ => bail!("expected keys and values"),
         };
         for key in map.keys() {
             let key = key.as_str().context("a key is not a string")?;
             ensure!(
-                ["concurrency", listed].contains(&key),
-                "unknown key {key:?}. Use concurrency or {listed}"
+                ["paths", "filename", "concurrency", listed].contains(&key),
+                "unknown key {key:?}. Use paths, filename, concurrency or {listed}"
             );
         }
         let fields = Fields(&map);
@@ -488,17 +535,47 @@ impl Own {
             Yaml::Integer(n @ 1..=15) => Some(*n as usize),
             _ => bail!("concurrency must be a number from 1 to 15"),
         };
-        let mut flutter_tester = vec![];
-        for name in fields.list(listed)? {
-            let path = app.join(&name);
-            ensure!(path.exists(), "{listed}: {name} does not exist");
-            // The same form as the paths of the tests, also with `./` or `..`.
-            flutter_tester.push(system::canonical(&path)?);
+        // One value, or a list of them.
+        let several = |key: &str| match fields.get(key) {
+            Yaml::String(one) => Ok(vec![one.clone()]),
+            _ => fields.list(key),
+        };
+        let existing = |key: &str| -> Result<Vec<PathBuf>> {
+            let mut out = vec![];
+            for name in several(key)? {
+                let path = app.join(&name);
+                ensure!(path.exists(), "{key}: {name} does not exist");
+                // The same form as the paths of the tests, also with `./` or `..`.
+                out.push(system::canonical(&path)?);
+            }
+            Ok(out)
+        };
+        let mut own = Self::new(app);
+        own.concurrency = concurrency;
+        own.flutter_tester = existing(listed)?;
+        let paths = existing("paths")?;
+        for path in &paths {
+            // The package itself also has build outputs and other packages.
+            ensure!(
+                path.is_dir() && path.starts_with(app) && path != app,
+                "paths: {} is not a folder inside the package",
+                path.display()
+            );
         }
-        Ok(Self {
-            concurrency,
-            flutter_tester,
-        })
+        if !paths.is_empty() {
+            own.paths = paths;
+        }
+        let filename = several("filename")?;
+        for name in &filename {
+            ensure!(
+                name.ends_with(".dart") && !name.contains(['/', '\\', '[', '{']),
+                "filename: {name:?} must be a file name that ends in .dart, where * is any text"
+            );
+        }
+        if !filename.is_empty() {
+            own.filename = filename;
+        }
+        Ok(own)
     }
 }
 /// Options of `flutter test` that this runner understands.
@@ -507,10 +584,17 @@ pub struct Options {
     pub tags: Vec<String>,
     pub exclude_tags: Vec<String>,
     pub run_skipped: bool,
+    /// Regular expressions and plain texts that the name of a test must all have.
+    pub names: Vec<String>,
+    pub plain_names: Vec<String>,
     /// Files and folders of the project, or none for all.
     pub paths: Vec<String>,
 }
 impl Options {
+    /// Whether only tests with some name run.
+    pub fn named(&self) -> bool {
+        !self.names.is_empty() || !self.plain_names.is_empty()
+    }
     pub fn take(args: &mut Vec<String>) -> Self {
         let mut out = Self::default();
         args.retain(|arg| {
@@ -518,6 +602,10 @@ impl Options {
                 out.tags.push(tag.into());
             } else if let Some(tag) = arg.strip_prefix("--exclude-tags=") {
                 out.exclude_tags.push(tag.into());
+            } else if let Some(name) = arg.strip_prefix("--name=") {
+                out.names.push(name.into());
+            } else if let Some(name) = arg.strip_prefix("--plain-name=") {
+                out.plain_names.push(name.into());
             } else if let Some(path) = arg.strip_prefix("--path=") {
                 out.paths.push(path.into());
             } else if arg == "--run-skipped" {
@@ -537,6 +625,8 @@ impl Options {
                 .map(|t| format!("--exclude-tags={t}")),
         );
         out.extend(self.run_skipped.then(|| "--run-skipped".into()));
+        out.extend(self.names.iter().map(|n| format!("--name={n}")));
+        out.extend(self.plain_names.iter().map(|n| format!("--plain-name={n}")));
         out.extend(self.paths.iter().cloned());
         out
     }
@@ -1069,6 +1159,30 @@ mod tests {
         let own = read("concurrency: 4\nflutter_tester:\n  - ./test/goldens\n")?;
         assert_eq!(own.concurrency, Some(4));
         assert_eq!(own.flutter_tester, [root.join("test").join("goldens")]);
+        assert_eq!(own.paths, [root.join("test")]);
+        assert!(own.is_test("a_test.dart") && !own.is_test("a_spec.dart"));
+        assert!(own.told(&root, &[])?.is_empty());
+        fs::write(root.join("test/x_test.dart"), "")?;
+        fs::create_dir(root.join("specs"))?;
+        let own = read("paths: [test, ./specs]\nfilename: ['*_spec.dart', 'test_?.dart']\n")?;
+        assert_eq!(own.paths, [root.join("test"), root.join("specs")]);
+        for (name, test) in [
+            ("a_spec.dart", true),
+            ("_spec.dart", true),
+            ("test_é.dart", true),
+            ("test_12.dart", false),
+            ("a_test.dart", false),
+            ("a_spec.dart.bak", false),
+        ] {
+            assert_eq!(own.is_test(name), test, "{name}");
+        }
+        let file = root.join("specs").join("a_spec.dart");
+        let told = own.told(&root, &[file.to_str().unwrap().into()])?;
+        assert_eq!(
+            told,
+            [Path::new("specs").join("a_spec.dart").to_str().unwrap()]
+        );
+        assert_eq!(read("paths: specs")?.told(&root, &[])?, ["specs"]);
         for empty in ["", "# nothing\n", "concurrency:\nflutter_tester:\n"] {
             let own = read(empty)?;
             assert_eq!((own.concurrency, own.flutter_tester.len()), (None, 0));
@@ -1077,7 +1191,13 @@ mod tests {
             ("concurrency: 0", "from 1 to 15"),
             ("concurrency: many", "from 1 to 15"),
             ("jobs: 4", "unknown key \"jobs\""),
-            ("flutter_tester: test/goldens", "expected a list"),
+            ("flutter_tester: 3", "expected a list"),
+            ("paths: test/x_test.dart", "not a folder inside"),
+            ("paths: [.]", "not a folder inside"),
+            ("paths: ..", "not a folder inside"),
+            ("paths: spec", "spec does not exist"),
+            ("filename: '*_test'", "must be a file name"),
+            ("filename: 'a/*.dart'", "must be a file name"),
             (
                 "flutter_tester: [test/golden]",
                 "test/golden does not exist",

@@ -110,6 +110,16 @@ Future<int> runCli(List<String> args) async {
   parser.addCommand('test')
     ..addFlag('help', abbr: 'h', negatable: false, help: 'Show command help.')
     ..addMultiOption(
+      'name',
+      splitCommas: false,
+      help: 'Run only tests whose name matches this regular expression.',
+    )
+    ..addMultiOption(
+      'plain-name',
+      splitCommas: false,
+      help: 'Run only tests whose name has this text.',
+    )
+    ..addMultiOption(
       'tags',
       abbr: 't',
       splitCommas: false,
@@ -224,9 +234,16 @@ Future<int> runCli(List<String> args) async {
     }
     // Checking Flutter and loading the app's Fuse take longer than small suites.
     if (command.name == 'test') {
+      for (final name in command.multiOption('name')) {
+        try {
+          RegExp(name);
+        } on FormatException catch (error) {
+          throw FormatException('Invalid --name "$name": ${error.message}.');
+        }
+      }
       return await runTests(root, [
-        for (final name in ['tags', 'exclude-tags'])
-          for (final tags in command.multiOption(name)) '--$name=$tags',
+        for (final name in ['name', 'plain-name', 'tags', 'exclude-tags'])
+          for (final value in command.multiOption(name)) '--$name=$value',
         if (command.flag('run-skipped')) '--run-skipped',
         ...directories.skip(hasRoot ? 1 : 0),
       ]);

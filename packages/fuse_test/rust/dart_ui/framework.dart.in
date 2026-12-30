@@ -52,6 +52,18 @@ Future<void> serve(Targets targets) async {
   }
 }
 
+/// Marks the tests that lack one of the names someone asked for, as `flutter test` does.
+void mark(Object? entry, List<Pattern> names) {
+  if (entry is! Map) return;
+  if (entry['entries'] case final List<Object?> entries) {
+    for (final entry in entries) {
+      mark(entry, names);
+    }
+  } else if (!names.every((entry['name'] as String).contains)) {
+    entry['unnamed'] = true;
+  }
+}
+
 Future<void> bridge(String route, StreamChannel<Object?> channel) async {
   final [_, port, token] = route.split(':');
   final socket = await WebSocket.connect(
@@ -67,7 +79,20 @@ Future<void> bridge(String route, StreamChannel<Object?> channel) async {
     },
   );
   socket.transform(messages).pipe(channel.sink);
-  await socket.addStream(channel.stream.map(jsonEncode));
+  final asked = jsonDecode(Platform.environment['FUSE_NAMES'] ?? '[[],[]]') as List;
+  final names = <Pattern>[
+    for (final name in asked[0] as List) RegExp(name as String),
+    for (final name in asked[1] as List) name as String,
+  ];
+  await socket.addStream(
+    channel.stream.map((message) {
+      // The first answer has every test of the suite.
+      if (message case [_, {'root': final Object? root}] when names.isNotEmpty) {
+        mark(root, names);
+      }
+      return jsonEncode(message);
+    }),
+  );
   await socket.close();
 }
 

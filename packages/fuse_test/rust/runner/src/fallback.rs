@@ -12,12 +12,12 @@ thread_local! {
     static PID: Cell<u32> = const { Cell::new(0) };
 }
 
-/// Files and folders that fuse_test.yaml leaves to the official engine.
-pub static LISTED: std::sync::OnceLock<Vec<PathBuf>> = std::sync::OnceLock::new();
-
 /// Whether this file starts on the official engine.
 pub fn official(path: &str) -> Result<bool> {
-    let listed = LISTED.get().into_iter().flatten();
+    let listed = config::OWN
+        .get()
+        .into_iter()
+        .flat_map(|own| &own.flutter_tester);
     let listed = listed.into_iter().any(|p| Path::new(path).starts_with(p));
     Ok(listed || Known::new(path)?.contains())
 }

@@ -90,10 +90,12 @@ Roda os testes do pacote, com o runner experimental `fuse_test` se o app tiver, 
 dart run fuse_cli test test/cart_test.dart --exclude-tags slow
 ```
 
-Sem arquivos nem pastas, roda `test/` inteira.
+Sem arquivos nem pastas, roda todos os [arquivos de teste](./testing.mdx#choose-the-test-files).
 
 | Opção | Efeito |
 | --- | --- |
+| `--name` | Roda só os testes com um nome que casa com a expressão regular. |
+| `--plain-name` | Roda só os testes com um texto no nome. |
 | `-t`, `--tags` | Roda só os testes com essas tags. |
 | `-x`, `--exclude-tags` | Deixa de fora os testes com essas tags. |
 | `--run-skipped` | Roda também os testes pulados. |

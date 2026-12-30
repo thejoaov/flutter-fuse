@@ -90,10 +90,12 @@ Runs the tests of the package, with the experimental `fuse_test` runner if the a
 dart run fuse_cli test test/cart_test.dart --exclude-tags slow
 ```
 
-Without files or folders, it runs all of `test/`.
+Without files or folders, it runs every [test file](./testing.mdx#choose-the-test-files).
 
 | Option | Effect |
 | --- | --- |
+| `--name` | Runs only the tests whose name matches a regular expression. |
+| `--plain-name` | Runs only the tests whose name has a text. |
 | `-t`, `--tags` | Runs only the tests with these tags. |
 | `-x`, `--exclude-tags` | Leaves out the tests with these tags. |
 | `--run-skipped` | Runs skipped tests too. |

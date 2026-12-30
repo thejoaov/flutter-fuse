@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Edits a copy of the fixture as a person would, runs `fuse-test test` after each edit,
 and checks that errors show up when they exist and are gone once fixed. 25 generated
-suites make the project large enough for an image of its own, which most edits keep.
+suites make the project large enough for an image of its own, which most edits keep. Then runs
+only some of the tests.
 
     edits.py [FUSE_TEST]    (`flutter` in PATH)
 """
@@ -83,8 +84,8 @@ STEPS = [
 ]
 
 
-def run():
-    done = subprocess.run([runner, "test"], cwd=project, capture_output=True, text=True)
+def run(*args):
+    done = subprocess.run([runner, "test", *args], cwd=project, capture_output=True, text=True)
     total = done.stdout.strip().splitlines()[-1]
     failed = re.search(r"(\d+) failed", total)
     # `flutter test` taking over would hide what is checked here.
@@ -106,4 +107,31 @@ for name, edit, broken in STEPS:
     stale = re.search(r"^STALE (\d+)", notes, re.M)
     wrong |= not (ok and alone)
     print("ok   " if ok and alone else "WRONG", name, "|", total, "| without the image:", stale and stale[1], flush=True)
+
+# What is chosen, by the command and by fuse_test.yaml, and how many tests that leaves.
+spec = project / "specs/deep/cart_spec.dart"
+spec.parent.mkdir(parents=True)
+spec.write_text(
+    "import 'package:flutter_test/flutter_test.dart';\n"
+    "void main() {\n"
+    "  group('cart', () => test('adds (2)', () {}));\n"
+    "  test('other', () {});\n"
+    "}\n"
+)
+SPECS = "paths: specs\nfilename: '*_spec.dart'\n"
+CHOICES = [
+    ("file", "", ["test/many/m3_test.dart"], 1),
+    ("folder", "", ["test/many"], 25),
+    ("name", "", ["--name=^un.t$"], 25),
+    ("folder and file name", SPECS, [], 2),
+    ("both folders", "paths: [specs, test/many]\nfilename: ['*_spec.dart', 'm?_test.dart']\n", [], 12),
+    ("regular expression", SPECS, [r"--name=^cart adds \(\d\)$"], 1),
+    ("two names", SPECS, ["--name=cart", "--plain-name=other"], 0),
+]
+for name, config, args, count in CHOICES:
+    (project / "fuse_test.yaml").write_text(config)
+    total, _, _, alone = run(*args)
+    ok = alone and total.endswith(f" {count} passed")
+    wrong |= not ok
+    print("ok   " if ok else "WRONG", name, "|", total, flush=True)
 sys.exit(wrong)

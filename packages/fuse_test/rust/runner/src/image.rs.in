@@ -246,7 +246,9 @@ pub(super) fn images(
         // One processor makes the image, and all of them run the suites that lack it.
         // Beyond half of the suites, the next run would miss it too much.
         let processors = thread::available_parallelism().map_or(1, |n| n.get());
-        if now.len() - out.old.len() > (set.len() * processors / 2).min(now.len() / 2) {
+        // Tests left out by their name would not exercise it.
+        let whole = env::var_os("FUSE_NAMES").is_none();
+        if whole && now.len() - out.old.len() > (set.len() * processors / 2).min(now.len() / 2) {
             out.old.clear();
             saved.discard()?;
             fs::write(list, serde_json::to_vec(&now)?)?;

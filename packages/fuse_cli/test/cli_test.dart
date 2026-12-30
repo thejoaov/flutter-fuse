@@ -132,7 +132,7 @@ void main() {
           '-x',
           'slow',
         ],
-        '--run-skipped',
+        ...['--run-skipped', '--name', 'a, b', '--plain-name', r'c$'],
       ];
       const terminal =
           'import os, pty, sys; '
@@ -161,6 +161,7 @@ void main() {
       ...[
         'test',
         if (options != null) options,
+        ...['--name=a, b', r'--plain-name=c$'],
         '--tags=a || b',
         '--tags=c',
         '--exclude-tags=slow',
@@ -208,7 +209,9 @@ void main() {
     expect(output, startsWith('pub get\n${tested('fuse-test')}'));
 
     File(native).deleteSync();
+    fuse.writeAsStringSync('tests: {paths: spec}\n');
     (output, code) = await run();
+    expect(output, contains('flutter test ignores'));
     expect(output, startsWith(tested('flutter')));
     expect(output, contains('no program for'));
   }, skip: Platform.isWindows);

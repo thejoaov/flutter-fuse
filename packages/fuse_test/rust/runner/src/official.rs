@@ -66,7 +66,13 @@ fn read(app: &Path, sdk: &Path, packages: &Path) -> Result<String> {
     let roots = Project::roots(packages)?;
     for root in &roots {
         let hooks = root.join("hook").is_dir();
-        let code = [root.join("lib"), root.join("test")];
+        let mut code = vec![root.join("lib"), root.join("test")];
+        code.extend(
+            config::OWN
+                .get()
+                .into_iter()
+                .flat_map(|own| own.paths.clone()),
+        );
         listing(
             root,
             &|path| {

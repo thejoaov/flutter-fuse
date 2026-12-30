@@ -25,18 +25,18 @@ pub(super) fn risks<'a>(graph: &'a Value, file: &'a str) -> Result<BTreeSet<&'a 
     Ok(found)
 }
 
-fn discover(dir: &Path, files: &mut BTreeSet<String>) -> Result<()> {
+fn discover(dir: &Path, own: &config::Own, files: &mut BTreeSet<String>) -> Result<()> {
     for item in fs::read_dir(dir)? {
         let item = item?;
         let ty = item.file_type()?;
         ensure!(!ty.is_symlink(), "symlink in test tree: {:?}", item.path());
         if ty.is_dir() {
-            discover(&item.path(), files)?;
+            discover(&item.path(), own, files)?;
         } else {
             let path = item.path();
             // `._` files hold macOS metadata. flutter test leaves them out as well.
-            let metadata = item.file_name().to_string_lossy().starts_with("._");
-            if !metadata && path.to_string_lossy().ends_with("_test.dart") {
+            let name = item.file_name().to_string_lossy().into_owned();
+            if !name.starts_with("._") && name != WRAPPER && own.is_test(&name) {
                 files.insert(path.to_str().context("test path")?.to_owned());
             }
         }
@@ -78,8 +78,12 @@ fn wrapper(app: &Path, test: &str) -> Result<Option<String>> {
 }
 
 /// The test files that someone asked for, by their path or by a folder.
-fn wanted(app: &Path, asked: &[String], files: &BTreeSet<String>) -> Result<BTreeSet<String>> {
-    let tests = app.join("test");
+fn wanted(
+    app: &Path,
+    own: &config::Own,
+    asked: &[String],
+    files: &BTreeSet<String>,
+) -> Result<BTreeSet<String>> {
     let mut out = BTreeSet::new();
     for name in asked {
         let path = system::canonical(&app.join(name)).with_context(|| name.clone())?;
@@ -90,8 +94,8 @@ fn wanted(app: &Path, asked: &[String], files: &BTreeSet<String>) -> Result<BTre
             .collect();
         // Flutter runs others as well, for example those of integration_test on a device.
         ensure!(
-            path.starts_with(&tests) && (path.is_dir() || !found.is_empty()),
-            "{name} is not a test file in test/"
+            !found.is_empty() || path.is_dir() && own.paths.iter().any(|p| path.starts_with(p)),
+            "{name} has none of the test files"
         );
         out.extend(found);
     }
@@ -200,19 +204,26 @@ fn prepare(
 ) -> Result<(Plan, Option<official::Official>)> {
     let start = Instant::now();
     let clock = std::time::SystemTime::now();
+    let own = config::OWN.get().context("settings")?;
     let mut files = BTreeSet::new();
-    discover(&app.join("test"), &mut files)?;
+    for dir in &own.paths {
+        discover(dir, own, &mut files)?;
+    }
     let config = config::Config::read(app, options).context("configuration")?;
     // Flutter and the packages are compiled once for all files, also if few of them run.
     let mut every = BTreeSet::new();
     let mut program = kernels::ALL;
     if !options.paths.is_empty() {
-        let some = wanted(app, &options.paths, &files)?;
+        let some = wanted(app, own, &options.paths, &files)?;
         every = choose(&config, files)?.run;
         files = some;
         program = kernels::CHOSEN;
     }
-    let chosen = choose(&config, files)?;
+    let mut chosen = choose(&config, files)?;
+    if options.named() {
+        // A skipped file stands for one test called "(suite)".
+        chosen.skipped.clear();
+    }
     every.extend(chosen.run.iter().cloned());
     fs::write(lab.join("left.json"), json!(chosen.left).to_string())?;
     let mut wrappers = kernels::Wrappers::new();
@@ -386,6 +397,14 @@ fn delegate(
     if report::NOTES.get().is_some() {
         eprintln!("Running `flutter test` instead: {reason}");
     }
+    let mut options = options.clone();
+    if let (true, Some(own)) = (options.paths.is_empty(), config::OWN.get()) {
+        let mut files = BTreeSet::new();
+        for dir in &own.paths {
+            discover(dir, own, &mut files)?;
+        }
+        options.paths = own.told(app, &files.into_iter().collect::<Vec<_>>())?;
+    }
     let status = official::command(app, &PathBuf::from(env::var("SDK")?))
         .arg(format!("--concurrency={jobs}"))
         .arg(format!(
@@ -423,7 +442,6 @@ pub(super) fn test(mut args: Vec<String>) -> Result<ExitCode> {
         true
     });
     let own = config::Own::read(&app, fuse.as_deref())?;
-    let _ = fallback::LISTED.set(own.flutter_tester);
     let sdk = official::resolved_sdk(&app)?;
     let work = app.join(".dart_tool").join("fuse_test");
     fs::create_dir_all(&work)?;
@@ -455,12 +473,18 @@ pub(super) fn test(mut args: Vec<String>) -> Result<ExitCode> {
     unsafe { env::set_var("FUSE_TRAIN_FLAGS", format!("{gc} --background_compilation")) };
     let processors = || thread::available_parallelism().map_or(2, |n| n.get().min(15));
     let jobs = own.concurrency.unwrap_or_else(processors);
+    ensure!(config::OWN.set(own).is_ok(), "one run per process");
     run([vec![jobs.to_string()], args].concat(), true)
 }
 
 pub(super) fn run(mut args: Vec<String>, plain: bool) -> Result<ExitCode> {
     let mut start = Instant::now();
     let options = config::Options::take(&mut args);
+    if options.named() {
+        let names = json!([options.names, options.plain_names]).to_string();
+        // Nothing else runs yet.
+        unsafe { env::set_var("FUSE_NAMES", names) };
+    }
     ensure!(
         (1..=3).contains(&args.len()),
         "--standalone JOBS [strict|auto] [WARM_REPEATS] \
@@ -604,6 +628,15 @@ pub(super) fn run(mut args: Vec<String>, plain: bool) -> Result<ExitCode> {
         })?;
         if run.cases.load(Relaxed) == 0 {
             note!("No tests were found.");
+            if plain {
+                eprintln!(
+                    "{}",
+                    match options.named() {
+                        true => "No tests have that name.",
+                        false => "No tests were found.",
+                    }
+                );
+            }
             success = false;
         }
         run.record(json!({"type":"done","success":success}))?;
@@ -654,18 +687,19 @@ mod tests {
             fs::write(root.join(file), "")?;
         }
         let mut files = BTreeSet::new();
-        discover(&root.join("test"), &mut files)?;
+        let own = config::Own::read(&root, None)?;
+        discover(&root.join("test"), &own, &mut files)?;
         let ask = |names: &[&str]| {
             let names: Vec<_> = names.iter().map(|n| n.to_string()).collect();
-            wanted(&root, &names, &files)
+            wanted(&root, &own, &names, &files)
         };
         assert_eq!(ask(&["test"])?, files);
+        assert_eq!(ask(&["."])?, files);
         assert_eq!(ask(&["./test/a", "test/a/x_test.dart"])?.len(), 2);
         assert_eq!(ask(&["test/a_test.dart", "test/a_test.dart"])?.len(), 1);
         for other in [
             "test/none_test.dart",
             "test/helper.dart",
-            ".",
             "integration_test",
         ] {
             assert!(ask(&[other]).is_err(), "{other}");
@@ -691,7 +725,7 @@ mod tests {
         }
         graph[&files[1]]["symbols"] = json!(["IsolateNameServer"]);
         let mut found = BTreeSet::new();
-        discover(&test, &mut found)?;
+        discover(&test, &config::Own::read(&root, None)?, &mut found)?;
         assert_eq!(found, files.iter().cloned().collect());
         // Not for the VM, and left out even when its source is unusable there.
         fs::write(&files[2], "@TestOn('browser')\nimport 'missing.dart';")?;

@@ -367,7 +367,8 @@ impl Suite<'_> {
     fn keeps(&self, entry: &Value) -> bool {
         match entry["entries"].as_array() {
             Some(entries) => entries.is_empty() || entries.iter().any(|e| self.keeps(e)),
-            None => self.run.settings.selects(&entry["metadata"]),
+            // The process marks those with another name. See `mark` in framework.dart.in.
+            None => entry["unnamed"].is_null() && self.run.settings.selects(&entry["metadata"]),
         }
     }
     fn skips(&self, entry: &Value) -> bool {
