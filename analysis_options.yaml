@@ -6,3 +6,4 @@ analyzer:
     strict-raw-types: true
   exclude:
     - examples/**
+    - packages/fuse_test/tool/fixture/**

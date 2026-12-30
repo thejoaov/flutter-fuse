@@ -11,5 +11,6 @@ workspace:
   - packages/fuse_widgets
   - packages/fuse_live_activities
   - packages/fuse_native
+  - packages/fuse_test
 dev_dependencies:
   lints: ^5.1.1

@@ -1,0 +1,120 @@
+---
+title: Runner de testes
+description: Rode os testes de um pacote Flutter mais rápido com o fuse test.
+---
+
+O `fuse test` roda os testes de um pacote Flutter. Com o pacote `fuse_test` no app, ele usa um runner nativo que guarda o código compilado entre as execuções. Assim, rodar de novo depois de uma edição é muito mais rápido que com o `flutter test`.
+
+<Callout type="warn">
+  O `fuse_test` é experimental. Para voltar ao `flutter test`, rode `flutter pub remove fuse_test`.
+</Callout>
+
+## Rode os testes [#run-the-tests]
+
+[Instale o `fuse_cli`](./quick-start.mdx#install-fuse) e rode na pasta do pacote:
+
+```sh
+dart run fuse_cli test
+```
+
+Na primeira vez, o comando oferece adicionar o `fuse_test` a `dev_dependencies` e baixá-lo. Você também pode adicionar por conta própria:
+
+```sh
+flutter pub add dev:fuse_test
+```
+
+Se você recusar, o comando roda o `flutter test`. Em CI, ou sem terminal, ele nunca pergunta. Faça commit da mudança no `pubspec.yaml` para usar o runner lá também.
+
+Para rodar só alguns testes, passe arquivos ou pastas de `test/`:
+
+```sh
+dart run fuse_cli test test/cart_test.dart
+```
+
+Só esses arquivos são compilados, e o cache da execução completa fica como estava. Um arquivo que não é um dos [arquivos de teste](#choose-the-test-files), como um teste de integração, roda com o `flutter test`.
+
+Para rodar só os testes com um certo nome, use as mesmas opções do `flutter test`. `--name` é uma expressão regular, e `--plain-name` é texto puro:
+
+```sh
+dart run fuse_cli test test/cart_test.dart --plain-name "adds an item"
+```
+
+O nome de um teste começa com os nomes dos grupos dele. Sem um arquivo, o comando procura em todos.
+
+A primeira execução de um projeto pequeno leva mais ou menos o tempo do `flutter test`. Veja as [opções do comando](./commands.mdx#test) para escolher testes por tag.
+
+## Configure o runner [#configure-the-runner]
+
+Ele funciona sem arquivo de configuração. Para mudar como ele roda, crie o `fuse_test.yaml` ao lado do `pubspec.yaml`:
+
+```yaml title="fuse_test.yaml"
+paths:
+  - test
+  - specs
+filename:
+  - '*_test.dart'
+  - '*_spec.dart'
+concurrency: 4
+flutter_tester:
+  - test/goldens
+  - test/engine_test.dart
+```
+
+| Chave | Efeito | Padrão |
+| --- | --- | --- |
+| `paths` | As pastas com testes, dentro do pacote. O runner também procura nas subpastas. | `test` |
+| `filename` | Como são os nomes dos arquivos de teste. `*` é qualquer texto, e `?` é qualquer caractere. | `*_test.dart` |
+| `concurrency` | Quantos arquivos de teste rodam ao mesmo tempo, de 1 a 15. Use menos num computador com pouca memória. | Um por processador, até 15 |
+| `flutter_tester` | Arquivos e pastas que sempre rodam com o motor do Flutter. Os caminhos partem da pasta do pacote. | Nenhum |
+
+Toda chave é opcional. `paths`, `filename` e `flutter_tester` aceitam um valor ou uma lista.
+
+### Escolha os arquivos de teste [#choose-the-test-files]
+
+`paths` e `filename` funcionam sozinhas ou juntas. Com as duas, um arquivo precisa estar em uma das pastas e ter um dos nomes. O exemplo acima roda `test/cart_test.dart` e `specs/cart_spec.dart`, mas não `specs/helper.dart`.
+
+### Use o arquivo de configuração do Fuse [#use-the-fuse-config-file]
+
+Se o app tem um [arquivo de configuração do Fuse](./configuration/index.mdx), você pode usar a chave `tests` dele, com os nomes no estilo daquele arquivo:
+
+```yaml title="fuse.yaml"
+tests:
+  paths: [test, specs]
+  filename: ['*_test.dart', '*_spec.dart']
+  concurrency: 4
+  flutterTester:
+    - test/goldens
+```
+
+Use um lugar ou o outro. Se os dois existirem, o comando para com um erro, e faz o mesmo com uma chave desconhecida ou um caminho que não existe. O `fuse.config.dart` não define esses valores.
+
+O `flutter test` não lê nenhum deles. Quando o `fuse test` roda sem o `fuse_test`, ele avisa que não têm efeito.
+
+## Configure os testes [#configure-the-tests]
+
+Tags, timeouts, novas tentativas e testes pulados continuam no [`dart_test.yaml`](https://pub.dev/packages/test#package-configuration), que também funciona no `flutter test`. O runner também usa o `flutter_test_config.dart`.
+
+```yaml title="dart_test.yaml"
+exclude_tags: slow
+tags:
+  database:
+    timeout: 2x
+```
+
+Se o runner não conhece uma chave desse arquivo, ele avisa e roda o `flutter test` no pacote inteiro.
+
+## Quando o Flutter roda um arquivo [#when-flutter-runs-a-file]
+
+Cada arquivo de teste roda em um processo próprio, em um motor feito para testes. Um arquivo que falha ali roda de novo no `flutter_tester`, o motor do seu Flutter SDK, e só esse resultado vale. Se ele passar, o runner guarda isso e já começa por lá até você editar o arquivo.
+
+Coloque um arquivo em `flutter_tester` quando ele nunca deve usar o outro motor. Imagens golden são o caso comum, porque podem sair diferentes entre os dois.
+
+## O que ele não faz [#what-it-does-not-do]
+
+Use o `flutter test` para medir cobertura e para atualizar imagens golden.
+
+O `fuse_test` precisa do Flutter 3.47 ou mais novo, no macOS, no Linux com glibc 2.31 ou mais nova, ou no Windows x64. Em outros sistemas o `fuse test` roda o `flutter test`.
+
+## Limpe o cache [#clear-the-cache]
+
+O código compilado fica em `.dart_tool/fuse_test`. O `flutter clean` apaga essa pasta, e a próxima execução cria de novo. O compilador fica aberto por 15 minutos depois da última execução, menos em CI.

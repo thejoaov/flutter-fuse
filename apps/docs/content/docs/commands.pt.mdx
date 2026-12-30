@@ -14,6 +14,7 @@ Rode os comandos na pasta do app com `dart run fuse_cli`. Se você instalar a CL
 | [`generate`](#generate) | Atualiza rotas e módulos nativos. |
 | [`run:android`, `run:ios`](#run) | Roda o app. |
 | [`build`](#build) | Compila o app. |
+| [`test`](#test) | Roda os testes. |
 | [`config`](#config) | Mostra a configuração final. |
 | [`doctor`](#doctor) | Confere as ferramentas e o app. |
 
@@ -80,6 +81,26 @@ dart run fuse_cli build apk -- --debug
 ```
 
 As opções depois de `--` vão para o `flutter build`.
+
+## test [#test]
+
+Roda os testes do pacote, com o runner experimental `fuse_test` se o app tiver, e com o `flutter test` se não tiver. Veja em [Runner de testes](./testing.mdx) como instalar e configurar.
+
+```sh
+dart run fuse_cli test test/cart_test.dart --exclude-tags slow
+```
+
+Sem arquivos nem pastas, roda todos os [arquivos de teste](./testing.mdx#choose-the-test-files).
+
+| Opção | Efeito |
+| --- | --- |
+| `--name` | Roda só os testes com um nome que casa com a expressão regular. |
+| `--plain-name` | Roda só os testes com um texto no nome. |
+| `-t`, `--tags` | Roda só os testes com essas tags. |
+| `-x`, `--exclude-tags` | Deixa de fora os testes com essas tags. |
+| `--run-skipped` | Roda também os testes pulados. |
+
+Os arquivos `.env` são carregados no [modo `test`](./configuration/dart-config.mdx).
 
 ## config [#config]
 

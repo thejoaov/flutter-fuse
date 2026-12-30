@@ -14,6 +14,7 @@ Run commands from the app folder with `dart run fuse_cli`. If you install the CL
 | [`generate`](#generate) | Updates routes and native modules. |
 | [`run:android`, `run:ios`](#run) | Runs the app. |
 | [`build`](#build) | Builds the app. |
+| [`test`](#test) | Runs the tests. |
 | [`config`](#config) | Prints the resolved config. |
 | [`doctor`](#doctor) | Checks the toolchain and the app. |
 
@@ -80,6 +81,26 @@ dart run fuse_cli build apk -- --debug
 ```
 
 Options after `--` go to `flutter build`.
+
+## test [#test]
+
+Runs the tests of the package, with the experimental `fuse_test` runner if the app has it and with `flutter test` if not. See [Test runner](./testing.mdx) to install and configure it.
+
+```sh
+dart run fuse_cli test test/cart_test.dart --exclude-tags slow
+```
+
+Without files or folders, it runs every [test file](./testing.mdx#choose-the-test-files).
+
+| Option | Effect |
+| --- | --- |
+| `--name` | Runs only the tests whose name matches a regular expression. |
+| `--plain-name` | Runs only the tests whose name has a text. |
+| `-t`, `--tags` | Runs only the tests with these tags. |
+| `-x`, `--exclude-tags` | Leaves out the tests with these tags. |
+| `--run-skipped` | Runs skipped tests too. |
+
+The `.env` files are loaded in [`test` mode](./configuration/dart-config.mdx).
 
 ## config [#config]
 

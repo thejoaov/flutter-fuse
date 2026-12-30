@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.3
+
+- Add `fuse test`, which runs the tests of a Flutter package. It offers to add the experimental `fuse_test`, a native runner that keeps compiled code between runs, and uses `flutter test` without it. Pass files or folders to run only those, choose tests with `--name`, `--plain-name` and tags, and configure the runner with the `tests` key of the Fuse config.
+
 ## 0.2.2
 
 - Isolate Kotlin routes and components without an explicit package so private class and object names can repeat. Import shared components and use the router generator's package for inline contracts.

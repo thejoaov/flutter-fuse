@@ -1,0 +1,71 @@
+name: Test runner
+
+# Builds the native programs of fuse_test, one system per computer. The `native`
+# artifact has all of them, ready to publish. It only builds, and only for a release
+# or by hand, because five systems are expensive. Run the tests on your computer.
+on:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    name: Build ${{ matrix.system }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { system: macos_arm64, os: macos-latest }
+          - { system: macos_x64, os: macos-15-intel }
+          # Debian 11 has an old glibc, so the result opens on old and slim CI images.
+          - { system: linux_x64, os: ubuntu-latest, container: 'rust:1.93-bullseye' }
+          - { system: linux_arm64, os: ubuntu-24.04-arm, container: 'rust:1.93-bullseye' }
+          - { system: windows_x64, os: windows-latest }
+    runs-on: ${{ matrix.os }}
+    container: ${{ matrix.container }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install what Linux needs to link
+        if: matrix.container
+        run: apt-get update -qq && apt-get install -y -qq libfontconfig1-dev lld
+      - run: ./packages/fuse_test/tool/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-${{ matrix.system }}
+          path: packages/fuse_test/native
+          if-no-files-found: error
+
+  pack:
+    name: Put the systems together
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: native-*
+          merge-multiple: true
+          path: native
+      # Artifacts lose the permission to execute. The tar file keeps it.
+      - name: Check the systems and pack them
+        run: |
+          systems=(native/*)
+          test "${#systems[@]}" -eq 5
+          chmod +x native/*/fuse-test*
+          tar -cf native.tar native
+          gzip -k native.tar
+          ls -lR native
+          ls -l native.tar*
+          # pub.dev recommends less than 100 MB.
+          test "$(stat -c %s native.tar.gz)" -lt 90000000
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native
+          path: native.tar

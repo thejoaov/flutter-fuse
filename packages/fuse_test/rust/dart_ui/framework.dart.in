@@ -1,0 +1,186 @@
+// The part of the test program that does not change with the project. It imports
+// Flutter and the packages of the project, so a VM image of it survives every edit.
+import 'dart:async';
+import 'dart:convert';
+import 'dart:ffi';
+import 'dart:io';
+import 'dart:isolate';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:stack_trace/stack_trace.dart';
+import 'package:stream_channel/stream_channel.dart';
+import 'package:test_api/backend.dart';
+
+// IMPORTS
+
+/// The suites of the project, as declared by worker.dart.in.
+typedef Targets = List<(String, Function)>;
+
+/// Opens the Rust dart:ui, which then registers itself for this isolate group.
+DynamicLibrary? startFuseUi() {
+  final path = Platform.environment['FUSE_UI'];
+  if (path == null) return null;
+  final library = DynamicLibrary.open(path);
+  final run = library.lookupFunction<Handle Function(), Object? Function()>('Fuse::Run');
+  final port = RawReceivePort((dynamic _) => run(), 'fuse ui tasks')..keepIsolateAlive = false;
+  library.lookupFunction<Handle Function(Int64), Object? Function(int)>('Fuse::Init')(
+    port.sendPort.nativePort,
+  );
+  return library;
+}
+
+/// Starts the project, or without one exercises Flutter before the image is saved.
+void main() {
+  final library = startFuseUi()!;
+  final project = Platform.environment['FUSE_PROJECT'];
+  if (project == null) return exercise();
+  library.lookupFunction<Handle Function(Handle, Handle), Object? Function(Object, Object)>(
+    'Fuse::Load',
+  )(project, 'run');
+}
+
+Future<void> serve(Targets targets) async {
+  try {
+    final training = Platform.environment['FUSE_TRAIN_ROUTES'];
+    training == null
+        ? await runRoute(targets, Platform.environment['FUSE_ROUTE']!)
+        : await train(targets, training.split(','));
+  } catch (error, trace) {
+    stderr.writeln('FUSE_ERROR $error $trace');
+    exit(74);
+  }
+}
+
+/// Marks the tests that lack one of the names someone asked for, as `flutter test` does.
+void mark(Object? entry, List<Pattern> names) {
+  if (entry is! Map) return;
+  if (entry['entries'] case final List<Object?> entries) {
+    for (final entry in entries) {
+      mark(entry, names);
+    }
+  } else if (!names.every((entry['name'] as String).contains)) {
+    entry['unnamed'] = true;
+  }
+}
+
+Future<void> bridge(String route, StreamChannel<Object?> channel) async {
+  final [_, port, token] = route.split(':');
+  final socket = await WebSocket.connect(
+    'ws://127.0.0.1:$port/$token',
+    compression: CompressionOptions.compressionOff,
+  );
+  final messages = StreamTransformer<Object?, Object?>.fromHandlers(
+    handleData: (text, sink) => sink.add(jsonDecode(text! as String)),
+    handleDone: (sink) {
+      // Without a goodbye, the coordinator is gone and nobody would stop this process.
+      if (socket.closeCode != WebSocketStatus.normalClosure) exit(75);
+      sink.close();
+    },
+  );
+  socket.transform(messages).pipe(channel.sink);
+  final asked = jsonDecode(Platform.environment['FUSE_NAMES'] ?? '[[],[]]') as List;
+  final names = <Pattern>[
+    for (final name in asked[0] as List) RegExp(name as String),
+    for (final name in asked[1] as List) name as String,
+  ];
+  await socket.addStream(
+    channel.stream.map((message) {
+      // The first answer has every test of the suite.
+      if (message case [_, {'root': final Object? root}] when names.isNotEmpty) {
+        mark(root, names);
+      }
+      return jsonEncode(message);
+    }),
+  );
+  await socket.close();
+}
+
+Future<void> runRoute(Targets targets, String route) async {
+  final index = int.parse(route.split(':').first);
+  if (!Platform.environment.containsKey('FUSE_QUIET')) stderr.writeln('ISOLATE $pid $index');
+  final (path, target) = targets[index];
+  final listener = RemoteListener.start(() {
+    final errors = ReceivePort();
+    Isolate.current.setErrorsFatal(false);
+    Isolate.current.addErrorListener(errors.sendPort);
+    errors.listen((dynamic error) {
+      Zone.current.handleUncaughtError(
+        IsolateSpawnException(error[0] as String),
+        error[1] == null ? Trace([]) : Trace.parse(error[1] as String),
+      );
+    });
+    goldenFileComparator = LocalFileComparator(Uri.file(path));
+    autoUpdateGoldenFiles = false;
+    return () async {
+      await Future.sync(() => target());
+    };
+  });
+  await bridge(route, listener);
+}
+
+/// `dartvm --snapshot-kind=app-jit` saves the image when the program exits.
+void saveImage() => Timer.run(() {
+  stderr.writeln('FUSE_SAVED on exit');
+  exit(0);
+});
+
+/// Runs suites of the project. The coordinator reports only the first one.
+Future<void> train(Targets targets, List<String> routes) async {
+  for (final (i, route) in routes.indexed) {
+    try {
+      final done = runRoute(targets, route);
+      // The first one is a real run. Only the coordinator may end it.
+      await (i == 0 ? done : done.timeout(const Duration(seconds: 15)));
+    } catch (error) {
+      stderr.writeln('FUSE_TRAIN_SKIP $route $error');
+    }
+  }
+  saveImage();
+}
+
+/// What most widget tests do. It only decides which code of Flutter is ready in the image.
+void exercise() {
+  testWidgets('exercise', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          appBar: AppBar(
+            title: const Text('title'),
+            actions: [IconButton(icon: const Icon(Icons.add), onPressed: () {})],
+          ),
+          body: ListView(
+            children: [
+              const TextField(),
+              for (var i = 0; i < 30; i++)
+                ListTile(title: Text('$i'), leading: const Icon(Icons.abc), onTap: () {}),
+            ],
+          ),
+          floatingActionButton: Builder(
+            builder: (context) => FloatingActionButton(
+              onPressed: () => showDialog<void>(
+                context: context,
+                builder: (_) => const AlertDialog(
+                  title: Text('dialog'),
+                  content: CircularProgressIndicator(),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.enterText(find.byType(TextField), 'hello');
+    await tester.pump();
+    await tester.drag(find.byType(ListView), const Offset(0, -200));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(FloatingActionButton));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('dialog'), findsOneWidget);
+    await tester.tapAt(const Offset(1, 1));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('dialog'), findsNothing);
+  });
+  // Failing here would only make the image worse.
+  tearDownAll(() => Timer(const Duration(milliseconds: 50), saveImage));
+}

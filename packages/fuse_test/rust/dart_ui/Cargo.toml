@@ -1,0 +1,24 @@
+[package]
+name = "fuse_ui"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+# This exact feature set has a published prebuilt Skia; others compile Skia.
+skia-safe = { version = "=0.157.0", default-features = false, features = ["textlayout", "pdf", "embed-icudtl", "binary-cache"] }
+
+[target."cfg(unix)".dependencies]
+libc = "0.2"
+
+# Slim CI images have no libfreetype. macOS and Windows use their own rasterizer.
+[target.'cfg(target_os = "linux")'.dependencies]
+freetype-sys = { version = "0.23", features = ["bundled"] }
+
+[profile.release]
+panic = "abort"
+# rustc's strip writes a string table that dyld on macOS 27 rejects.
+strip = false

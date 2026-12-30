@@ -107,6 +107,31 @@ Future<int> runCli(List<String> args) async {
       ..addOption('device', abbr: 'd', help: 'Select a Flutter device by ID.');
   }
   parser.addCommand('build').addFlag('help', abbr: 'h', negatable: false);
+  parser.addCommand('test')
+    ..addFlag('help', abbr: 'h', negatable: false, help: 'Show command help.')
+    ..addMultiOption(
+      'name',
+      splitCommas: false,
+      help: 'Run only tests whose name matches this regular expression.',
+    )
+    ..addMultiOption(
+      'plain-name',
+      splitCommas: false,
+      help: 'Run only tests whose name has this text.',
+    )
+    ..addMultiOption(
+      'tags',
+      abbr: 't',
+      splitCommas: false,
+      help: 'Run only tests with these tags.',
+    )
+    ..addMultiOption(
+      'exclude-tags',
+      abbr: 'x',
+      splitCommas: false,
+      help: 'Leave out tests with these tags.',
+    )
+    ..addFlag('run-skipped', negatable: false, help: 'Run skipped tests too.');
   final separator = args.indexOf('--');
   final forwards =
       args.firstOrNull == 'build' ||
@@ -163,13 +188,18 @@ Future<int> runCli(List<String> args) async {
   final native = command.name == 'native';
   final directories =
       native || build ? command.rest.skip(1).toList() : command.rest;
-  if (directories.length > 1) {
+  if (directories.length > 1 && command.name != 'test') {
     stderr.writeln('Fuse: Unexpected argument ${directories[1]}.');
     return 1;
   }
   try {
+    // Only `fuse test` also takes files and folders of the package.
+    final hasRoot =
+        directories.isNotEmpty &&
+        (command.name != 'test' ||
+            File(p.join(directories.first, 'pubspec.yaml')).existsSync());
     final root = appRoot(
-      directories.isEmpty ? Directory.current : Directory(directories.single),
+      hasRoot ? Directory(directories.first) : Directory.current,
     );
     if (native) {
       final op = command.rest.firstOrNull;
@@ -201,6 +231,22 @@ Future<int> runCli(List<String> args) async {
     if (command.name == 'init') {
       await _init(root, importNative: command.flag('import'));
       return 0;
+    }
+    // Checking Flutter and loading the app's Fuse take longer than small suites.
+    if (command.name == 'test') {
+      for (final name in command.multiOption('name')) {
+        try {
+          RegExp(name);
+        } on FormatException catch (error) {
+          throw FormatException('Invalid --name "$name": ${error.message}.');
+        }
+      }
+      return await runTests(root, [
+        for (final name in ['name', 'plain-name', 'tags', 'exclude-tags'])
+          for (final value in command.multiOption(name)) '--$name=$value',
+        if (command.flag('run-skipped')) '--run-skipped',
+        ...directories.skip(hasRoot ? 1 : 0),
+      ]);
     }
     final toolchain = await _checkFlutter(root);
     final delegated = await delegateToApp(root, args, dart: toolchain.dart);
@@ -335,6 +381,7 @@ Usage: fuse <command> [options]
   run:android  Run Android with Flutter after generating a missing project.
   run:ios      Run iOS with Flutter after generating a missing project.
   build        Build an APK, app bundle, iOS app or IPA with Flutter.
+  test         Run the tests of a Flutter package.
 
 Run fuse <command> --help for command options.
 
@@ -349,13 +396,15 @@ String _commandUsage(ArgParser parser, String name) {
     'config' => 'Inspect the resolved app configuration.',
     'init' => 'Create the initial Fuse configuration.',
     'build' => 'Build a Flutter app, generating a missing native project.',
+    'test' => 'Run the tests of a Flutter package.',
     'run:android' || 'run:ios' => 'Run the Flutter app on a platform device.',
     _ => 'Check the app and Flutter toolchain.',
   };
   final target = name == 'build' ? ' <apk|appbundle|ios|ipa>' : '';
+  final paths = name == 'test' ? ' [files or folders]' : '';
   final forwarding =
       name == 'build' || name.startsWith('run:') ? ' [-- Flutter options]' : '';
-  return '$summary\n\nUsage: fuse $name$target [directory] [options]$forwarding\n\n${parser.commands[name]!.usage}';
+  return '$summary\n\nUsage: fuse $name$target [directory]$paths [options]$forwarding\n\n${parser.commands[name]!.usage}';
 }
 
 Future<({String dart, String flutter, String? flutterRoot})> _checkFlutter(

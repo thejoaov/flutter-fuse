@@ -112,7 +112,7 @@ Future<void> executeCommand(
     config,
     targets,
     name,
-    interactive: _interactive,
+    interactive: interactive,
   );
   if (resolved == null) {
     stderr.writeln('Prebuild cancelled before changing native files.');
@@ -324,7 +324,7 @@ Future<bool> confirmClean(Directory root, {bool? gitClean}) async {
     return true;
   }
   if (gitClean ?? await gitWorktreeIsClean(root)) return true;
-  if (!_interactive) {
+  if (!interactive) {
     stderr.writeln(
       'Git status is dirty or unavailable. Recreating the selected native folders in a non-interactive terminal.',
     );
@@ -349,13 +349,14 @@ Future<bool> gitWorktreeIsClean(Directory root) async {
   }
 }
 
-bool get _interactive =>
+/// Whether a person can answer a question.
+bool get interactive =>
     stdin.hasTerminal &&
     stdioType(stdout) == StdioType.terminal &&
     !const {'1', 'true'}.contains(Platform.environment['CI']?.toLowerCase());
 
 bool confirmMalformed(FusePlatform platform) {
-  if (!_interactive) {
+  if (!interactive) {
     stderr.writeln('Recreating malformed ${platform.name}/.');
     return true;
   }

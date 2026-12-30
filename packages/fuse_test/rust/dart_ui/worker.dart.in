@@ -1,0 +1,18 @@
+// The project: every suite, over the program in framework.dart.in. Generated.
+import 'FRAMEWORK';
+// IMPORTS
+
+final Targets targets = [
+  // TARGETS
+];
+
+/// Started by the framework program, which is already running.
+@pragma('vm:entry-point')
+Future<void> run() => serve(targets);
+
+/// Started as a whole program, on this VM or on the official flutter_tester.
+@pragma('vm:entry-point')
+Future<void> main(List<String> args) {
+  startFuseUi();
+  return run();
+}
