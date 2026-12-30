@@ -25,6 +25,14 @@ flutter pub add dev:fuse_test
 
 If you refuse, the command runs `flutter test`. In CI, or without a terminal, it never asks. Commit the change to `pubspec.yaml` to use the runner there too.
 
+To run only some tests, pass files or folders of `test/`:
+
+```sh
+dart run fuse_cli test test/cart_test.dart
+```
+
+Only those files are compiled, and the cache of the complete run stays as it was. A file outside `test/`, such as an integration test, runs with `flutter test`.
+
 The first run of a small project takes about as long as `flutter test`. See the [command options](./commands.mdx#test) to choose tests by tag.
 
 ## Configure the runner
@@ -43,7 +51,16 @@ flutter_tester:
 | `concurrency` | How many test files run at the same time, from 1 to 15. Use less on a computer with little memory. | One for each processor, up to 15 |
 | `flutter_tester` | Files and folders that always run with the engine of Flutter. Paths start at the package folder. | None |
 
-An unknown key, or a path that does not exist, stops the command with an error. `flutter test` does not read this file.
+If the app has a [Fuse config file](./configuration/index.mdx), you can use its `tests` key instead, with the names in the style of that file:
+
+```yaml title="fuse.yaml"
+tests:
+  concurrency: 4
+  flutterTester:
+    - test/goldens
+```
+
+Use one place or the other. If both exist, the command stops with an error, as it does for an unknown key or a path that does not exist. `fuse.config.dart` cannot set these values, and `flutter test` does not read them.
 
 ## Configure the tests
 
@@ -66,7 +83,7 @@ Add a file to `flutter_tester` when it should never use the other engine. Golden
 
 ## What it does not do
 
-Use `flutter test` to run one file or one test by name, to collect coverage, and to update golden files.
+Use `flutter test` to run one test by name, to collect coverage, and to update golden files.
 
 `fuse_test` needs Flutter 3.47 or later, on macOS, Linux with glibc 2.31 or later, or Windows on x64. On other systems `fuse test` runs `flutter test`.
 

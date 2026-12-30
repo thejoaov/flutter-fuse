@@ -87,8 +87,10 @@ Options after `--` go to `flutter build`.
 Runs the tests of the package, with the experimental `fuse_test` runner if the app has it and with `flutter test` if not. See [Test runner](./testing.mdx) to install and configure it.
 
 ```sh
-dart run fuse_cli test --exclude-tags slow
+dart run fuse_cli test test/cart_test.dart --exclude-tags slow
 ```
+
+Without files or folders, it runs all of `test/`.
 
 | Option | Effect |
 | --- | --- |

@@ -117,11 +117,21 @@ void main() {
     expect(compiled.exitCode, 0, reason: '${compiled.stderr}');
 
     // Python gives the command a terminal that receives the answer.
-    Future<(String, int)> run({String? answer}) async {
+    Future<(String, int)> run({String? answer, bool inside = false}) async {
       final command = [
         Platform.resolvedExecutable,
         cli,
-        ...['test', app.path, '-t', 'a || b', '-t', 'c', '-x', 'slow'],
+        ...[
+          'test',
+          if (!inside) app.path,
+          'test/a_test.dart',
+          '-t',
+          'a || b',
+          '-t',
+          'c',
+          '-x',
+          'slow',
+        ],
         '--run-skipped',
       ];
       const terminal =
@@ -132,6 +142,7 @@ void main() {
         answer == null ? command.sublist(1) : ['-c', terminal, ...command],
         // Fuse does not ask in CI.
         environment: {'CI': '', 'FUSE_FLUTTER': '${bin.path}/flutter'},
+        workingDirectory: inside ? app.path : null,
       );
       if (answer != null) child.stdin.writeln(answer);
       final output = await Future.wait([
@@ -142,13 +153,19 @@ void main() {
       return (output.join().replaceAll('\r', ''), await child.exitCode);
     }
 
-    String tested(String program) => [
+    String tested(String program, [String? options]) => [
       program,
       app.resolveSymbolicLinksSync(),
       'dotenv',
       bin.path,
-      ...['test', '--tags=a || b', '--tags=c', '--exclude-tags=slow'],
-      '--run-skipped\n',
+      ...[
+        'test',
+        if (options != null) options,
+        '--tags=a || b',
+        '--tags=c',
+        '--exclude-tags=slow',
+      ],
+      ...['--run-skipped', 'test/a_test.dart\n'],
     ].join('\n');
 
     config.writeAsStringSync(without);
@@ -172,6 +189,18 @@ void main() {
     (output, code) = await run();
     expect(output, startsWith(tested('fuse-test')));
     expect(output, isNot(contains('pub ')));
+
+    final fuse = File('${app.path}/fuse.yaml')
+      ..writeAsStringSync('tests: {concurrency: 2, flutterTester: [test/a]}\n');
+    (output, code) = await run(inside: true);
+    const options = '--config={"concurrency":2,"flutterTester":["test/a"]}';
+    expect(output, startsWith(tested('fuse-test', options)));
+
+    fuse.writeAsStringSync('tests: 2\n');
+    (output, code) = await run();
+    expect(output, contains('tests must be an object'));
+    expect(code, 1);
+    fuse.deleteSync();
 
     pubspec.writeAsStringSync('dev_dependencies: {fuse_test: any}\n');
     config.writeAsStringSync(without);

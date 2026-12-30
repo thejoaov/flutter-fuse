@@ -11,7 +11,7 @@ flutter pub add dev:fuse_test
 dart run fuse_cli test
 ```
 
-If the app does not have this package, `fuse test` offers to add it. To go back to `flutter test`, remove it.
+Pass files or folders of `test/` to run only those. If the app does not have this package, `fuse test` offers to add it. To go back to `flutter test`, remove it.
 
 It keeps the compiler and the compiled code between runs, and starts every test file in a process of its own. A file that fails runs again with the engine of your Flutter SDK, and only that result counts. It needs Flutter 3.47 or later.
 
@@ -34,6 +34,8 @@ concurrency: 4
 flutter_tester:
   - test/goldens
 ```
+
+In an app with a Fuse config file, its `tests` key can hold the same settings, as `concurrency` and `flutterTester`.
 
 Tags, timeouts and skipped tests stay in `dart_test.yaml`. See the [documentation](https://thejoaov.github.io/flutter-fuse/en/docs/testing/).
 

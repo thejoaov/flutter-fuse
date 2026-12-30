@@ -2,7 +2,7 @@
 
 ## 0.2.3
 
-- Add `fuse test`, which runs the tests of a Flutter package. It offers to add the experimental `fuse_test`, a native runner that keeps compiled code between runs, and uses `flutter test` without it.
+- Add `fuse test`, which runs the tests of a Flutter package. It offers to add the experimental `fuse_test`, a native runner that keeps compiled code between runs, and uses `flutter test` without it. Pass files or folders of `test/` to run only those, and configure the runner with the `tests` key of the Fuse config.
 
 ## 0.2.2
 

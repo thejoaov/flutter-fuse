@@ -27,7 +27,7 @@ fn folder_of(name: &str, lab: &Path) -> Result<PathBuf> {
 }
 
 /// Test files and the flutter_test_config.dart that runs them, if any.
-type Wrappers = std::collections::BTreeMap<String, String>;
+pub(super) type Wrappers = std::collections::BTreeMap<String, String>;
 
 fn program(
     paths: &[String],
@@ -399,7 +399,7 @@ fn affected(errors: &str, app: &Path, paths: &[String], graph: &Value) -> Result
 }
 
 /// What the suites import from fixed packages, whatever the platform.
-fn fixed_imports<'a>(
+pub(super) fn fixed_imports<'a>(
     roots: impl Iterator<Item = &'a String>,
     graph: &'a Value,
 ) -> Result<BTreeSet<&'a str>> {
@@ -434,7 +434,9 @@ include!("image.rs.in");
 pub(super) type Built = (Vec<&'static str>, std::collections::BTreeMap<usize, String>);
 #[allow(clippy::too_many_arguments)]
 pub(super) fn build(
+    name: &'static str,
     paths: &[String],
+    imports: &BTreeSet<&str>,
     wrappers: &Wrappers,
     graph: &Value,
     options: &official::Options,
@@ -448,7 +450,7 @@ pub(super) fn build(
             .iter()
             .map(|p| tier(p, graph))
             .collect::<Result<Vec<_>>>()?,
-        Err(env::VarError::NotPresent) | Ok("mono") => vec!["worker"; paths.len()],
+        Err(env::VarError::NotPresent) | Ok("mono") => vec![name; paths.len()],
         _ => bail!("split requires strict isolation; expected mono or split"),
     };
     let mut broken = std::collections::BTreeMap::new();
@@ -458,10 +460,9 @@ pub(super) fn build(
         sdk,
         options,
     };
-    let imports = fixed_imports(paths.iter().chain(wrappers.values()), graph)?;
     for name in layout.clone().into_iter().collect::<BTreeSet<_>>() {
         loop {
-            let (framework, ready) = compiler.framework(&imports)?;
+            let (framework, ready) = compiler.framework(imports)?;
             let code = program(paths, wrappers, &layout, name, &framework.program)?;
             note!(
                 "GROUP {name} {}",

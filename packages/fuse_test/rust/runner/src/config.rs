@@ -447,19 +447,29 @@ pub struct Config {
     exclude: Vec<Selector>,
     fold: Option<(bool, Vec<String>)>,
 }
-/// fuse_test.yaml has what only this runner needs. The rest is in dart_test.yaml.
+/// What only this runner needs, from fuse_test.yaml or the `tests` key of the Fuse
+/// config, which arrives as JSON. The rest is in dart_test.yaml.
 #[derive(Debug, Default)]
 pub struct Own {
     pub concurrency: Option<usize>,
     pub flutter_tester: Vec<PathBuf>,
 }
 impl Own {
-    pub fn read(app: &Path) -> Result<Self> {
+    pub fn read(app: &Path, fuse: Option<&str>) -> Result<Self> {
         let path = app.join("fuse_test.yaml");
-        if !path.exists() {
-            return Ok(Self::default());
+        match (path.exists(), fuse) {
+            (false, None) => Ok(Self::default()),
+            (true, None) => Self::parse(app, &fs::read_to_string(path)?, "flutter_tester")
+                .context("fuse_test.yaml"),
+            // JSON is YAML. The keys follow the style of each file.
+            (false, Some(text)) => {
+                Self::parse(app, text, "flutterTester").context("tests in the Fuse config")
+            }
+            _ => bail!("fuse_test.yaml and the tests key of the Fuse config both exist. Keep one"),
         }
-        let mut documents = YamlLoader::load_from_str(&fs::read_to_string(path)?)?;
+    }
+    fn parse(app: &Path, text: &str, listed: &str) -> Result<Self> {
+        let mut documents = YamlLoader::load_from_str(text)?;
         let map = match documents.pop() {
             None | Some(Yaml::Null) => return Ok(Self::default()),
             Some(Yaml::Hash(map)) => map,
@@ -468,8 +478,8 @@ impl Own {
         for key in map.keys() {
             let key = key.as_str().context("a key is not a string")?;
             ensure!(
-                ["concurrency", "flutter_tester"].contains(&key),
-                "unknown key {key:?}. Use concurrency or flutter_tester"
+                ["concurrency", listed].contains(&key),
+                "unknown key {key:?}. Use concurrency or {listed}"
             );
         }
         let fields = Fields(&map);
@@ -479,9 +489,9 @@ impl Own {
             _ => bail!("concurrency must be a number from 1 to 15"),
         };
         let mut flutter_tester = vec![];
-        for name in fields.list("flutter_tester")? {
+        for name in fields.list(listed)? {
             let path = app.join(&name);
-            ensure!(path.exists(), "flutter_tester: {name} does not exist");
+            ensure!(path.exists(), "{listed}: {name} does not exist");
             // The same form as the paths of the tests, also with `./` or `..`.
             flutter_tester.push(system::canonical(&path)?);
         }
@@ -497,6 +507,8 @@ pub struct Options {
     pub tags: Vec<String>,
     pub exclude_tags: Vec<String>,
     pub run_skipped: bool,
+    /// Files and folders of the project, or none for all.
+    pub paths: Vec<String>,
 }
 impl Options {
     pub fn take(args: &mut Vec<String>) -> Self {
@@ -506,6 +518,8 @@ impl Options {
                 out.tags.push(tag.into());
             } else if let Some(tag) = arg.strip_prefix("--exclude-tags=") {
                 out.exclude_tags.push(tag.into());
+            } else if let Some(path) = arg.strip_prefix("--path=") {
+                out.paths.push(path.into());
             } else if arg == "--run-skipped" {
                 out.run_skipped = true;
             } else {
@@ -523,6 +537,7 @@ impl Options {
                 .map(|t| format!("--exclude-tags={t}")),
         );
         out.extend(self.run_skipped.then(|| "--run-skipped".into()));
+        out.extend(self.paths.iter().cloned());
         out
     }
 }
@@ -1049,7 +1064,7 @@ mod tests {
         let root = system::canonical(&root)?;
         let read = |text: &str| {
             fs::write(root.join("fuse_test.yaml"), text)?;
-            Own::read(&root)
+            Own::read(&root, None)
         };
         let own = read("concurrency: 4\nflutter_tester:\n  - ./test/goldens\n")?;
         assert_eq!(own.concurrency, Some(4));
@@ -1072,6 +1087,13 @@ mod tests {
             let error = format!("{:#}", read(wrong).unwrap_err());
             assert!(error.contains(why), "{wrong}: {error}");
         }
+        let both = Own::read(&root, Some("{}")).unwrap_err().to_string();
+        assert!(both.contains("Keep one"), "{both}");
+        fs::remove_file(root.join("fuse_test.yaml"))?;
+        let fuse = |text| Own::read(&root, Some(text));
+        let own = fuse(r#"{"concurrency":2,"flutterTester":["test/goldens"]}"#)?;
+        assert_eq!((own.concurrency, own.flutter_tester.len()), (Some(2), 1));
+        assert!(fuse(r#"{"flutter_tester":[]}"#).is_err());
         fs::remove_dir_all(root)?;
         Ok(())
     }

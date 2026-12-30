@@ -45,6 +45,8 @@ fn discover(dir: &Path, files: &mut BTreeSet<String>) -> Result<()> {
 }
 
 struct Plan {
+    /// Name of the compiled program.
+    program: &'static str,
     paths: Vec<String>,
     queue: Vec<usize>,
     kernels: Vec<&'static str>,
@@ -73,6 +75,27 @@ fn wrapper(app: &Path, test: &str) -> Result<Option<String>> {
         }
     }
     Ok(None)
+}
+
+/// The test files that someone asked for, by their path or by a folder.
+fn wanted(app: &Path, asked: &[String], files: &BTreeSet<String>) -> Result<BTreeSet<String>> {
+    let tests = app.join("test");
+    let mut out = BTreeSet::new();
+    for name in asked {
+        let path = system::canonical(&app.join(name)).with_context(|| name.clone())?;
+        let found: Vec<_> = files
+            .iter()
+            .filter(|f| Path::new(f).starts_with(&path))
+            .cloned()
+            .collect();
+        // Flutter runs others as well, for example those of integration_test on a device.
+        ensure!(
+            path.starts_with(&tests) && (path.is_dir() || !found.is_empty()),
+            "{name} is not a test file in test/"
+        );
+        out.extend(found);
+    }
+    Ok(out)
 }
 
 /// Splits the files by what the configuration says, without running anything.
@@ -149,6 +172,7 @@ fn plan(
     }
     fs::write(lab.join("plan.json"), serde_json::to_vec_pretty(&summary)?)?;
     Ok(Plan {
+        program: kernels::ALL,
         paths,
         queue,
         kernels: vec![],
@@ -179,10 +203,20 @@ fn prepare(
     let mut files = BTreeSet::new();
     discover(&app.join("test"), &mut files)?;
     let config = config::Config::read(app, options).context("configuration")?;
+    // Flutter and the packages are compiled once for all files, also if few of them run.
+    let mut every = BTreeSet::new();
+    let mut program = kernels::ALL;
+    if !options.paths.is_empty() {
+        let some = wanted(app, &options.paths, &files)?;
+        every = choose(&config, files)?.run;
+        files = some;
+        program = kernels::CHOSEN;
+    }
     let chosen = choose(&config, files)?;
+    every.extend(chosen.run.iter().cloned());
     fs::write(lab.join("left.json"), json!(chosen.left).to_string())?;
-    let mut wrappers = std::collections::BTreeMap::new();
-    for path in &chosen.run {
+    let mut wrappers = kernels::Wrappers::new();
+    for path in &every {
         if let Some(file) = wrapper(app, path)? {
             wrappers.insert(path.clone(), file);
         }
@@ -195,7 +229,7 @@ fn prepare(
             project.packages == asked.packages,
             "two package configurations"
         );
-        let mut roots = chosen.run.clone();
+        let mut roots = every.clone();
         roots.extend(wrappers.values().cloned());
         let mut graph = source::graph(&roots, app, &project.name, &project.lib)?;
         for (path, file) in &wrappers {
@@ -205,11 +239,25 @@ fn prepare(
             }
         }
         fs::write(lab.join("graph.json"), graph.to_string())?;
+        let imports = kernels::fixed_imports(roots.iter(), &graph)?;
         let mut plan = plan(app, lab, chosen.run.clone(), &graph, strict)?;
+        plan.program = program;
+        let mut wrappers = wrappers.clone();
+        wrappers.retain(|path, _| chosen.run.contains(path));
         if !plan.paths.is_empty() {
             let start = Instant::now();
-            (plan.kernels, plan.broken) =
-                kernels::build(&plan.paths, &wrappers, &graph, asked, app, lab, sdk, strict)?;
+            (plan.kernels, plan.broken) = kernels::build(
+                program,
+                &plan.paths,
+                &imports,
+                &wrappers,
+                &graph,
+                asked,
+                app,
+                lab,
+                sdk,
+                strict,
+            )?;
             note!("COMPILE {:.4}", start.elapsed().as_secs_f64());
         }
         Ok((plan, graph))
@@ -301,7 +349,14 @@ fn prepare(
     }
     plan.queue.retain(|i| !plan.broken.contains_key(i));
     if !plan.queue.is_empty() {
-        plan.images = kernels::images(lab, &plan.paths, &plan.settings, &graph, &plan.broken)?;
+        plan.images = kernels::images(
+            lab,
+            plan.program,
+            &plan.paths,
+            &plan.settings,
+            &graph,
+            &plan.broken,
+        )?;
     }
     if plan.images.training.is_some() {
         // Keep the other slots busy with these while one slot trains. Stable sort.
@@ -346,16 +401,28 @@ fn delegate(
     })
 }
 
-/// `fuse-test test`, in the folder of a package. Finds by itself what the experiments
-/// give to `run` through the environment, and works in .dart_tool.
-pub(super) fn test(args: Vec<String>) -> Result<ExitCode> {
+/// `fuse-test test [--config=JSON] [OPTIONS] [PATHS]`, in the folder of a package.
+/// Finds by itself what the experiments give to `run` through the environment, and
+/// works in .dart_tool.
+pub(super) fn test(mut args: Vec<String>) -> Result<ExitCode> {
     let app = system::canonical(&env::current_dir()?)?;
     ensure!(
         app.join("pubspec.yaml").is_file(),
         "no pubspec.yaml in {}",
         app.display()
     );
-    let own = config::Own::read(&app).context("fuse_test.yaml")?;
+    let mut fuse = None;
+    args.retain_mut(|arg| {
+        if let Some(text) = arg.strip_prefix("--config=") {
+            fuse = Some(text.to_owned());
+            return false;
+        }
+        if !arg.starts_with("--") {
+            *arg = format!("--path={arg}");
+        }
+        true
+    });
+    let own = config::Own::read(&app, fuse.as_deref())?;
     let _ = fallback::LISTED.set(own.flutter_tester);
     let sdk = official::resolved_sdk(&app)?;
     let work = app.join(".dart_tool").join("fuse_test");
@@ -570,6 +637,41 @@ mod tests {
         );
         assert!(risks(&g, "clean").unwrap().is_empty());
         assert!(risks(&g, "absent").is_err());
+    }
+    #[test]
+    fn finds_the_chosen_files() -> Result<()> {
+        let root = env::temp_dir().join(format!("fuse-paths-{:032x}", rand::random::<u128>()));
+        fs::create_dir_all(root.join("test/a"))?;
+        fs::create_dir_all(root.join("integration_test"))?;
+        let root = system::canonical(&root)?;
+        for file in [
+            "test/a/x_test.dart",
+            "test/a/y_test.dart",
+            "test/a_test.dart",
+            "test/helper.dart",
+            "integration_test/z_test.dart",
+        ] {
+            fs::write(root.join(file), "")?;
+        }
+        let mut files = BTreeSet::new();
+        discover(&root.join("test"), &mut files)?;
+        let ask = |names: &[&str]| {
+            let names: Vec<_> = names.iter().map(|n| n.to_string()).collect();
+            wanted(&root, &names, &files)
+        };
+        assert_eq!(ask(&["test"])?, files);
+        assert_eq!(ask(&["./test/a", "test/a/x_test.dart"])?.len(), 2);
+        assert_eq!(ask(&["test/a_test.dart", "test/a_test.dart"])?.len(), 1);
+        for other in [
+            "test/none_test.dart",
+            "test/helper.dart",
+            ".",
+            "integration_test",
+        ] {
+            assert!(ask(&[other]).is_err(), "{other}");
+        }
+        fs::remove_dir_all(root)?;
+        Ok(())
     }
     #[test]
     fn discovery_and_isolation_are_independent_of_prior_results() -> Result<()> {

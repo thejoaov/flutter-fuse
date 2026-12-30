@@ -178,13 +178,18 @@ Future<int> runCli(List<String> args) async {
   final native = command.name == 'native';
   final directories =
       native || build ? command.rest.skip(1).toList() : command.rest;
-  if (directories.length > 1) {
+  if (directories.length > 1 && command.name != 'test') {
     stderr.writeln('Fuse: Unexpected argument ${directories[1]}.');
     return 1;
   }
   try {
+    // Only `fuse test` also takes files and folders of the package.
+    final hasRoot =
+        directories.isNotEmpty &&
+        (command.name != 'test' ||
+            File(p.join(directories.first, 'pubspec.yaml')).existsSync());
     final root = appRoot(
-      directories.isEmpty ? Directory.current : Directory(directories.single),
+      hasRoot ? Directory(directories.first) : Directory.current,
     );
     if (native) {
       final op = command.rest.firstOrNull;
@@ -223,6 +228,7 @@ Future<int> runCli(List<String> args) async {
         for (final name in ['tags', 'exclude-tags'])
           for (final tags in command.multiOption(name)) '--$name=$tags',
         if (command.flag('run-skipped')) '--run-skipped',
+        ...directories.skip(hasRoot ? 1 : 0),
       ]);
     }
     final toolchain = await _checkFlutter(root);
@@ -378,9 +384,10 @@ String _commandUsage(ArgParser parser, String name) {
     _ => 'Check the app and Flutter toolchain.',
   };
   final target = name == 'build' ? ' <apk|appbundle|ios|ipa>' : '';
+  final paths = name == 'test' ? ' [files or folders]' : '';
   final forwarding =
       name == 'build' || name.startsWith('run:') ? ' [-- Flutter options]' : '';
-  return '$summary\n\nUsage: fuse $name$target [directory] [options]$forwarding\n\n${parser.commands[name]!.usage}';
+  return '$summary\n\nUsage: fuse $name$target [directory]$paths [options]$forwarding\n\n${parser.commands[name]!.usage}';
 }
 
 Future<({String dart, String flutter, String? flutterRoot})> _checkFlutter(

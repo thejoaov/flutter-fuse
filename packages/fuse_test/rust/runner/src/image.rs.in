@@ -188,6 +188,11 @@ fn training_set(
     Ok(chosen)
 }
 
+/// The program with every suite, which only a complete run replaces, and the one with
+/// the files that someone chose.
+pub(super) const ALL: &str = "worker";
+pub(super) const CHOSEN: &str = "chosen";
+
 /// What suites can start from now, and the images worth making.
 pub(super) struct Images {
     pub level: u8,
@@ -198,6 +203,7 @@ pub(super) struct Images {
 }
 pub(super) fn images(
     lab: &Path,
+    name: &str,
     paths: &[String],
     settings: &config::Settings,
     graph: &Value,
@@ -214,10 +220,10 @@ pub(super) fn images(
     }
     ensure!(env::var("FUSE_LAYOUT").as_deref() != Ok("split"), "training needs one kernel");
     let flags = train_flags();
-    let name = "worker";
     let set = training_set(paths, graph, broken)?;
     // A small project does not win back the training, which every edit would repeat.
-    let large = set.len() >= 5;
+    // Neither do some chosen files, which are other ones the next time.
+    let large = set.len() >= 5 && name == ALL;
     // There are no inputs if a source was saved while it compiled. See `Entry::keep`.
     if let (true, Ok(inputs)) = (large, fs::read_to_string(part(name)?.join("inputs"))) {
         let program = lab.join(format!("{name}.dart"));

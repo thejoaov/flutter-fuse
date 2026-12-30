@@ -25,6 +25,14 @@ flutter pub add dev:fuse_test
 
 Se você recusar, o comando roda o `flutter test`. Em CI, ou sem terminal, ele nunca pergunta. Faça commit da mudança no `pubspec.yaml` para usar o runner lá também.
 
+Para rodar só alguns testes, passe arquivos ou pastas de `test/`:
+
+```sh
+dart run fuse_cli test test/cart_test.dart
+```
+
+Só esses arquivos são compilados, e o cache da execução completa fica como estava. Um arquivo fora de `test/`, como um teste de integração, roda com o `flutter test`.
+
 A primeira execução de um projeto pequeno leva mais ou menos o tempo do `flutter test`. Veja as [opções do comando](./commands.mdx#test) para escolher testes por tag.
 
 ## Configure o runner [#configure-the-runner]
@@ -43,7 +51,16 @@ flutter_tester:
 | `concurrency` | Quantos arquivos de teste rodam ao mesmo tempo, de 1 a 15. Use menos num computador com pouca memória. | Um por processador, até 15 |
 | `flutter_tester` | Arquivos e pastas que sempre rodam com o motor do Flutter. Os caminhos partem da pasta do pacote. | Nenhum |
 
-Uma chave desconhecida, ou um caminho que não existe, interrompe o comando com um erro. O `flutter test` não lê este arquivo.
+Se o app tem um [arquivo de configuração do Fuse](./configuration/index.mdx), você pode usar a chave `tests` dele, com os nomes no estilo daquele arquivo:
+
+```yaml title="fuse.yaml"
+tests:
+  concurrency: 4
+  flutterTester:
+    - test/goldens
+```
+
+Use um lugar ou o outro. Se os dois existirem, o comando para com um erro, e faz o mesmo com uma chave desconhecida ou um caminho que não existe. O `fuse.config.dart` não define esses valores, e o `flutter test` não os lê.
 
 ## Configure os testes [#configure-the-tests]
 
@@ -66,7 +83,7 @@ Coloque um arquivo em `flutter_tester` quando ele nunca deve usar o outro motor.
 
 ## O que ele não faz [#what-it-does-not-do]
 
-Use o `flutter test` para rodar um arquivo só ou um teste pelo nome, para medir cobertura e para atualizar imagens golden.
+Use o `flutter test` para rodar um teste pelo nome, para medir cobertura e para atualizar imagens golden.
 
 O `fuse_test` precisa do Flutter 3.47 ou mais novo, no macOS, no Linux com glibc 2.31 ou mais nova, ou no Windows x64. Em outros sistemas o `fuse test` roda o `flutter test`.
 

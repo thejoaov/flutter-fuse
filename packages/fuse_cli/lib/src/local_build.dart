@@ -75,9 +75,10 @@ const _testSystems = {
 Future<int> runTests(Directory root, List<String> options) async {
   final flutter = await selectFlutterExecutable(root);
   final runner = await _testRunner(root, flutter);
+  final config = runner == null ? null : readTestConfig(root);
   final child = await Process.start(
     runner ?? flutter,
-    ['test', ...options],
+    ['test', if (config != null) '--config=${jsonEncode(config)}', ...options],
     mode: ProcessStartMode.inheritStdio,
     environment: {
       ...projectEnvironment(

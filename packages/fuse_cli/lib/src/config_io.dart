@@ -34,10 +34,7 @@ File? staticConfigFile(Directory root) {
   return null;
 }
 
-FuseConfig readStaticConfig(Directory root, {void Function(String)? warn}) {
-  final file = staticConfigFile(root);
-  final pubspec = readPubspec(root);
-  final appName = stringValue(pubspec['name'], 'pubspec name');
+Map<String, Object?> _readConfigMap(File? file) {
   final source = file?.readAsStringSync();
   final Object? raw = switch (p.extension(file?.path ?? '')) {
     '.json' => jsonDecode(source!),
@@ -45,7 +42,20 @@ FuseConfig readStaticConfig(Directory root, {void Function(String)? warn}) {
     '.yaml' || '.yml' => _parseYaml(source!, file!.uri),
     _ => null,
   };
-  final map = objectMap(raw, file?.path ?? 'configuration');
+  return objectMap(raw, file?.path ?? 'configuration');
+}
+
+/// The `tests` key of the config file, which only `fuse test` uses.
+Map<String, Object?>? readTestConfig(Directory root) {
+  final tests = _readConfigMap(staticConfigFile(root))['tests'];
+  return tests == null ? null : objectMap(tests, 'tests');
+}
+
+FuseConfig readStaticConfig(Directory root, {void Function(String)? warn}) {
+  final file = staticConfigFile(root);
+  final pubspec = readPubspec(root);
+  final appName = stringValue(pubspec['name'], 'pubspec name');
+  final map = _readConfigMap(file);
   final android = objectMap(map['android'], 'android');
   final ios = objectMap(map['ios'], 'ios');
   final iosIcon = ios['icon'];
@@ -80,6 +90,7 @@ FuseConfig readStaticConfig(Directory root, {void Function(String)? warn}) {
       'buildProperties',
       'androidStatusBar',
       'androidNavigationBar',
+      'tests',
     }, '');
     checkKeys(android, {
       'scheme',
