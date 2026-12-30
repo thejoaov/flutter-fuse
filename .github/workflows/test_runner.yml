@@ -100,7 +100,8 @@ jobs:
         with:
           name: native
       - run: tar -xf native.tar -C packages/fuse_test
-      - run: flutter --version && dart pub get
+      # Unlike dart pub get, it downloads the sky_engine of a new Flutter first.
+      - run: flutter pub get
       - name: fuse test uses the native runner
         run: |
           dart run fuse_cli test packages/fuse_live_activities 2>&1 | tee output.txt
