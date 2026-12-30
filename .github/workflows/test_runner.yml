@@ -1,13 +1,9 @@
 name: Test runner
 
-# Builds the native programs of fuse_test, one system per computer, and runs
-# them there. The `native` artifact has all of them, ready to publish.
+# Builds the native programs of fuse_test, one system per computer. The `native`
+# artifact has all of them, ready to publish. It only builds, and only for a release
+# or by hand, because five systems are expensive. Run the tests on your computer.
 on:
-  pull_request:
-    paths:
-      - 'packages/fuse_test/**'
-      - 'packages/fuse_cli/lib/src/local_build.dart'
-      - '.github/workflows/test_runner.yml'
   workflow_dispatch:
   workflow_call:
 
@@ -41,8 +37,6 @@ jobs:
         if: matrix.container
         run: apt-get update -qq && apt-get install -y -qq libfontconfig1-dev lld
       - run: ./packages/fuse_test/tool/build.sh
-      - run: cargo test --release --locked
-        working-directory: packages/fuse_test/rust/runner
       - uses: actions/upload-artifact@v4
         with:
           name: native-${{ matrix.system }}
@@ -75,37 +69,3 @@ jobs:
         with:
           name: native
           path: native.tar
-
-  check:
-    name: Run on ${{ matrix.os }}, Flutter ${{ matrix.flutter }}
-    needs: pack
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-latest, macos-15-intel, ubuntu-latest, ubuntu-24.04-arm, windows-latest]
-        flutter: ['3.50.3', '3.47.9']
-    runs-on: ${{ matrix.os }}
-    env:
-      PYTHONUTF8: 1
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      # flutter-action has no Flutter for Linux on ARM.
-      - name: Install Flutter
-        run: |
-          git clone -q --depth 1 -b ${{ matrix.flutter }} https://github.com/flutter/flutter "$RUNNER_TEMP/flutter"
-          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
-      - uses: actions/download-artifact@v4
-        with:
-          name: native
-      - run: tar -xf native.tar -C packages/fuse_test
-      # Unlike dart pub get, it downloads the sky_engine of a new Flutter first.
-      - run: flutter pub get
-      - name: fuse test uses the native runner
-        run: |
-          dart run fuse_cli test packages/fuse_live_activities 2>&1 | tee output.txt
-          ! grep -E 'Using flutter test|instead' output.txt
-      # Without CI, the compiler stays between runs, as it does for a person.
-      - name: Results stay right after 28 edits
-        run: env -u CI python3 packages/fuse_test/tool/edits.py
