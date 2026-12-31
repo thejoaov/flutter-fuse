@@ -61,6 +61,7 @@ void writeIosSupportFiles(
   Directory native,
   List<WidgetSource> widgets,
   String? appGroup, {
+  bool groupFromPlist = false,
   BundleOptions? bundle,
 }) {
   for (final extension in _IosExtension.of(widgets, bundle: bundle)) {
@@ -68,10 +69,13 @@ void writeIosSupportFiles(
         File(p.join(native.path, path))
           ..parent.createSync(recursive: true)
           ..writeAsStringSync(content);
+    final variantGroup =
+        groupFromPlist && extension.infoPlist == null && appGroup != null;
     if (extension.infoPlist == null) {
       write(
         extension.generatedInfoPlist,
         _plist('''
+${variantGroup ? '<key>FuseWidgetGroup</key><string>${const HtmlEscape(HtmlEscapeMode.element).convert(appGroup)}</string>' : ''}
 	<key>NSExtension</key>
 	<dict>
 		<key>NSExtensionPointIdentifier</key>
@@ -94,7 +98,15 @@ void writeIosSupportFiles(
       );
     }
     for (final MapEntry(:key, :value) in extension.swift(appGroup).entries) {
-      write(key, value);
+      write(
+        key,
+        variantGroup
+            ? value.replaceAll(
+              swiftString(appGroup),
+              '(Bundle.main.object(forInfoDictionaryKey: "FuseWidgetGroup") as! String)',
+            )
+            : value,
+      );
     }
     for (final MapEntry(:key, :value) in extension.previews.entries) {
       value.copySync(p.join(native.path, key));

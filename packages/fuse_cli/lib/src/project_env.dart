@@ -12,10 +12,8 @@ Map<String, String> projectEnvironment(
   final process = inherited ?? Platform.environment;
   if (process['FUSE_NO_DOTENV'] == '1') return const {};
   final selected = mode ?? process['FUSE_ENV'] ?? 'development';
-  if (!const {'development', 'production', 'test'}.contains(selected)) {
-    throw const FormatException(
-      'FUSE_ENV must be development, production or test.',
-    );
+  if (!RegExp(r'^[A-Za-z0-9][A-Za-z0-9_-]*$').hasMatch(selected)) {
+    throw const FormatException('Invalid environment name.');
   }
 
   final values = <String, String>{};
@@ -99,5 +97,8 @@ bool _isProcessSetting(String key) {
         'FUSE_FLUTTER',
         'FUSE_NO_DOTENV',
         'FUSE_DEBUG',
+        'FUSE_ENV',
+        'FUSE_PROFILE',
+        'FUSE_CACHE_DIR',
       }.contains(name);
 }

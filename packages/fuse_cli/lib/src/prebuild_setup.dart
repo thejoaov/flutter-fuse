@@ -218,6 +218,7 @@ void ensurePodfile(Directory native, String? flutterRoot) {
 Future<void> prepareIosDependencies(
   Directory root, {
   required bool installExplicitPods,
+  String? flavor,
 }) async {
   if (!Platform.isMacOS) return;
   stderr.writeln('Preparing iOS native dependencies…');
@@ -225,6 +226,7 @@ Future<void> prepareIosDependencies(
     'build',
     'ios',
     '--config-only',
+    if (flavor != null) '--flavor=$flavor',
     '--debug',
     '--no-codesign',
     // Pub also generates the Swift package once ios/ exists.

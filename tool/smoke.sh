@@ -125,7 +125,7 @@ printf 'keep Android\n' > android/smoke-marker
 "$dart" run fuse_cli prebuild --platform android --no-clean --no-install
 test -f android/smoke-marker
 test "$(grep -c 'android:scheme="fusecamera"' android/app/src/main/AndroidManifest.xml)" -eq 1
-"$dart" run fuse_cli prebuild --platform android --no-install
+"$dart" run fuse_cli prebuild --clean --platform android --no-install
 test ! -f android/smoke-marker
 test -f ios/smoke-marker
 printf 'PASS clean and incremental paths respect platform selection\n'
@@ -141,7 +141,7 @@ test -f android/smoke-marker
 test -f ios/smoke-marker
 printf 'PASS missing plugin left both platform directories intact\n'
 test -z "$(find .dart_tool/fuse -maxdepth 1 -name 'recovery-*' -print)"
-if FUSE_SMOKE_THROW=1 "$dart" run fuse_cli prebuild --no-install 2>"$work/failure.txt"; then
+if FUSE_SMOKE_THROW=1 "$dart" run fuse_cli prebuild --clean --no-install 2>"$work/failure.txt"; then
   printf 'FAIL a throwing mod unexpectedly succeeded\n' >&2
   exit 1
 fi
@@ -154,7 +154,7 @@ test ! -e android/smoke-marker
 test ! -e ios/smoke-marker
 test -f android/fuse-mod.txt
 printf 'PASS a failed clean leaves partial output and retains previous native files\n'
-"$dart" run fuse_cli prebuild --no-install
+"$dart" run fuse_cli prebuild --clean --no-install
 
 printf 'App directory %s\n' "$app"
 mv fuse.yaml "$work/fuse-original.yaml"

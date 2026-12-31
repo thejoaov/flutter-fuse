@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.4
+
+- Give new apps Home, Playground and Commands tabs with light and dark themes. Use Fuse Router by default or local navigation with `--no-router`.
+- Add the global launcher, create, start, install, JSON diagnostics, build profiles, managed variants, native fingerprints and an optional CI cache.
+
 ## 0.2.3
 
 - Add `fuse test`, which runs the tests of a Flutter package. It offers to add the experimental `fuse_test`, a native runner that keeps compiled code between runs, and uses `flutter test` without it. Pass files or folders to run only those, choose tests with `--name`, `--plain-name` and tags, and configure the runner with the `tests` key of the Fuse config.

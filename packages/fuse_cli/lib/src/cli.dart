@@ -8,6 +8,8 @@ import 'package:xml/xml.dart';
 
 import 'compatibility.dart';
 import 'config_io.dart';
+import 'install.dart';
+import 'fingerprint.dart';
 import 'launcher_assets.dart';
 import 'local_build.dart';
 import 'native_modules/generate.dart';
@@ -15,9 +17,18 @@ import 'native_modules/native_modules.dart';
 import 'plists.dart';
 import 'prebuild.dart';
 import 'runner.dart';
+import 'profiles.dart';
+import 'session.dart';
+import 'starter/app.dart';
 import 'template.dart';
 
-Future<int> runCli(List<String> args) async {
+part 'create.dart';
+
+Future<int> runCli(List<String> args, {Directory? invokedFrom}) async {
+  final from = invokedFrom ?? Directory.current;
+  if (args.isEmpty && interactive && File('pubspec.yaml').existsSync()) {
+    args = ['start'];
+  }
   final parser =
       ArgParser()
         ..addFlag(
@@ -27,6 +38,14 @@ Future<int> runCli(List<String> args) async {
           help: 'Show command help.',
         )
         ..addFlag('version', negatable: false, help: 'Show the Fuse version.');
+  parser.addCommand('start').addFlag('help', abbr: 'h', negatable: false);
+  parser.addCommand('create')
+    ..addFlag('help', abbr: 'h', negatable: false)
+    ..addFlag(
+      'router',
+      defaultsTo: true,
+      help: 'Use Fuse Router for the starter tabs.',
+    );
   parser.addCommand('native')
     ..addFlag('help', abbr: 'h', negatable: false)
     ..addFlag(
@@ -47,7 +66,11 @@ Future<int> runCli(List<String> args) async {
       help:
           'Apply changes to existing native folders. Fuse recreates them by default.',
     )
-    ..addFlag('clean', negatable: false, hide: true)
+    ..addFlag(
+      'clean',
+      negatable: false,
+      help: 'Explicitly replace untracked or locally edited native projects.',
+    )
     ..addFlag(
       'install',
       defaultsTo: true,
@@ -100,7 +123,22 @@ Future<int> runCli(List<String> args) async {
       negatable: false,
       help: 'Import settings from existing native projects.',
     );
-  parser.addCommand('doctor').addFlag('help', abbr: 'h', negatable: false);
+  parser.addCommand('doctor')
+    ..addFlag('help', abbr: 'h', negatable: false)
+    ..addFlag('json', negatable: false);
+  parser.addCommand('install')
+    ..addFlag('help', abbr: 'h', negatable: false)
+    ..addFlag(
+      'check',
+      negatable: false,
+      help: 'Check dependencies without editing the app.',
+    )
+    ..addFlag(
+      'fix',
+      negatable: false,
+      help: 'Fix compatible hosted dependencies.',
+    )
+    ..addFlag('dev', negatable: false, help: 'Add development dependencies.');
   for (final platform in ['android', 'ios']) {
     parser.addCommand('run:$platform')
       ..addFlag('help', abbr: 'h', negatable: false)
@@ -132,6 +170,33 @@ Future<int> runCli(List<String> args) async {
       help: 'Leave out tests with these tags.',
     )
     ..addFlag('run-skipped', negatable: false, help: 'Run skipped tests too.');
+  parser.addCommand('fingerprint')
+    ..addFlag('help', abbr: 'h', negatable: false)
+    ..addFlag('json', negatable: false)
+    ..addFlag('diff', negatable: false)
+    ..addFlag('check', negatable: false)
+    ..addOption('output')
+    ..addOption('against')
+    ..addOption(
+      'platform',
+      abbr: 'p',
+      defaultsTo: 'all',
+      allowed: ['all', 'ios', 'android'],
+    );
+  for (final name in [
+    'config',
+    'start',
+    'build',
+    'run:ios',
+    'run:android',
+    'prebuild',
+    'fingerprint',
+  ]) {
+    parser.commands[name]!.addOption(
+      'profile',
+      help: 'Select a Fuse build profile.',
+    );
+  }
   final separator = args.indexOf('--');
   final forwards =
       args.firstOrNull == 'build' ||
@@ -176,6 +241,22 @@ Future<int> runCli(List<String> args) async {
     stdout.writeln(_commandUsage(parser, command.name!));
     return 0;
   }
+  if (command.name == 'prebuild' &&
+      command.flag('clean') &&
+      command.flag('no-clean')) {
+    stderr.writeln('Choose either --clean or --no-clean.');
+    return 1;
+  }
+  if (command.name == 'create') {
+    return _create(command.rest, command.flag('router'));
+  }
+  final start = command.name == 'start';
+  if (start && !interactive) {
+    stderr.writeln(
+      'fuse start needs an interactive terminal. Use fuse run:ios, fuse run:android or fuse build instead.',
+    );
+    return 1;
+  }
   final build = command.name == 'build';
   final run = command.name!.startsWith('run:');
   final target = build ? command.rest.firstOrNull : null;
@@ -184,6 +265,15 @@ Future<int> runCli(List<String> args) async {
       'Fuse: Select a build target from ${localBuildTargets.keys.join(', ')}.',
     );
     return 1;
+  }
+  if (command.name == 'install') {
+    return installPackages(
+      Directory.current,
+      command.rest,
+      check: command.flag('check'),
+      fix: command.flag('fix'),
+      dev: command.flag('dev'),
+    );
   }
   final native = command.name == 'native';
   final directories =
@@ -223,11 +313,14 @@ Future<int> runCli(List<String> args) async {
       return 0;
     }
     final needsApp =
+        start ||
         build ||
         run ||
         const {'prebuild', 'generate', 'routes'}.contains(command.name);
     if (needsApp) requireFlutterApp(root);
-    if (command.name == 'doctor') return await _doctor(root);
+    if (command.name == 'doctor') {
+      return await _doctor(root, json: command.flag('json'));
+    }
     if (command.name == 'init') {
       await _init(root, importNative: command.flag('import'));
       return 0;
@@ -245,15 +338,21 @@ Future<int> runCli(List<String> args) async {
         for (final name in ['name', 'plain-name', 'tags', 'exclude-tags'])
           for (final value in command.multiOption(name)) '--$name=$value',
         if (command.flag('run-skipped')) '--run-skipped',
-        ...directories.skip(hasRoot ? 1 : 0),
+        for (final path in directories.skip(hasRoot ? 1 : 0))
+          if (!hasRoot &&
+              p.isWithin(root.path, from.path) &&
+              FileSystemEntity.typeSync(p.join(from.path, path)) !=
+                  FileSystemEntityType.notFound)
+            p.relative(p.join(from.path, path), from: root.path)
+          else
+            path,
       ]);
     }
     final toolchain = await _checkFlutter(root);
-    final delegated = await delegateToApp(root, args, dart: toolchain.dart);
-    if (delegated != null) return delegated;
+
     final routes = command.name == 'routes';
     final autoRoutes =
-        (build || run || command.name == 'generate') &&
+        (start || build || run || command.name == 'generate') &&
         Directory(p.join(root.path, 'lib', 'app')).existsSync();
     Future<Process> Function(bool)? generateRoutes;
     if (routes || autoRoutes) {
@@ -298,27 +397,56 @@ Future<int> runCli(List<String> args) async {
       }
       return 0;
     }
-    if (build || run) {
-      final platform =
-          build ? localBuildTargets[target]! : command.name!.split(':').last;
-      final envMode =
-          Platform.environment['FUSE_ENV'] ??
-          (build ? 'production' : 'development');
-      if (!nativeProjectExists(root, platform)) {
+    final catalog = await ProfileCatalog.load(
+      root,
+      toolchain.dart,
+      projectPackageUri(root)!,
+    );
+    final selection = catalog.select(command.option('profile'), build: build);
+    Future<int> prepare(Selection selection, String platform) async {
+      if (platform == 'web') return 0;
+      if (selection.name != null ||
+          !nativeProjectExists(root, platform) ||
+          managedMarker(root, platform).existsSync() ||
+          referenceFile(root, platform).existsSync()) {
         final status = await runProject(
           root,
           {
+            ...selection.request,
             'command': 'prebuild',
             'platform': platform,
-            'clean': false,
-            'envMode': envMode,
+            'clean': true,
+            'automatic': true,
+            'sdk': toolchain.sdk,
             'flutterRoot': toolchain.flutterRoot,
           },
+          catalog: catalog,
           dart: toolchain.dart,
           flutter: toolchain.flutter,
         );
-        if (status != 0 || !nativeProjectExists(root, platform)) return status;
+        if (status != 0 || !nativeProjectExists(root, platform)) {
+          return status == 0 ? 1 : status;
+        }
       }
+      return 0;
+    }
+
+    if (start) {
+      return await DevSession(
+        root,
+        toolchain.flutter,
+        catalog,
+        selection,
+        prepare,
+        generateRoutes,
+      ).start();
+    }
+    if (build || run) {
+      final platform =
+          build ? localBuildTargets[target]! : command.name!.split(':').last;
+      final arguments = selection.flutterArgs(root, platform, flutterArgs);
+      final status = await prepare(selection, platform);
+      if (status != 0) return status;
       final watcher = run ? await generateRoutes?.call(true) : null;
       try {
         return await runLocalFlutter(
@@ -327,8 +455,8 @@ Future<int> runCli(List<String> args) async {
           platform: platform,
           buildTarget: target,
           device: run ? command.option('device') : null,
-          envMode: envMode,
-          arguments: flutterArgs,
+          resolvedEnvironment: selection.env(root),
+          arguments: arguments,
         );
       } finally {
         watcher?.kill();
@@ -337,17 +465,25 @@ Future<int> runCli(List<String> args) async {
     return await runProject(
       root,
       {
+        ...selection.request,
         'command': command.name,
+        'sdk': toolchain.sdk,
+        if (command.name == 'fingerprint') ...{
+          for (final flag in ['json', 'diff', 'check'])
+            flag: command.flag(flag),
+          'platform': command.option('platform'),
+          for (final key in ['against', 'output'])
+            if (command.option(key) case final path?)
+              key: p.normalize(p.join(from.path, path)),
+        },
         'flutterRoot': toolchain.flutterRoot,
         if (command.name == 'prebuild') ...{
           'clean': !command.flag('no-clean'),
+          'explicitClean': command.flag('clean'),
           'install': command.flag('install'),
           'platform': command.option('platform'),
           'skipDependencyUpdate': command.multiOption('skip-dependency-update'),
-          'template': templateReference(
-            command.option('template'),
-            Directory.current,
-          ),
+          'template': templateReference(command.option('template'), from),
         },
         if (command.name == 'config') ...{
           'type': command.option('type'),
@@ -355,6 +491,7 @@ Future<int> runCli(List<String> args) async {
           'full': command.flag('full'),
         },
       },
+      catalog: catalog,
       dart: toolchain.dart,
       flutter: toolchain.flutter,
     );
@@ -369,13 +506,17 @@ String _usage(ArgParser parser) => '''
 Fuse $fuseVersion
 Generate native projects for a Flutter app.
 
-Usage: fuse <command> [options]
+Usage: fuse [--project directory] <command> [options]
 
+  start      Start an interactive development session (default in a terminal).
+  create     Create a new Flutter app with Fuse Router.
+  install    Add packages or check compatibility with --check or --fix.
   init       Create fuse.yaml for an existing Flutter app.
   prebuild   Generate android/ and ios/ from configuration.
   native     Configure existing native projects with native setup [--apply].
   generate   Update the Dart code of native modules and file-based routes.
   routes     Generate file-based routes without running prebuild.
+  fingerprint  Compare native inputs with the last successful generation.
   config     Inspect resolved configuration and native mods.
   doctor     Check the local Flutter toolchain and app setup.
   run:android  Run Android with Flutter after generating a missing project.
@@ -393,24 +534,31 @@ String _commandUsage(ArgParser parser, String name) {
     'native' => 'Use native setup [--apply] or native sync.',
     'generate' => 'Update code generated from native contracts and routes.',
     'routes' => 'Generate lib/routes.g.dart from lib/app.',
+    'fingerprint' => 'Inspect native inputs without generating projects.',
     'config' => 'Inspect the resolved app configuration.',
+    'start' => 'Run one device at a time. Press ? for shortcuts.',
+    'create' => 'Create a new Flutter app in a new directory.',
+    'install' => 'Install packages or check Fuse compatibility.',
     'init' => 'Create the initial Fuse configuration.',
     'build' => 'Build a Flutter app, generating a missing native project.',
     'test' => 'Run the tests of a Flutter package.',
     'run:android' || 'run:ios' => 'Run the Flutter app on a platform device.',
     _ => 'Check the app and Flutter toolchain.',
   };
-  final target = name == 'build' ? ' <apk|appbundle|ios|ipa>' : '';
+  final target = switch (name) {
+    'build' => ' <apk|appbundle|ios|ipa> [directory]',
+    'create' => ' <directory>',
+    'install' => ' [packages]',
+    _ => ' [directory]',
+  };
   final paths = name == 'test' ? ' [files or folders]' : '';
   final forwarding =
       name == 'build' || name.startsWith('run:') ? ' [-- Flutter options]' : '';
-  return '$summary\n\nUsage: fuse $name$target [directory]$paths [options]$forwarding\n\n${parser.commands[name]!.usage}';
+  return '$summary\n\nUsage: fuse $name$target$paths [options]$forwarding\n\n${parser.commands[name]!.usage}';
 }
 
-Future<({String dart, String flutter, String? flutterRoot})> _checkFlutter(
-  Directory root, {
-  bool report = false,
-}) async {
+Future<({String dart, String flutter, String? flutterRoot, String sdk})>
+_checkFlutter(Directory root, {Map<String, Object?>? report}) async {
   final selected = await selectFlutterExecutable(root);
   final ProcessResult result;
   try {
@@ -441,9 +589,13 @@ Future<({String dart, String flutter, String? flutterRoot})> _checkFlutter(
   final label = version['frameworkVersion'] as String?;
   final series = label?.split('.').take(2).join('.');
   if (!testedFlutterSeries.contains(series) || label!.contains('-')) {
-    stderr.writeln(
-      'Flutter ${label ?? 'version unknown'} is outside the targeted stable series (${testedFlutterSeries.join(', ')}).',
-    );
+    final warning =
+        'Flutter ${label ?? 'version unknown'} is outside the targeted stable series (${testedFlutterSeries.join(', ')}).';
+    if (report == null) {
+      stderr.writeln(warning);
+    } else {
+      report['sdkWarning'] = warning;
+    }
   }
   final installation = version['flutterRoot'];
   final bin = installation is String ? p.join(installation, 'bin') : null;
@@ -469,54 +621,128 @@ Future<({String dart, String flutter, String? flutterRoot})> _checkFlutter(
       (candidateFlutter != null && File(candidateFlutter).existsSync()
           ? candidateFlutter
           : selected);
-  if (report) {
-    final dartVersion = version['dartSdkVersion'] ?? 'version unknown';
-    stdout.writeln('Flutter ${label ?? 'version unknown'} · Dart $dartVersion');
-    stdout.writeln('Flutter executable $flutter');
-    stdout.writeln('Dart executable $dart');
-  }
-  return (dart: dart, flutter: flutter, flutterRoot: installation as String?);
+  report?.addAll({
+    'flutter': label,
+    'dart': version['dartSdkVersion'],
+    'flutterExecutable': flutter,
+    'dartExecutable': dart,
+  });
+  return (
+    dart: dart,
+    flutter: flutter,
+    flutterRoot: installation as String?,
+    sdk: '$label-${version['frameworkRevision']}',
+  );
 }
 
-Future<int> _doctor(Directory root) async {
-  var status = 0;
-  try {
-    await _checkFlutter(root, report: true);
-  } on FormatException catch (error) {
-    stderr.writeln('Fuse: ${error.message}');
-    status = 1;
-  }
-  stdout.writeln('Project ${root.path}');
-  final static = staticConfigFile(root);
+Future<int> _doctor(Directory root, {required bool json}) async {
+  final errors = <String>[];
+  final warnings = <String>[];
+  final launcher = Platform.environment['FUSE_LAUNCHER_VERSION'];
   final dynamic = File(p.join(root.path, 'fuse.config.dart'));
-  stdout.writeln(
-    'Configuration ${dynamic.existsSync()
-        ? p.basename(dynamic.path)
-        : static == null
-        ? 'pubspec defaults'
-        : p.basename(static.path)}',
-  );
-  final config = readStaticConfig(root, warn: stderr.writeln);
-  stdout.writeln(
-    'Static platforms ${config.platforms.map((platform) => platform.name).join(', ')}',
-  );
-  final packageUri = projectPackageUri(root);
-  if (packageUri == null) {
-    stderr.writeln('Pub resolution missing. Run flutter pub get in the app.');
-    return 1;
+  final file = staticConfigFile(root);
+  final report = <String, Object?>{
+    'project': root.path,
+    'cli': fuseVersion,
+    'launcher': launcher,
+    'configuration':
+        dynamic.existsSync()
+            ? 'fuse.config.dart'
+            : file == null
+            ? 'pubspec defaults'
+            : p.basename(file.path),
+    'errors': errors,
+    'warnings': warnings,
+  };
+  if (launcher != null && launcher != fuseVersion) {
+    warnings.add('Launcher $launcher differs from project CLI $fuseVersion.');
   }
-  final packages = await loadPackageConfigUri(packageUri);
-  if (packages['fuse_cli'] == null) {
-    stderr.writeln('Add fuse_cli to dev_dependencies and run flutter pub get.');
-    return 1;
+  try {
+    await _checkFlutter(root, report: report);
+    if (report['sdkWarning'] case final String warning) warnings.add(warning);
+  } on Object catch (e) {
+    errors.add(e.toString());
   }
-  stdout.writeln('Pub resolution ${packageUri.toFilePath()}');
-  final incompatible = incompatibleModules(packages);
-  incompatible.forEach(stderr.writeln);
-  if (incompatible.isEmpty) {
-    stdout.writeln('Fuse packages match fuse_cli $fuseVersion');
+  try {
+    final config = readStaticConfig(root, warn: warnings.add);
+    report['platforms'] = config.platforms.map((e) => e.name).toList();
+    if (config.platforms.any((e) => e.name == 'ios') && !Platform.isMacOS) {
+      warnings.add('Building iOS requires macOS and Xcode.');
+    }
+    if (config.platforms.any((e) => e.name == 'ios') && Platform.isMacOS) {
+      final xcode = await Process.run('xcode-select', ['-p']);
+      if (xcode.exitCode == 0 && xcode.stdout.toString().contains('Xcode')) {
+        report['xcode'] = xcode.stdout.toString().trim();
+      } else {
+        warnings.add('Xcode is not selected. Check xcode-select -p.');
+      }
+    }
+    if (config.platforms.any((e) => e.name == 'android')) {
+      final sdk =
+          Platform.environment['ANDROID_HOME'] ??
+          Platform.environment['ANDROID_SDK_ROOT'];
+      if (sdk == null ||
+          !Directory(p.join(sdk, 'platform-tools')).existsSync()) {
+        warnings.add(
+          'Android platform-tools not found in ANDROID_HOME or ANDROID_SDK_ROOT. Check flutter doctor.',
+        );
+      } else {
+        report['androidSdk'] = sdk;
+      }
+    }
+  } on Object catch (e) {
+    errors.add(e.toString());
   }
-  return status;
+  try {
+    final uri = projectPackageUri(root);
+    report['resolution'] = uri?.toFilePath();
+    final packages = uri == null ? null : await loadPackageConfigUri(uri);
+    if (uri != null && packages?['fuse_cli'] != null) {
+      final catalog = await ProfileCatalog.load(
+        root,
+        report['dartExecutable'] as String? ?? projectDart,
+        uri,
+      );
+      report['profiles'] = catalog.names.toList();
+      for (final name in catalog.names) {
+        final profile = catalog.select(name, inherited: const {});
+        profile.flavor('android');
+        profile.flavor('ios');
+      }
+    }
+    final spec = readPubspec(root);
+    errors.addAll(sdkIssues(dependencies(spec).keys, report));
+    for (final issue in dependencyIssues(spec, packages)) {
+      (issue.contains('is not from Fuse') ? warnings : errors).add(issue);
+    }
+  } on Object catch (e) {
+    errors.add(e.toString());
+  }
+  if (json) {
+    stdout.writeln(jsonEncode(report));
+  } else {
+    stdout.writeln('Project ${root.path}');
+    stdout.writeln('Configuration ${report['configuration']}');
+    if (report['profiles'] != null) {
+      stdout.writeln('Profiles ${report['profiles']}');
+    }
+    stdout.writeln('Fuse $fuseVersion · launcher ${launcher ?? 'local'}');
+    if (report.containsKey('flutter')) {
+      stdout.writeln('Flutter ${report['flutter']} · Dart ${report['dart']}');
+      stdout.writeln('Flutter executable ${report['flutterExecutable']}');
+      stdout.writeln('Dart executable ${report['dartExecutable']}');
+    }
+    if (report['androidSdk'] != null) {
+      stdout.writeln('Android SDK ${report['androidSdk']}');
+    }
+    if (report['xcode'] != null) stdout.writeln('Xcode ${report['xcode']}');
+    if (report['resolution'] != null) {
+      stdout.writeln('Pub resolution ${report['resolution']}');
+    }
+    warnings.forEach(stderr.writeln);
+    errors.forEach(stderr.writeln);
+  }
+  return errors.isEmpty ? 0 : 1;
 }
 
 Future<void> _init(Directory root, {required bool importNative}) async {

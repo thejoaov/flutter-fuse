@@ -52,7 +52,34 @@ import 'src/widget_options.dart';
 /// )
 /// ```
 ConfigPlugin createPlugin() => createRunOncePlugin((config, mods, options) {
-  final settings = WidgetsOptions.parse(options);
+  final bundle = config.ios.bundleIdentifier;
+  final widgets = options['widgets'];
+  final settings = WidgetsOptions.parse({
+    if (mods.profile != null &&
+        bundle != null &&
+        widgets is List<Object?> &&
+        widgets.any((w) => w is Map<Object?, Object?> && w['ios'] != null))
+      'appGroup': 'group.$bundle',
+    ...options,
+  });
+  mods.fingerprint(
+    cacheSafe: true,
+    inputs: [
+      if (settings.schema case final path?) path,
+      for (final widget in settings.widgets)
+        for (final preview in widget.previews.values) ...[
+          preview.light,
+          if (preview.dark case final dark?) dark,
+        ],
+    ],
+    iosInputs: [for (final widget in settings.widgets) ...?widget.ios?.sources],
+    androidInputs: [
+      for (final widget in settings.widgets) ...[
+        ...?widget.android?.sources,
+        if (widget.android?.resources case final path?) path,
+      ],
+    ],
+  );
 
   mods.withXcodeProject((project, context) {
     attachIosWidgets(
@@ -84,6 +111,7 @@ ConfigPlugin createPlugin() => createRunOncePlugin((config, mods, options) {
       context.platformRoot,
       settings.resolve(context.projectRoot),
       settings.appGroup,
+      groupFromPlist: mods.generatedPlatforms.contains(FusePlatform.ios),
       bundle: settings.iosBundle,
     ),
   );

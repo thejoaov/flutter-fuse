@@ -111,6 +111,14 @@ final class _ModChain<T extends Object> {
 
 /// Collects mods during configuration evaluation.
 final class ModRegistry {
+  ModRegistry({this.profile, this.generatedPlatforms = const {}});
+
+  /// Profile selected for this registration, if the project declares profiles.
+  final String? profile;
+
+  /// Platforms that must keep shared sources independent of the variant.
+  final Set<FusePlatform> generatedPlatforms;
+
   final _keys = <String, ModKey<Object>>{
     for (final key in NativeMods.all) key.toString(): key,
   };
@@ -125,6 +133,35 @@ final class ModRegistry {
       >{};
   final _registrations = <(String, String)>[];
   String _owner = 'app config';
+
+  /// Declares all additional app-relative inputs read by this plugin.
+  /// Opt in to portable caching only when outputs contain no private data.
+  void fingerprint({
+    Iterable<String> inputs = const [],
+    Iterable<String> environment = const [],
+    Iterable<String> androidInputs = const [],
+    Iterable<String> iosInputs = const [],
+    bool cacheSafe = false,
+  }) {
+    fingerprintEnvironment.addAll(environment);
+    final declared = fingerprintInputs.putIfAbsent(
+      _owner,
+      () => {for (final os in FusePlatform.values) os: <String>{}},
+    );
+    declared[FusePlatform.android]!.addAll([...inputs, ...androidInputs]);
+    declared[FusePlatform.ios]!.addAll([...inputs, ...iosInputs]);
+    if (!cacheSafe) _privatePlugins.add(_owner);
+    if (_privatePlugins.contains(_owner)) {
+      portablePlugins.remove(_owner);
+    } else {
+      portablePlugins.add(_owner);
+    }
+  }
+
+  final fingerprintEnvironment = <String>{};
+  final _privatePlugins = <String>{};
+  final fingerprintInputs = <String, Map<FusePlatform, Set<String>>>{};
+  final portablePlugins = <String>{};
 
   /// Plugin names already applied through [createRunOncePlugin].
   final runOnce = <String, String?>{};

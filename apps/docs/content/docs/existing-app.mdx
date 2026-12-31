@@ -3,6 +3,8 @@ title: Use Fuse in an existing app
 description: Move your native changes into a config file without losing any of them.
 ---
 
+Use the [existing strategy](./profiles.mdx#variants) to keep manual flavors or schemes. Back up any untracked or edited folder before explicitly authorizing replacement with `--clean`.
+
 A prebuild replaces `ios/` and `android/`. In an app with native changes, move those changes into Fuse first and compare the result with what you have.
 
 You can keep the existing folders and adopt [Fuse Router](./router/index.mdx) directly. For modules, views or [native routes](./router/native.mdx), use [native setup](./commands.mdx#native) to integrate with the existing build.
@@ -56,7 +58,7 @@ git status --short -- android/
 `--no-clean` keeps the project and applies the config to it. Edits from settings you removed can stay behind, so finish with a clean prebuild and compare again:
 
 ```sh
-dart run fuse_cli prebuild --platform android
+dart run fuse_cli prebuild --clean --platform android
 ```
 
 In a terminal, Fuse asks before it replaces folders with uncommitted changes. In CI it only prints a warning, so keep the backup until the new app builds and works. Then do the same with `--platform ios`.

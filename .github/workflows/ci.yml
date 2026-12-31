@@ -27,3 +27,4 @@ jobs:
       - run: dart analyze --fatal-infos
       - run: ./tool/test.sh
       - run: ./tool/smoke.sh
+      - run: ./tool/profile_smoke.sh

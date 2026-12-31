@@ -6,10 +6,13 @@ import 'package:path/path.dart' as p;
 import 'config_io.dart';
 
 /// The version of this package. Keep it equal to the one in pubspec.yaml.
-const fuseVersion = '0.2.3';
+const fuseVersion = '0.2.4';
 
 /// The packages released with Fuse.
-const _modules = [
+const fuseModules = [
+  'fuse_cli',
+  'fuse_test',
+  'fuse_live_activities',
   'fuse_plugin_sdk',
   'fuse_native',
   'fuse_widgets',
@@ -29,7 +32,7 @@ List<String> incompatibleModules(
 }) {
   final series = _series(cli);
   final problems = <String>[];
-  for (final name in _modules) {
+  for (final name in fuseModules) {
     final package = packages[name];
     if (package == null || package.root.scheme != 'file') continue;
     final directory = Directory.fromUri(package.root);
@@ -57,3 +60,32 @@ void checkWebRuntime(PackageConfig packages) {
 }
 
 String _series(String version) => version.split('.').take(2).join('.');
+
+bool supportsSdk(String? version, int major, int minor) {
+  final match = RegExp(r'^(\d+)\.(\d+)').firstMatch(version ?? '');
+  return match != null &&
+      (int.parse(match[1]!) > major ||
+          int.parse(match[1]!) == major && int.parse(match[2]!) >= minor);
+}
+
+List<String> sdkIssues(Iterable<String> names, Map<String, Object?> report) {
+  final modern =
+      names
+          .where(
+            (name) =>
+                name == 'fuse_test' ||
+                name == 'fuse_router' ||
+                name == 'fuse_router_builder' ||
+                name == 'fuse_router_generator',
+          )
+          .toSet();
+  final minor = modern.isEmpty ? 29 : 47;
+  final dart = modern.isEmpty ? 7 : 13;
+  if (report['flutter'] == null ||
+      supportsSdk(report['flutter'] as String?, 3, minor) &&
+          supportsSdk(report['dart'] as String?, 3, dart)) {
+    return [];
+  }
+  final packages = modern.isEmpty ? 'Fuse' : modern.join(', ');
+  return ['$packages requires Flutter 3.$minor and Dart 3.$dart or newer.'];
+}
