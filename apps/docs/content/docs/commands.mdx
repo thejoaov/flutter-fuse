@@ -20,6 +20,15 @@ Run commands from the app folder with `dart run fuse_cli`. If you install the CL
 
 `--help` shows the options of any command, and `--version` prints the version of Fuse.
 
+## Global CLI [#global]
+
+The launcher finds the nearest package and uses its local CLI, including help and version. At a workspace root, select the app with `fuse --project ../app doctor --json`. When local resolution is missing, a terminal offers repair and CI prints instructions. Doctor is read-only. Warnings do not fail CI.
+
+- `fuse create my_app` includes Router. Use `--no-router` to omit it.
+- `fuse install package` uses Pub and accepts `--dev`. For Router, it selects the generator or respects the app's build_runner setup. `--check` only diagnoses and `--fix` corrects known incompatibilities while preserving pins and overrides.
+- `fuse` or `fuse start` opens a session. Use i, a or w for iOS, Android or Chrome, r for reload, R for restart, d for DevTools, t for tests, l for links, p to switch profiles, ? for help and q to quit. Switching is temporary and asks before relaunching an active app. Use direct commands without an interactive terminal.
+- [Profiles and fingerprint](./profiles.mdx) covers `--profile`, `fuse fingerprint --diff --json` and CI caching.
+
 ## init [#init]
 
 Creates `fuse.yaml` with a name and IDs based on the package name.
@@ -35,6 +44,7 @@ Replaces the native folders with new ones, built from the template and your conf
 | Option | Effect |
 | --- | --- |
 | `-p`, `--platform` | `android`, `ios` or `all`. Defaults to `all`. |
+| `--clean` | Authorizes replacement of edited or untracked folders. |
 | `--no-clean` | Applies the config to the current folders instead of replacing them. Changes from settings you removed can stay behind. |
 | `--no-install` | Skips resolving Pub, SwiftPM and CocoaPods dependencies. |
 | `--template` | A `.tar.gz` file, a GitHub repository or a pub.dev package to use [instead of the Flutter template](./existing-app.mdx#use-a-custom-template). |

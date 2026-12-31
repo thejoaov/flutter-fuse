@@ -26,9 +26,11 @@ Future<int> runLocalFlutter(
   String? buildTarget,
   String? device,
   String? envMode,
+  Map<String, String>? resolvedEnvironment,
   required List<String> arguments,
 }) async {
-  final environment = projectEnvironment(root, mode: envMode);
+  final environment =
+      resolvedEnvironment ?? projectEnvironment(root, mode: envMode);
   final List<String> command;
   if (buildTarget != null) {
     command = ['build', buildTarget, ...arguments];
@@ -72,9 +74,13 @@ const _testSystems = {
 };
 
 /// Runs the tests with the app's fuse_test, or with Flutter without it.
-Future<int> runTests(Directory root, List<String> options) async {
+Future<int> runTests(
+  Directory root,
+  List<String> options, {
+  Future<bool> Function()? confirm,
+}) async {
   final flutter = await selectFlutterExecutable(root);
-  final runner = await _testRunner(root, flutter);
+  final runner = await _testRunner(root, flutter, confirm);
   final config = readTestConfig(root);
   if (runner == null &&
       (config != null ||
@@ -95,8 +101,12 @@ Future<int> runTests(Directory root, List<String> options) async {
     environment: {
       ...projectEnvironment(
         root,
-        mode: Platform.environment['FUSE_ENV'] ?? 'test',
+        mode:
+            confirm != null
+                ? 'test'
+                : Platform.environment['FUSE_ENV'] ?? 'test',
       ),
+      if (confirm != null) 'FUSE_ENV': 'test',
       // The runner calls the first flutter in PATH to resolve dependencies.
       if (p.isAbsolute(flutter))
         'PATH': [
@@ -111,7 +121,11 @@ Future<int> runTests(Directory root, List<String> options) async {
 }
 
 /// The program of the app's fuse_test. Downloads the package, or offers to add it.
-Future<String?> _testRunner(Directory root, String flutter) async {
+Future<String?> _testRunner(
+  Directory root,
+  String flutter,
+  Future<bool> Function()? confirm,
+) async {
   final system = '${Abi.current()}';
   if (!_testSystems.contains(system)) {
     stderr.writeln('Fuse: No fuse_test for $system. Using flutter test.');
@@ -153,12 +167,16 @@ Future<String?> _testRunner(Directory root, String flutter) async {
       );
       return null;
     }
-    stderr.write(
-      'fuse_test runs tests faster than flutter test. It is experimental. '
-      'Add it to dev_dependencies and download it? [Y/n] ',
-    );
-    final answer = stdin.readLineSync()?.trim().toLowerCase();
-    if (!const {'', 'y', 'yes'}.contains(answer)) return null;
+    if (confirm != null) {
+      if (!await confirm()) return null;
+    } else {
+      stderr.write(
+        'fuse_test runs tests faster than flutter test. It is experimental. '
+        'Add it to dev_dependencies and download it? [Y/n] ',
+      );
+      final answer = stdin.readLineSync()?.trim().toLowerCase();
+      if (!const {'', 'y', 'yes'}.contains(answer)) return null;
+    }
     package = await pub(['add', 'dev:fuse_test']);
   }
   if (package == null) {

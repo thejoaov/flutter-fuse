@@ -361,10 +361,71 @@ final class SplashConfig {
   final SplashConfig? dark;
 }
 
+/// Declares the profile catalog before dotenv is loaded. [resolve] runs after it.
+final class FuseProject {
+  const FuseProject({
+    this.config,
+    this.profiles = const {},
+    this.resolve,
+    this.androidStrategy,
+    this.iosStrategy,
+    this.flavorDimensions = const [],
+  });
+  final FuseConfig? config;
+  final Map<String, FuseProfile> profiles;
+  final FuseConfig Function(FuseConfigContext)? resolve;
+  final String? androidStrategy;
+  final String? iosStrategy;
+  final List<String> flavorDimensions;
+}
+
+/// Profile overrides follow the same merge rules as the static configuration.
+final class FuseProfile {
+  const FuseProfile({
+    this.name,
+    this.extendsProfile,
+    this.isAbstract = false,
+    this.environment,
+    this.identifierSuffix,
+    this.devtools,
+    this.target,
+    this.dartDefines = const {},
+    this.android = const {},
+    this.ios = const {},
+    this.overrides = const {},
+  });
+  final String? name, extendsProfile, environment, identifierSuffix, target;
+  final bool isAbstract;
+  final bool? devtools;
+  final Map<String, Object?> dartDefines, android, ios, overrides;
+
+  Map<String, Object?> toJson() => {
+    ...overrides,
+    if (name != null) 'name': name,
+    if (extendsProfile != null) 'extends': extendsProfile,
+    if (isAbstract) 'abstract': true,
+    if (environment != null) 'environment': environment,
+    if (identifierSuffix != null) 'identifierSuffix': identifierSuffix,
+    if (devtools != null) 'devtools': devtools,
+    if (target != null) 'target': target,
+    if (dartDefines.isNotEmpty) 'dartDefines': dartDefines,
+    if (android.isNotEmpty) 'android': android,
+    if (ios.isNotEmpty) 'ios': ios,
+  };
+}
+
 /// Inputs to the app's synchronous configuration function.
 final class FuseConfigContext {
   /// Creates a context from static configuration and the app root.
-  const FuseConfigContext({required this.config, required this.projectRoot});
+  const FuseConfigContext({
+    required this.config,
+    required this.projectRoot,
+    this.profile,
+    this.environment,
+  });
+
+  final String? profile;
+  final String? environment;
 
   /// The normalized static config with defaults applied.
   final FuseConfig config;

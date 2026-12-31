@@ -10,6 +10,8 @@ import 'package:xml/xml.dart';
 import 'build_properties.dart';
 import 'config_io.dart';
 import 'gradle.dart';
+import 'fingerprint.dart';
+import 'native_cache.dart';
 import 'ios_project.dart';
 import 'launcher_assets.dart';
 import 'native_artwork.dart';
@@ -18,6 +20,9 @@ import 'native_settings.dart';
 import 'plists.dart';
 import 'prebuild_setup.dart';
 import 'template.dart';
+import 'profiles.dart';
+
+part 'variants.dart';
 
 const testedFlutterSeries = {'3.50', '3.47'};
 const _androidNamespace = 'http://schemas.android.com/apk/res/android';
@@ -26,8 +31,9 @@ Future<void> executeCommand(
   Directory root,
   FuseConfig config,
   ModRegistry registry,
-  Map<String, Object?> request,
-) async {
+  Map<String, Object?> request, {
+  VariantRenderer? renderSibling,
+}) async {
   final introspect =
       request['command'] == 'config' && request['type'] == 'introspect';
   registry.validateProviders(warn: introspect ? stderr.writeln : null);
@@ -36,9 +42,24 @@ Future<void> executeCommand(
     requested: request['platform'] as String? ?? 'all',
     windows: Platform.isWindows && request['command'] == 'prebuild',
   );
+  if (request['command'] == 'render') {
+    await _render(
+      root,
+      config,
+      registry,
+      targets.single,
+      Directory(request['destination'] as String),
+      request,
+    );
+    return;
+  }
   if (request['command'] == 'config') {
     final type = request['type'];
     final result = configJson(config, public: type == 'public');
+    if (request['profile'] != null) {
+      result['profile'] = request['profile'];
+      result['environment'] = request['envMode'];
+    }
     if (type == 'prebuild' || type == 'introspect') {
       result['mods'] = {
         'androidManifest': registry.androidManifest.length,
@@ -93,6 +114,7 @@ Future<void> executeCommand(
   final existing =
       targets.where((target) => _native(root, target).existsSync()).toList();
   if (clean &&
+      request['states'] == null &&
       existing.isNotEmpty &&
       !await confirmClean(
         root,
@@ -112,7 +134,10 @@ Future<void> executeCommand(
     config,
     targets,
     name,
-    interactive: interactive,
+    interactive:
+        interactive &&
+        request['automatic'] != true &&
+        request['profile'] == null,
   );
   if (resolved == null) {
     stderr.writeln('Prebuild cancelled before changing native files.');
@@ -123,20 +148,78 @@ Future<void> executeCommand(
   final scratch = Directory.systemTemp.createTempSync('fuse-template-');
   Directory? recovery;
   try {
+    final states = request['states'] as Map<String, NativeState>? ?? {};
+    final staged = <FusePlatform, Directory>{};
+    final variants = request['variants'] as Map<String, List<Values>>? ?? {};
+    if (clean && request['explicitClean'] != true) {
+      for (final platform in targets) {
+        final state = states[platform.name];
+        if (state == null) continue;
+        final references = <String>{
+          if (platform == FusePlatform.android &&
+              resolved.android.googleServicesFile != null)
+            resolved.android.googleServicesFile!,
+          if (platform == FusePlatform.ios &&
+              resolved.ios.googleServicesFile != null)
+            resolved.ios.googleServicesFile!,
+          for (final item in variants[platform.name] ?? <Values>[])
+            if (objectMap(
+                  objectMap(item['config'], 'config')[platform.name],
+                  'platform',
+                )['googleServicesFile']
+                case final String reference)
+              reference,
+        };
+        final restored = restoreNative(state, scratch, references);
+        if (restored != null && _validNative(restored, platform)) {
+          staged[platform] = restored;
+          stderr.writeln('Restored ${platform.name} from native cache.');
+        }
+      }
+    }
+    final missing = targets.where((os) => !staged.containsKey(os)).toList();
     final prepared = request['preparedTemplate'] as String?;
-    if (prepared == null) stderr.writeln('Preparing native template…');
+    if (prepared == null && missing.isNotEmpty) {
+      stderr.writeln('Preparing native template…');
+    }
     final base =
-        prepared == null
-            ? await prepareTemplate(root, scratch, targets, template, name)
+        missing.isEmpty
+            ? scratch
+            : prepared == null
+            ? await prepareTemplate(root, scratch, missing, template, name)
             : Directory(prepared);
-    for (final platform in targets) {
+    for (final platform in missing) {
       if ((clean || !_validNative(_native(root, platform), platform)) &&
           !_native(base, platform).existsSync()) {
         throw FormatException('Template is missing ${platform.name}/.');
       }
+      final group = variants[platform.name];
+      if (group == null) continue;
+      if (!clean) {
+        throw const FormatException(
+          'Generated variants require a clean prebuild.',
+        );
+      }
+      final dest = Directory(p.join(scratch.path, 'variants', platform.name));
+      await _generateVariants(
+        root,
+        _native(base, platform),
+        dest,
+        platform,
+        group,
+        registry,
+        request,
+        renderSibling,
+      );
+      staged[platform] = dest;
     }
     for (final platform in targets) {
       final native = _native(root, platform);
+      if (clean) {
+        states[platform.name]?.protect(
+          explicit: request['explicitClean'] == true,
+        );
+      }
       if (FileSystemEntity.typeSync(native.path, followLinks: false) ==
           FileSystemEntityType.link) {
         throw FormatException(
@@ -144,7 +227,9 @@ Future<void> executeCommand(
         );
       }
       final malformed = native.existsSync() && !_validNative(native, platform);
-      if (malformed && !clean && !confirmMalformed(platform)) {
+      if (malformed &&
+          !clean &&
+          (states.isNotEmpty || !confirmMalformed(platform))) {
         throw FormatException(
           'Cannot apply mods to malformed ${platform.name}/.',
         );
@@ -161,7 +246,10 @@ Future<void> executeCommand(
       if (native.existsSync()) {
         stderr.writeln('Reusing ${platform.name}/');
       } else {
-        await copyNativeTree(_native(base, platform), native);
+        await copyNativeTree(
+          staged[platform] ?? _native(base, platform),
+          native,
+        );
         stderr.writeln('Prepared ${platform.name}/');
       }
     }
@@ -178,7 +266,8 @@ Future<void> executeCommand(
         stderr.writeln('Template dependencies added: ${additions.join(', ')}.');
       }
     }
-    if (request['install'] != false && request['pubPrepared'] != true) {
+    if (request['install'] != false &&
+        (staged.isNotEmpty || request['pubPrepared'] != true)) {
       stderr.writeln('Resolving Flutter dependencies…');
       await runTool(flutterExecutable, ['pub', 'get'], root);
     }
@@ -194,10 +283,39 @@ Future<void> executeCommand(
       );
     }
     for (final platform in targets) {
-      await _applyPlatform(root, resolved, registry, platform);
+      if (staged.containsKey(platform)) continue;
+      await _applyPlatform(
+        root,
+        resolved,
+        registry,
+        platform,
+        namespace: request['namespace'] as String?,
+      );
     }
     if (request['install'] != false && includesIos) {
-      await prepareIosDependencies(root, installExplicitPods: editsPodfile);
+      await prepareIosDependencies(
+        root,
+        installExplicitPods: editsPodfile,
+        flavor: objectMap(request['ios'], 'ios')['flavor'] as String?,
+      );
+    }
+    if (request['states'] case final Map<String, NativeState> states) {
+      for (final state in states.values) {
+        if (clean) {
+          if (request['automatic'] == true &&
+              request['profile'] == null &&
+              !state.reference.existsSync()) {
+            continue;
+          }
+          managedMarker(root, state.platform).writeAsStringSync(
+            'Generated by Fuse. Run fuse prebuild --clean to replace.\n',
+          );
+          state.promote();
+          saveNative(state);
+        } else if (state.reference.existsSync()) {
+          state.reference.deleteSync();
+        }
+      }
     }
     recovery?.deleteSync(recursive: true);
     stdout.writeln(
@@ -524,6 +642,7 @@ Future<Map<String, Object?>> _applyPlatform(
   FusePlatform platform, {
   bool introspect = false,
   Directory? directory,
+  String? namespace,
 }) async {
   final native = directory ?? _native(root, platform);
   final results = <String, Object?>{};
@@ -607,7 +726,7 @@ Future<Map<String, Object?>> _applyPlatform(
     results['manifest'] = manifest.toXmlString(pretty: true);
     if (!introspect) {
       file.writeAsStringSync("${results['manifest']}\n");
-      _setAndroidBuild(native, config);
+      _setAndroidBuild(native, config, namespace);
       applyAndroidBuildProperties(native, config.buildProperties.android);
       if (config.android.googleServicesFile case final reference?) {
         applyAndroidGoogleServices(root, native, reference);
@@ -674,7 +793,11 @@ File _gradle(Directory native) {
       : File(p.join(native.path, 'app', 'build.gradle'));
 }
 
-void _setAndroidBuild(Directory native, FuseConfig config) {
+void _setAndroidBuild(
+  Directory native,
+  FuseConfig config,
+  String? namespaceOverride,
+) {
   final file = _gradle(native);
   var source = file.readAsStringSync();
   final package = config.android.package;
@@ -698,17 +821,21 @@ void _setAndroidBuild(Directory native, FuseConfig config) {
       if (code != null) 'versionCode': '$code',
     });
   }
-  if (package != null) {
+  final stable = namespaceOverride ?? package;
+  if (stable != null) {
+    if (!androidIdPattern.hasMatch(stable)) {
+      throw const FormatException('Invalid Android namespace.');
+    }
     android = gradleBlock(source, 'android')!;
     final namespace =
         RegExp(
           r"""\bnamespace\s*(?:=\s*)?["']([^"']+)["']""",
         ).firstMatch(source.substring(android.start, android.end))?[1];
     source = rewriteGradleProperties(source, android, {
-      'namespace': '"$package"',
+      'namespace': '"$stable"',
     });
-    if (namespace != null && namespace != package) {
-      _refactorAndroidSources(native, namespace, package);
+    if (namespace != null && namespace != stable) {
+      _refactorAndroidSources(native, namespace, stable);
     }
   }
   file.writeAsStringSync(source);

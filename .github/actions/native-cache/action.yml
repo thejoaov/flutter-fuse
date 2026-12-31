@@ -1,0 +1,54 @@
+name: Fuse native cache
+description: Restore managed Flutter projects and save them after a successful trusted build.
+inputs:
+  project:
+    description: Flutter app directory
+    default: .
+  platform:
+    description: android or ios
+    required: true
+  profile:
+    description: Fuse profile, or empty for an app without profiles
+    default: ''
+outputs:
+  cache-hit:
+    description: Exact transport hit. Fuse validates the contents separately.
+    value: ${{ steps.cache.outputs.cache-hit || steps.restore.outputs.cache-hit || 'false' }}
+  reason:
+    description: Native state before restoring the cache
+    value: ${{ steps.fingerprint.outputs.reason }}
+runs:
+  using: composite
+  steps:
+    - id: fingerprint
+      working-directory: ${{ inputs.project }}
+      shell: bash
+      env:
+        PLATFORM: ${{ inputs.platform }}
+        PROFILE: ${{ inputs.profile }}
+      run: |
+        set -eu
+        case "$PLATFORM" in android|ios) ;; *) exit 1 ;; esac
+        args=(fingerprint -p "$PLATFORM" --json)
+        if [[ -n "$PROFILE" ]]; then args+=(--profile "$PROFILE"); fi
+        json=$(dart run fuse_cli "${args[@]}")
+        key=$(jq -r --arg os "$PLATFORM" '.[$os].cacheKey // empty' <<<"$json")
+        reason=$(jq -r --arg os "$PLATFORM" '.[$os].reason // .[$os].status' <<<"$json")
+        echo "reason=$reason" >> "$GITHUB_OUTPUT"
+        if [[ "$key" =~ ^[0-9a-f]{64}$ ]]; then
+          echo "key=fuse-$PLATFORM-$key" >> "$GITHUB_OUTPUT"
+          echo "FUSE_CACHE_DIR=$RUNNER_TEMP/fuse-$PLATFORM-$key" >> "$GITHUB_ENV"
+        fi
+    - id: cache
+      if: steps.fingerprint.outputs.key != '' && github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+      uses: actions/cache@v6
+      with:
+        path: ${{ runner.temp }}/${{ steps.fingerprint.outputs.key }}
+        key: ${{ steps.fingerprint.outputs.key }}
+
+    - id: restore
+      if: steps.fingerprint.outputs.key != '' && (github.event_name != 'push' || github.ref != format('refs/heads/{0}', github.event.repository.default_branch))
+      uses: actions/cache/restore@v6
+      with:
+        path: ${{ runner.temp }}/${{ steps.fingerprint.outputs.key }}
+        key: ${{ steps.fingerprint.outputs.key }}

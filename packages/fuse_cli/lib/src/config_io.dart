@@ -34,6 +34,9 @@ File? staticConfigFile(Directory root) {
   return null;
 }
 
+Map<String, Object?> staticMap(Directory root) =>
+    _readConfigMap(staticConfigFile(root));
+
 Map<String, Object?> _readConfigMap(File? file) {
   final source = file?.readAsStringSync();
   final Object? raw = switch (p.extension(file?.path ?? '')) {
@@ -51,11 +54,15 @@ Map<String, Object?>? readTestConfig(Directory root) {
   return tests == null ? null : objectMap(tests, 'tests');
 }
 
-FuseConfig readStaticConfig(Directory root, {void Function(String)? warn}) {
+FuseConfig readStaticConfig(
+  Directory root, {
+  void Function(String)? warn,
+  Map<String, Object?>? values,
+}) {
   final file = staticConfigFile(root);
   final pubspec = readPubspec(root);
   final appName = stringValue(pubspec['name'], 'pubspec name');
-  final map = _readConfigMap(file);
+  final map = values ?? _readConfigMap(file);
   final android = objectMap(map['android'], 'android');
   final ios = objectMap(map['ios'], 'ios');
   final iosIcon = ios['icon'];
@@ -91,8 +98,13 @@ FuseConfig readStaticConfig(Directory root, {void Function(String)? warn}) {
       'androidStatusBar',
       'androidNavigationBar',
       'tests',
+      'profiles',
     }, '');
     checkKeys(android, {
+      'strategy',
+      'flavorDimensions',
+      'flavors',
+      'flavor',
       'scheme',
       'package',
       'iconResources',
@@ -111,6 +123,8 @@ FuseConfig readStaticConfig(Directory root, {void Function(String)? warn}) {
       'splash',
     }, 'android.');
     checkKeys(ios, {
+      'strategy',
+      'buildScheme',
       'scheme',
       'bundleIdentifier',
       'appleTeamId',

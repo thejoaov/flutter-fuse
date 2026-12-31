@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1
+
+- Add FuseProject and FuseProfile for Dart catalogs and ModRegistry.fingerprint for extra plugin inputs.
+
 ## 0.2.0
 
 - Release with the other packages of Fuse 0.2. The API does not change.

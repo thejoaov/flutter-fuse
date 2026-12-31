@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.3
+
+- Declare native inputs for managed prebuilds.
+
 ## 0.2.2
 
 - Do nothing on the web, without the "Root isolate not identifiable" message in the console.

@@ -1,6 +1,6 @@
 name: fuse_live_activities
 description: Local iOS Live Activities and Android Live Updates for Flutter with Fuse prebuild, native countdowns, actions and optional custom layouts.
-version: 0.2.0
+version: 0.2.1
 repository: https://github.com/thejoaov/flutter-fuse
 issue_tracker: https://github.com/thejoaov/flutter-fuse/issues
 topics:
@@ -15,7 +15,7 @@ resolution: workspace
 dependencies:
   flutter:
     sdk: flutter
-  fuse_plugin_sdk: ^0.2.0
+  fuse_plugin_sdk: ^0.2.1
   path: ^1.9.0
 dev_dependencies:
   flutter_test:

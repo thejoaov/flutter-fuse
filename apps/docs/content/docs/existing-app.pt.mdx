@@ -3,6 +3,8 @@ title: Usar o Fuse em um app existente
 description: Leve suas mudanças nativas para um arquivo de configuração sem perder nenhuma.
 ---
 
+Para manter flavors ou schemes manuais, configure a [estratégia existing](./profiles.mdx#variants). Se decidir substituir uma pasta sem registro ou com edições manuais, use `--clean` explicitamente após fazer backup.
+
 O prebuild substitui `ios/` e `android/`. Em um app com mudanças nativas, leve essas mudanças para o Fuse antes e compare o resultado com o que você tem.
 
 Se você quer manter as pastas atuais, pode adotar o [Fuse Router](./router/index.mdx) diretamente. Para módulos, views ou [rotas nativas](./router/native.mdx), use [native setup](./commands.mdx#native) para integrar o build ao projeto existente.
@@ -56,7 +58,7 @@ git status --short -- android/
 O `--no-clean` mantém o projeto e aplica a configuração nele. Edições de opções que você removeu podem continuar lá, então termine com um prebuild limpo e compare de novo:
 
 ```sh
-dart run fuse_cli prebuild --platform android
+dart run fuse_cli prebuild --clean --platform android
 ```
 
 No terminal, o Fuse pergunta antes de substituir pastas com mudanças sem commit. No CI ele só mostra um aviso, então guarde o backup até o novo app compilar e funcionar. Depois faça o mesmo com `--platform ios`.

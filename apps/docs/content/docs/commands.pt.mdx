@@ -20,6 +20,15 @@ Rode os comandos na pasta do app com `dart run fuse_cli`. Se você instalar a CL
 
 `--help` mostra as opções de qualquer comando, e `--version` mostra a versão do Fuse.
 
+## CLI global [#global]
+
+O launcher encontra o pacote mais próximo e usa a versão local, inclusive para ajuda e versão. Na raiz de um workspace, escolha o app com `fuse --project ../app doctor --json`. Sem resolução local, o terminal oferece reparo e o CI mostra instruções. Doctor apenas diagnostica. Avisos não interrompem o CI.
+
+- `fuse create my_app` inclui Router. Use `--no-router` para omiti-lo.
+- `fuse install pacote` usa o Pub. Aceita `--dev`. Para o Router, seleciona o gerador ou respeita o build_runner do app. `--check` só verifica e `--fix` corrige incompatibilidades conhecidas preservando pins e overrides.
+- `fuse` ou `fuse start` abre a sessão. Use i, a ou w para iOS, Android ou Chrome, r para reload, R para restart, d para DevTools, t para testes, l para links, p para trocar de perfil, ? para ajuda e q para sair. A troca é temporária e pede confirmação para relançar um app ativo. Sem terminal interativo, use comandos diretos.
+- [Perfis e fingerprint](./profiles.mdx) explicam `--profile`, `fuse fingerprint --diff --json` e o cache do CI.
+
 ## init [#init]
 
 Cria o `fuse.yaml` com um nome e IDs baseados no nome do pacote.
@@ -35,6 +44,7 @@ Substitui as pastas nativas por novas, feitas a partir do modelo e da sua config
 | Opção | Efeito |
 | --- | --- |
 | `-p`, `--platform` | `android`, `ios` ou `all`. O padrão é `all`. |
+| `--clean` | Autoriza substituir pastas sem registro ou editadas. |
 | `--no-clean` | Aplica a configuração nas pastas atuais em vez de substituí-las. Mudanças de opções que você removeu podem continuar lá. |
 | `--no-install` | Não resolve as dependências do Pub, SwiftPM e CocoaPods. |
 | `--template` | Um arquivo `.tar.gz`, um repositório do GitHub ou um pacote do pub.dev para usar [no lugar do modelo do Flutter](./existing-app.mdx#use-a-custom-template). |

@@ -14,17 +14,30 @@ Fuse was inspired by Expo Prebuild and aims to match its SDK 58 features whereve
 
 ## Quick start
 
+On Dart 3.10 or newer, start with the global launcher. For Dart 3.7 through 3.9, use `dart pub global activate fuse_cli`. For `dart install`, add the directory printed by Dart to PATH (`$DART_DATA_HOME/install/bin` when set). Pub defaults to `$HOME/.pub-cache/bin` on macOS and Linux and `%LOCALAPPDATA%\Pub\Cache\bin` on Windows.
+
+```sh
+dart install fuse_cli
+fuse create my_app
+cd my_app
+fuse
+```
+
+Open **Home** for editing tips, try the flight controls in **Playground** or copy a CLI command from **Commands**. Start editing in `lib/app/index.dart`. The tabs live in `lib/app/_layout.dart`.
+
+The app includes [three profiles](https://thejoaov.github.io/flutter-fuse/en/docs/profiles/), web and Fuse Router. Router requires Flutter 3.47 and Dart 3.13. Use `fuse create my_app --no-router` to keep the same tabs with local Flutter navigation. To set up an app manually, follow the steps below.
+
 In a Flutter app, add [fuse_cli](https://pub.dev/packages/fuse_cli) as a development dependency and create the configuration.
 
 ```sh
-flutter pub add 'dev:fuse_cli@^0.2.0'
+flutter pub add 'dev:fuse_cli@^0.2.4'
 dart run fuse_cli init
 ```
 
 Review the application IDs in `fuse.yaml`, then generate the native projects.
 
 ```sh
-dart run fuse_cli prebuild
+dart run fuse_cli prebuild --clean
 ```
 
 Prebuild replaces the native projects you already have. If yours has native changes, follow [Use Fuse in an existing app](https://thejoaov.github.io/flutter-fuse/en/docs/existing-app/) before running it.
@@ -44,7 +57,7 @@ Prebuild replaces the native projects you already have. If yours has native chan
 
 | Package | Purpose |
 | --- | --- |
-| [`fuse_cli`](packages/fuse_cli) | Generates native projects and runs the route generator. |
+| [`fuse_cli`](packages/fuse_cli) | Runs the launcher, development session, build profiles and native generation. |
 | [`fuse_router`](packages/fuse_router) | File-based routing and native navigation controls. |
 | [`fuse_router_generator`](packages/fuse_router_generator) | CLI and shared Dart code generator. |
 | [`fuse_router_builder`](packages/fuse_router_builder) | Optional build_runner integration. |
@@ -58,6 +71,7 @@ Packages of the same minor version work together. See [Versions and compatibilit
 
 ## Examples
 
+- [CI cache](examples/ci/native-cache.yml), using actions/cache directly on Android and iOS. The [composite Action](.github/actions/native-cache/action.yml) is also available.
 - [Router](examples/router), with a shared profile and separate tab histories.
 - [Camera](examples/camera), with a config plugin.
 - [Widgets](examples/widgets), drawn in Flutter.
@@ -69,9 +83,23 @@ Packages of the same minor version work together. See [Versions and compatibilit
 ```sh
 dart pub get
 ./tool/smoke.sh
+./tool/profile_smoke.sh
 ```
 
 The smoke script creates a temporary Flutter app and checks plugin discovery, native generation, failure recovery, launcher artwork, deep links, entitlements and localization. Set `FUSE_SMOKE_BUILD=1` on a Mac with Android and Xcode toolchains to compile both generated projects.
+
+The profile smoke test generates two checkouts, restores both platforms, switches profiles, checks manual edits and tests plugins in separate environments.
+
+To try a checkout before its packages reach pub.dev, run `dart pub get` in the repository and define this shell function there. It uses the workspace's package resolution. A starter created this way points at the local CLI and SDK in `pubspec_overrides.yaml`.
+
+```sh
+fuse_repo=$PWD
+fuse_checkout() {
+  dart --packages="$fuse_repo/.dart_tool/package_config.json" \
+    "$fuse_repo/packages/fuse_cli/bin/fuse_cli.dart" "$@"
+}
+fuse_checkout --version
+```
 
 The documentation is in [`apps/docs`](apps/docs). Every page has an English file and a Portuguese one.
 

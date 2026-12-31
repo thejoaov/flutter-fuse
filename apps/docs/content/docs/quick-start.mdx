@@ -3,6 +3,19 @@ title: Quick start
 description: Create a Flutter app, generate its native projects with Fuse and run it.
 ---
 
+On Dart 3.10 or newer, start with the global launcher. For Dart 3.7 through 3.9, use `dart pub global activate fuse_cli`. For `dart install`, add the directory printed by Dart to PATH (`$DART_DATA_HOME/install/bin` when set). Pub defaults to `$HOME/.pub-cache/bin` on macOS and Linux and `%LOCALAPPDATA%\Pub\Cache\bin` on Windows.
+
+```sh
+dart install fuse_cli
+fuse create my_app
+cd my_app
+fuse
+```
+
+Open **Home** for editing tips, try the flight controls in **Playground** or copy a CLI command from **Commands**. Start editing in `lib/app/index.dart`. The tabs live in `lib/app/_layout.dart`.
+
+The app includes [three profiles](./profiles.mdx), web and Fuse Router. Router requires Flutter 3.47 and Dart 3.13. Use `fuse create my_app --no-router` to keep the same tabs with local Flutter navigation. To set up an app manually, follow the steps below.
+
 You will create an app whose `android/` and `ios/` folders come from a config file.
 
 You need a Flutter SDK. Android builds need the Android toolchain, and iOS builds need macOS with Xcode. `flutter doctor` tells you what is missing.
@@ -12,7 +25,7 @@ You need a Flutter SDK. Android builds need the Android toolchain, and iOS build
 ```sh
 flutter create --platforms=android,ios fuse_demo
 cd fuse_demo
-flutter pub add 'dev:fuse_cli@^0.2.0'
+flutter pub add 'dev:fuse_cli@^0.2.4'
 ```
 
 ## Create the config
@@ -34,7 +47,7 @@ ios:
 ## Generate the native projects
 
 ```sh
-dart run fuse_cli prebuild --platform android
+dart run fuse_cli prebuild --clean --platform android
 ```
 
 This replaces `android/` with a project generated from your Flutter SDK and your config. On macOS, use `--platform ios` for iOS, or leave the option out for both.
@@ -54,10 +67,7 @@ Use `run:ios` for iOS. You can leave `-d` out when only one device of that platf
 
 Change `name` in `fuse.yaml` and run the prebuild again. The launcher shows the new name after the next run.
 
-<Callout type="info">
-  `run` and `build` generate a native project only when its folder is missing. After you change
-  `fuse.yaml` or a plugin, run `prebuild` yourself.
-</Callout>
+After the first clean prebuild, run and build check [native inputs](./profiles.mdx#fingerprint) before generating each platform.
 
 ## Keep the folders out of Git
 

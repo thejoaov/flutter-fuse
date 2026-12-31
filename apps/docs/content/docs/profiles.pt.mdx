@@ -1,0 +1,107 @@
+---
+title: Perfis de build
+description: Selecione a marca, o ambiente e a variante nativa no terminal ou no CI.
+---
+
+Use `--profile` antes de `--` para escolher um perfil do Fuse. Tudo depois do separador vai para o Flutter. Você pode rodar preview no modo profile do Flutter ou compilar esse perfil em release.
+
+```sh
+fuse config --profile preview --json
+fuse run:ios --profile preview -- --profile
+fuse build apk --profile preview -- --release
+```
+
+## Defina as variantes [#variants]
+
+Use o arquivo YAML, TOML ou JSON do app. Neste exemplo, defina `API_URL` no terminal ou em `.env.preview` antes de executar preview.
+
+```yaml title="fuse.yaml"
+name: Shop
+android:
+  package: com.example.shop
+  strategy: generated
+  flavorDimensions: [brand, env]
+ios:
+  bundleIdentifier: com.example.shop
+  strategy: generated
+profiles:
+  acme:
+    abstract: true
+    android:
+      flavors: {brand: acme}
+  development:
+    extends: acme
+    name: Acme Dev
+    identifierSuffix: .dev
+    devtools: true
+    android:
+      flavors: {env: development}
+  preview:
+    extends: acme
+    name: Acme Preview
+    identifierSuffix: .preview
+    dartDefines:
+      API_URL: ${API_URL}
+    android:
+      flavors: {env: preview}
+    ios:
+      buildScheme: acmepreview
+  production:
+    name: Beta
+    android:
+      flavors: {brand: beta, env: production}
+```
+
+A CLI procura `--profile`, depois `FUSE_PROFILE`. O padrão é `development` para start, run, config, prebuild e fingerprint e `production` para build. Escolha explicitamente se o padrão faltar. Um perfil `abstract` só serve como base. Cada perfil pode estender um pai. Mapas são combinados por chave e listas substituem a lista anterior inteira. Use `null` ou a tabela TOML `{ "$remove" = true }` para remover um campo herdado.
+
+Defina `environment` para compartilhar um ambiente entre perfis. O padrão é o nome do perfil. Um `FUSE_ENV` conflitante interrompe a execução. O terminal tem prioridade sobre `.env.<ambiente>.local`, `.env.local` (exceto em testes), `.env.<ambiente>` e `.env`, nessa ordem. `FUSE_NO_DOTENV=1` pula os arquivos. Só os `dartDefines` explícitos entram no binário. Eles são públicos. Mantenha credenciais fora deles e de `extra`. Use `target` para outro arquivo Dart de entrada.
+
+- `single` é o padrão. Gere uma variante nativa por plataforma e use `identifierSuffix` para mudar o ID instalado. IDs completos no perfil têm prioridade. O namespace Android permanece estável. Os arquivos do Firebase devem corresponder aos IDs finais.
+- `generated` cria as combinações declaradas. O exemplo envia `acmePreview` ao Flutter no Android e usa o scheme `acmepreview` no Xcode. A marca Beta fica sem preview. Para uma dimensão sem matriz, use `android.flavor`. Dois perfis podem compartilhar uma variante quando o Fuse comprova que as entradas nativas são iguais. Use single quando plugins gerarem conteúdo incompatível no mesmo arquivo.
+- `existing` mantém os arquivos nativos sob seu controle. Informe os nomes reais em `android.flavor` e `ios.buildScheme`. Escolha a estratégia separadamente em cada plataforma. O campo `scheme` configura deep links.
+
+## Configuração em Dart [#dart]
+
+Esta alternativa dispensa o arquivo estático. A CLI lê o catálogo antes do dotenv e chama `resolve` depois. Você pode combinar os dois catálogos se os nomes forem únicos. A assinatura anterior `FuseConfig configure(FuseConfigContext ctx)` continua funcionando.
+
+```dart title="fuse.config.dart"
+import 'package:fuse_cli/config.dart';
+
+FuseProject configure() => FuseProject(
+  config: const FuseConfig(
+    android: AndroidConfig(package: 'com.example.shop'),
+    ios: IosConfig(bundleIdentifier: 'com.example.shop'),
+  ),
+  profiles: const {
+    'development': FuseProfile(identifierSuffix: '.dev'),
+    'production': FuseProfile(),
+  },
+  resolve: (ctx) => ctx.config.copyWith(
+    name: ctx.profile == 'production' ? 'Shop' : 'Shop Dev',
+  ),
+);
+```
+
+## Fingerprint e recuperação [#fingerprint]
+
+Depois de um prebuild limpo, o Fuse registra cada pasta gerenciada em `.dart_tool/fuse/`. Antes de pular a geração, run e build verificam os arquivos locais. Salve as edições manuais antes de autorizar a substituição com `fuse prebuild --clean -p android` ou `-p ios`. A mesma regra vale quando o registro sumir. `--no-clean` não cria uma referência confiável.
+
+```sh
+fuse fingerprint -p android --profile preview --output baseline.json
+fuse fingerprint -p android --profile preview --diff --against baseline.json --check
+```
+
+Use `--json` para automação. A comparação preserva a referência local. `--check` falha para mudanças e entradas desconhecidas. Um plugin pode chamar `mods.fingerprint(inputs: ['assets/config.json'], environment: ['BRAND'], cacheSafe: true)` durante o registro quando declarar todas as entradas extras e os arquivos gerados puderem ser compartilhados com segurança. Nos demais casos, mantenha o compartilhamento desativado.
+
+## Cache no CI [#cache]
+
+Defina `FUSE_CACHE_DIR` com uma pasta exclusiva e confiável. Guarde apenas os fontes gerenciados. Forneça Firebase e assinatura separadamente em cada job. Depois do checkout, da instalação do Flutter e da resolução do Pub, use a Action opcional ou o [workflow independente](https://github.com/thejoaov/flutter-fuse/blob/main/examples/ci/native-cache.yml). A Action salva o cache em pushes para a branch padrão. O Fuse verifica o conteúdo mesmo quando o CI encontra a chave.
+
+```yaml
+- uses: thejoaov/flutter-fuse/.github/actions/native-cache@main
+  with:
+    project: .
+    platform: android
+    profile: preview
+- run: dart run fuse_cli build apk --profile preview
+```

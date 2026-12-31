@@ -1,0 +1,45 @@
+# Copy to .github/workflows/ in a Flutter app with a preview profile.
+name: Preview mobile builds
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - platform: android
+            runner: ubuntu-latest
+          - platform: ios
+            runner: macos-latest
+    runs-on: ${{ matrix.runner }}
+    env:
+      PLATFORM: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v4
+      - if: matrix.platform == 'android'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+      - run: flutter pub get
+      - id: native
+        shell: bash
+        run: |
+          echo "FUSE_CACHE_DIR=$RUNNER_TEMP/fuse-native" >> "$GITHUB_ENV"
+          dart run fuse_cli fingerprint --profile preview -p "$PLATFORM" --json > "$RUNNER_TEMP/fuse.json"
+          jq -r --arg os "$PLATFORM" '"key=\(.[$os].cacheKey // "")"' "$RUNNER_TEMP/fuse.json" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v6
+        if: steps.native.outputs.key != ''
+        with:
+          path: ${{ runner.temp }}/fuse-native
+          key: fuse-${{ matrix.platform }}-${{ steps.native.outputs.key }}
+      - if: matrix.platform == 'android'
+        run: dart run fuse_cli build apk --profile preview -- --debug
+      - if: matrix.platform == 'ios'
+        run: dart run fuse_cli build ios --profile preview -- --simulator --debug

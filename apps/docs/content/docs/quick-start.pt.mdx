@@ -3,6 +3,19 @@ title: Início rápido
 description: Crie um app Flutter, gere os projetos nativos com o Fuse e rode o app.
 ---
 
+No Dart 3.10 ou superior, comece com o launcher global. Para Dart 3.7 a 3.9, use `dart pub global activate fuse_cli`. Para `dart install`, adicione ao PATH a pasta indicada pelo Dart (`$DART_DATA_HOME/install/bin` se a variável estiver definida). O Pub usa `$HOME/.pub-cache/bin` no macOS e Linux e `%LOCALAPPDATA%\Pub\Cache\bin` no Windows.
+
+```sh
+dart install fuse_cli
+fuse create my_app
+cd my_app
+fuse
+```
+
+Abra **Home** para ver os primeiros passos, controle o voo no **Playground** ou copie comandos da CLI em **Commands**. Comece a editar em `lib/app/index.dart`. As abas ficam em `lib/app/_layout.dart`.
+
+O app inclui [três perfis](./profiles.mdx), web e Fuse Router. O Router requer Flutter 3.47 e Dart 3.13. Use `fuse create my_app --no-router` para manter as mesmas abas com navegação local do Flutter. Para configurar manualmente um app, siga os passos abaixo.
+
 Você vai criar um app cujas pastas `android/` e `ios/` vêm de um arquivo de configuração.
 
 Você precisa de um Flutter SDK. Para Android, precisa das ferramentas do Android, e para iOS, de um macOS com Xcode. O `flutter doctor` mostra o que falta.
@@ -12,7 +25,7 @@ Você precisa de um Flutter SDK. Para Android, precisa das ferramentas do Androi
 ```sh
 flutter create --platforms=android,ios fuse_demo
 cd fuse_demo
-flutter pub add 'dev:fuse_cli@^0.2.0'
+flutter pub add 'dev:fuse_cli@^0.2.4'
 ```
 
 ## Crie a configuração [#create-the-config]
@@ -34,7 +47,7 @@ ios:
 ## Gere os projetos nativos [#generate-the-native-projects]
 
 ```sh
-dart run fuse_cli prebuild --platform android
+dart run fuse_cli prebuild --clean --platform android
 ```
 
 Isso substitui `android/` por um projeto gerado a partir do seu Flutter SDK e da sua configuração. No macOS, use `--platform ios` para iOS, ou tire a opção para gerar os dois.
@@ -54,10 +67,7 @@ Use `run:ios` para iOS. Você pode tirar o `-d` quando só há um aparelho daque
 
 Troque o `name` no `fuse.yaml` e rode o prebuild de novo. O novo nome aparece no aparelho na próxima execução.
 
-<Callout type="info">
-  O `run` e o `build` só geram um projeto nativo quando a pasta não existe. Depois de mudar o
-  `fuse.yaml` ou um plugin, rode o `prebuild` você mesmo.
-</Callout>
+Depois do primeiro prebuild limpo, run e build verificam as [entradas nativas](./profiles.mdx#fingerprint) antes de gerar cada plataforma.
 
 ## Deixe as pastas fora do Git [#keep-the-folders-out-of-git]
 

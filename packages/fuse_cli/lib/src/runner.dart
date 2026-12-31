@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:isolate';
 
 import 'package:fuse_plugin_sdk/fuse_plugin_sdk.dart';
 import 'package:package_config/package_config.dart';
@@ -10,10 +9,12 @@ import 'package:path/path.dart' as p;
 import 'autolinking.dart';
 import 'compatibility.dart';
 import 'config_io.dart';
+import 'fingerprint.dart';
 import 'native_modules/native_modules.dart';
 import 'prebuild.dart';
 import 'prebuild_setup.dart';
 import 'project_env.dart';
+import 'profiles.dart';
 import 'template.dart';
 
 const _maxDiscoveryPasses = 16;
@@ -46,45 +47,6 @@ Uri? projectPackageUri(Directory root) {
   }
 }
 
-/// Runs the app's pinned implementation when invoked by a global launcher.
-Future<int?> delegateToApp(
-  Directory root,
-  List<String> arguments, {
-  required String dart,
-}) async {
-  final uri = projectPackageUri(root);
-  if (uri == null) {
-    throw const FormatException(
-      'Run flutter pub get in the app before invoking Fuse.',
-    );
-  }
-  final packages = await loadPackageConfigUri(uri);
-  final entry = packages['fuse_cli'];
-  if (entry == null) {
-    throw const FormatException(
-      'Add fuse_cli to the app dev_dependencies and run flutter pub get.',
-    );
-  }
-  final current = await Isolate.resolvePackageUri(
-    Uri.parse('package:fuse_cli/src/runner.dart'),
-  );
-  final wanted = packages.resolve(
-    Uri.parse('package:fuse_cli/src/runner.dart'),
-  );
-  if (current != null &&
-      wanted != null &&
-      File.fromUri(current).resolveSymbolicLinksSync() ==
-          File.fromUri(wanted).resolveSymbolicLinksSync()) {
-    return null;
-  }
-  final child = await Process.start(dart, [
-    '--packages=${uri.toFilePath()}',
-    entry.root.resolve('bin/fuse_cli.dart').toFilePath(),
-    ...arguments,
-  ], mode: ProcessStartMode.inheritStdio);
-  return child.exitCode;
-}
-
 bool _evaluatesPlugins(Map<String, Object?> request) =>
     request['command'] != 'config' ||
     request['type'] == 'prebuild' ||
@@ -94,6 +56,8 @@ bool _evaluatesPlugins(Map<String, Object?> request) =>
 Future<int> runProject(
   Directory root,
   Map<String, Object?> request, {
+  ProfileCatalog? catalog,
+  Map<String, String>? inherited,
   required String dart,
   required String flutter,
 }) async {
@@ -110,11 +74,27 @@ Future<int> runProject(
   _TemplatePubState? pubState;
   try {
     final requestData = {...request};
+    final dotenv = projectEnvironment(
+      root,
+      mode: request['envMode'] as String?,
+      inherited: inherited,
+    );
+    requestData['dotenvKeys'] = dotenv.keys.toList();
     final environment = {
-      ...projectEnvironment(root, mode: request['envMode'] as String?),
+      ...?inherited,
+      ...dotenv,
+      if (request['profile'] case final String name) ...{
+        'FUSE_PROFILE': name,
+        'FUSE_ENV': request['envMode'] as String,
+      },
       'FUSE_FLUTTER': flutter,
     };
-    if (request['command'] == 'prebuild') {
+    final manual = ['android', 'ios']
+        .where(
+          (os) => request['platform'] == 'all' || request['platform'] == os,
+        )
+        .every((os) => objectMap(request[os], os)['strategy'] == 'existing');
+    if (request['command'] == 'prebuild' && !manual) {
       if (request['clean'] != false &&
           [
             'android',
@@ -143,7 +123,7 @@ Future<int> runProject(
           );
         }
       }
-      if (request['install'] != false) {
+      if (request['install'] != false && request['automatic'] != true) {
         stderr.writeln('Resolving Flutter dependencies…');
         try {
           await runTool(
@@ -159,6 +139,40 @@ Future<int> runProject(
       } else {
         pubState?.recordPrepared();
       }
+    }
+    if (catalog != null &&
+        request['command'] != 'config' &&
+        ['android', 'ios'].any(
+          (os) =>
+              (request['platform'] == 'all' || request['platform'] == os) &&
+              objectMap(request[os], os)['strategy'] == 'generated',
+        )) {
+      final siblings = <Values>[];
+      final resultFile = File(p.join(work.path, 'variant.json'));
+      for (final name in catalog.names.where(
+        (name) => name != request['profile'],
+      )) {
+        final sibling = catalog.select(name, inherited: const {});
+        final status = await runProject(
+          root,
+          {
+            ...sibling.request,
+            'command': 'snapshot',
+            'snapshot': resultFile.path,
+            'sdk': request['sdk'],
+            'platform': request['platform'],
+            'json': true,
+            'template': request['template'],
+          },
+          dart: dart,
+          flutter: flutter,
+        );
+        if (status != 0) return status;
+        siblings.add(
+          objectMap(jsonDecode(resultFile.readAsStringSync()), 'variant'),
+        );
+      }
+      requestData['siblings'] = siblings;
     }
     final packageUri = projectPackageUri(root);
     if (packageUri == null) {
@@ -183,7 +197,9 @@ Future<int> runProject(
       };
     }
     final staticConfig = readStaticConfig(root, warn: stderr.writeln);
-    if (!dynamicConfig.existsSync() && _evaluatesPlugins(request)) {
+    if (!dynamicConfig.existsSync() &&
+        request['profile'] == null &&
+        _evaluatesPlugins(request)) {
       for (final plugin in staticConfig.plugins) {
         final reference = plugin.reference!;
         imports[reference] = resolvePlugin(root, packages, reference);
@@ -211,6 +227,7 @@ Future<int> runProject(
         mode: ProcessStartMode.inheritStdio,
         workingDirectory: root.path,
         environment: environment,
+        includeParentEnvironment: inherited == null,
       );
       final status = await child.exitCode;
       if (status != 0 || !response.existsSync()) return status;
@@ -373,7 +390,7 @@ String generateEntrypoint(Map<String, Uri> imports, Uri? config) {
 Future<void> executeGenerated(
   List<String> args,
   Map<String, ConfigPlugin Function()> imports,
-  FuseConfig Function(FuseConfigContext)? configure,
+  Function? configure,
 ) async {
   try {
     final root = Directory.current;
@@ -383,12 +400,7 @@ Future<void> executeGenerated(
     );
     await runZoned(
       () async {
-        var config = readStaticConfig(root);
-        if (configure != null) {
-          config = configure(
-            FuseConfigContext(config: config, projectRoot: root.path),
-          );
-        }
+        var config = resolveConfig(root, request, configure);
 
         if (!_evaluatesPlugins(request)) {
           await executeCommand(root, config, ModRegistry(), request);
@@ -449,7 +461,15 @@ Future<void> executeGenerated(
           return;
         }
 
-        final mods = ModRegistry();
+        final mods = ModRegistry(
+          profile: request['profile'] as String?,
+          generatedPlatforms: {
+            for (final os in FusePlatform.values)
+              if (objectMap(request[os.name], os.name)['strategy'] ==
+                  'generated')
+                os,
+          },
+        );
         for (final (index, plugin) in registrations.indexed) {
           final transform = plugin.callback ?? imports[plugin.reference]!();
           final label = plugin.reference ?? 'inline[$index]';
@@ -458,7 +478,7 @@ Future<void> executeGenerated(
             () => transform(config, mods, plugin.options),
           );
         }
-        if (request['command'] == 'prebuild') {
+        if (request['command'] != 'config') {
           final packages = await loadPackageConfigUri(projectPackageUri(root)!);
           incompatibleModules(packages).forEach(stderr.writeln);
           // Finds mistakes in the contracts before any native file changes.
@@ -468,7 +488,87 @@ Future<void> executeGenerated(
             platforms: selectedPlatforms,
           );
           modules.warnings.forEach(stderr.writeln);
-          writeDartModules(modules);
+          final current = <String, Values>{};
+          for (final target in selectedPlatforms) {
+            final platform = target.name;
+            final options = objectMap(request[platform], platform);
+            current[platform] = {
+              ...options,
+              'profile': request['profile'],
+              'config': configJson(config),
+              if (request['command'] == 'snapshot' && registrations.isNotEmpty)
+                'selection': {
+                  for (final key in [
+                    'base',
+                    'layers',
+                    'profile',
+                    'envMode',
+                    'android',
+                    'ios',
+                    'sdk',
+                    'template',
+                  ])
+                    key: request[key],
+                },
+              ...nativeInputs(
+                root,
+                platform,
+                config,
+                mods,
+                packages,
+                modules,
+                request,
+                [
+                  for (final (i, plugin) in registrations.indexed)
+                    plugin.reference ?? 'inline[$i]',
+                ],
+              ),
+            };
+          }
+          if (request['snapshot'] case final String path) {
+            File(path).writeAsStringSync(jsonEncode(current));
+            return;
+          }
+          final render = request['command'] == 'render';
+          if (render &&
+              digest(current.values.single['inputs']) != request['expected']) {
+            throw const FormatException(
+              'Variant inputs changed while rendering.',
+            );
+          }
+          final states = collectStates(root, request, current);
+          if (request['command'] == 'fingerprint') {
+            reportFingerprints(states, request);
+            return;
+          }
+          final pending = <String, NativeState>{};
+          for (final state in states.values) {
+            if (state.strategy == 'existing') {
+              validateExisting(
+                state,
+                objectMap(request[state.platform], state.platform)['flavor']
+                    as String,
+                stringMap(
+                  objectMap(request[state.platform], state.platform)['flavors'],
+                  'flavors',
+                ).values,
+              );
+              continue;
+            }
+            if (!render && request['clean'] != false) {
+              state.protect(explicit: request['explicitClean'] == true);
+            }
+            if (request['automatic'] == true && state.unchanged) {
+              stderr.writeln('${state.platform} unchanged. Skipping prebuild.');
+              continue;
+            }
+            pending[state.platform] = state;
+          }
+          if (!render) writeDartModules(modules);
+          if (pending.isEmpty) return;
+          request['states'] = pending;
+          if (pending.length == 1) request['platform'] = pending.keys.single;
+
           if (hasNativeDependency(root)) {
             NativeBuild(
               modules,
@@ -497,7 +597,37 @@ Future<void> executeGenerated(
             stderr.writeln('Native modules: ${describeNativeModules(modules)}');
           }
         }
-        await executeCommand(root, config, mods, request);
+        await executeCommand(
+          root,
+          config,
+          mods,
+          request,
+          renderSibling: (item, platform, dir) async {
+            // Start each variant from the original shell, never another profile's dotenv.
+            final inherited = {...Platform.environment}..removeWhere(
+              (key, _) =>
+                  listValue(request['dotenvKeys'], 'dotenvKeys').contains(key),
+            );
+            final status = await runProject(
+              root,
+              {
+                ...objectMap(item['selection'], 'selection'),
+                'command': 'render',
+                'destination': dir.path,
+                'platform': platform.name,
+                'expected': digest(item['inputs']),
+                'flutterRoot': request['flutterRoot'],
+                'json': true,
+              },
+              inherited: inherited,
+              dart: Platform.resolvedExecutable,
+              flutter: flutterExecutable,
+            );
+            if (status != 0) {
+              throw FormatException('Could not render ${item['profile']}.');
+            }
+          },
+        );
       },
       zoneSpecification:
           request['json'] == true

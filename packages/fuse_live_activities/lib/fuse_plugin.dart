@@ -29,6 +29,12 @@ ConfigPlugin createPlugin() => createRunOncePlugin((config, mods, options) {
   final ios = option('ios', r'^.+\.swift$');
   final android = option('android', r'^.+\.(java|kt)$');
 
+  mods.fingerprint(
+    cacheSafe: true,
+    iosInputs: [if (ios != null) ios],
+    androidInputs: [if (android != null) android],
+  );
+
   File source(ModContext context, String path) {
     final root = context.projectRoot.path;
     final file = File(p.normalize(p.join(root, path)));
