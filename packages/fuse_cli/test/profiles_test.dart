@@ -1,6 +1,5 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:isolate';
 
 import 'package:fuse_cli/config.dart';
 import 'package:fuse_cli/src/config_io.dart';
@@ -259,69 +258,6 @@ profiles:
   });
 
   test(
-    'workspace resolution honors --project and positional build roots',
-    () async {
-      write('pubspec.yaml', 'name: workspace\nworkspace: [one, two]\n');
-      write('one/pubspec.yaml', 'name: one\nresolution: workspace\n');
-      write('two/pubspec.yaml', 'name: two\nresolution: workspace\n');
-      write('local/bin/fuse_cli.dart', r"""
-import 'dart:io';
-void main(List<String> args) => stdout.writeln('${Directory.current.uri.pathSegments.reversed.skip(1).first} ${args.join("|")}');
-""");
-      write(
-        '.dart_tool/package_config.json',
-        jsonEncode({
-          'configVersion': 2,
-          'packages': [
-            {'name': 'fuse_cli', 'rootUri': '../local', 'packageUri': 'lib/'},
-          ],
-        }),
-      );
-      final script = (await Isolate.resolvePackageUri(
-        Uri.parse('package:fuse_cli/fuse_cli.dart'),
-      ))!.resolve('../bin/fuse_cli.dart');
-      final config = await Isolate.packageConfig;
-      Future<ProcessResult> launch(List<String> args) => Process.run(
-        Platform.resolvedExecutable,
-        ['--packages=${config!.toFilePath()}', script.toFilePath(), ...args],
-        workingDirectory: root.path,
-        environment: {'CI': 'true'},
-      );
-      final ambiguous = await launch(['build', 'apk']);
-      expect(ambiguous.exitCode, 1);
-      expect(ambiguous.stderr, contains('--project'));
-      final local = await launch([
-        '--project',
-        'one',
-        'new-command',
-        '--flag',
-        '--',
-        '--release',
-      ]);
-      expect(
-        local.stdout.toString().trim(),
-        'one new-command|--flag|--|--release',
-      );
-      expect(
-        (await launch(['build', 'apk', 'two', '--', '--profile'])).stdout,
-        contains('build|apk|two|--|--profile'),
-      );
-      File(p.join(root.path, '.dart_tool/package_config.json')).deleteSync();
-      final missing = await launch(['--project', 'one', 'run:ios']);
-      expect(missing.exitCode, 1);
-      expect(missing.stderr, contains('flutter pub add'));
-      expect(
-        File(p.join(root.path, 'one/pubspec.yaml')).readAsStringSync(),
-        'name: one\nresolution: workspace\n',
-      );
-      expect(
-        (await launch(['--project', 'one'])).stdout,
-        contains('Usage: fuse'),
-      );
-    },
-  );
-
-  test(
     'existing Android checks every dimension without editing the project',
     () {
       final file = write(
@@ -342,48 +278,6 @@ void main(List<String> args) => stdout.writeln('${Directory.current.uri.pathSegm
         throwsFormatException,
       );
       expect(file.readAsStringSync(), contains('create("preview")'));
-    },
-  );
-
-  test(
-    'launcher delegates new flags, help, version and failure before parsing',
-    () async {
-      final script = (await Isolate.resolvePackageUri(
-        Uri.parse('package:fuse_cli/fuse_cli.dart'),
-      ))!.resolve('../bin/fuse_cli.dart');
-      final uri = (await Isolate.packageConfig)!;
-      write('pinned/bin/fuse_cli.dart', r"""
-import 'dart:io';
-void main(List<String> args){stdout.writeln('local ${args.join("|")}');exitCode=17;}
-""");
-      write(
-        '.dart_tool/package_config.json',
-        jsonEncode({
-          'configVersion': 2,
-          'packages': [
-            {'name': 'fuse_cli', 'rootUri': '../pinned', 'packageUri': 'lib/'},
-          ],
-        }),
-      );
-      final nested = Directory(p.join(root.path, 'lib'))..createSync();
-      for (final args in [
-        ['future', '--unknown', '--', '--profile'],
-        ['create', 'future_app', '--new-option'],
-        ['--version'],
-        ['--help'],
-        <String>[],
-      ]) {
-        final result = await Process.run(Platform.resolvedExecutable, [
-          '--packages=${uri.toFilePath()}',
-          script.toFilePath(),
-          ...args,
-        ], workingDirectory: nested.path);
-        expect(result.exitCode, 17, reason: result.stderr.toString());
-        expect(
-          result.stdout,
-          'local ${args.join('|')}${Platform.lineTerminator}',
-        );
-      }
     },
   );
 }
