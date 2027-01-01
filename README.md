@@ -14,10 +14,14 @@ Fuse was inspired by Expo Prebuild and aims to match its SDK 58 features whereve
 
 ## Quick start
 
-On Dart 3.10 or newer, start with the global launcher. For Dart 3.7 through 3.9, use `dart pub global activate fuse_cli`. For `dart install`, add the directory printed by Dart to PATH (`$DART_DATA_HOME/install/bin` when set). Pub defaults to `$HOME/.pub-cache/bin` on macOS and Linux and `%LOCALAPPDATA%\Pub\Cache\bin` on Windows.
+Check your SDK with `flutter --version` first. The default starter includes Fuse Router, which requires Flutter 3.47 or newer with Dart 3.13 or newer. Fuse is tested with Flutter 3.47 and 3.50. To try the starter without Router, run `fuse create my_app --no-router` instead. See [Versions and compatibility](https://thejoaov.github.io/flutter-fuse/en/docs/versions/) for details.
+
+On Dart 3.10 or newer, install the global launcher with `dart install fuse_cli`. For Dart 3.7 through 3.9, use `dart pub global activate fuse_cli` instead. Add the executable directory printed by Dart to PATH (`$DART_DATA_HOME/install/bin` for the new installer when set, or the Pub cache's `bin` directory for global activation). Pub defaults to `$HOME/.pub-cache/bin` on macOS and Linux and `%LOCALAPPDATA%\Pub\Cache\bin` on Windows.
 
 ```sh
 dart install fuse_cli
+# Add the printed executable directory to PATH before continuing.
+fuse --version
 fuse create my_app
 cd my_app
 fuse
@@ -25,22 +29,26 @@ fuse
 
 Open **Home** for editing tips, try the flight controls in **Playground** or copy a CLI command from **Commands**. Start editing in `lib/app/index.dart`. The tabs live in `lib/app/_layout.dart`.
 
-The app includes [three profiles](https://thejoaov.github.io/flutter-fuse/en/docs/profiles/), web and Fuse Router. Router requires Flutter 3.47 and Dart 3.13. Use `fuse create my_app --no-router` to keep the same tabs with local Flutter navigation. To set up an app manually, follow the steps below.
+The app includes [three profiles](https://thejoaov.github.io/flutter-fuse/en/docs/profiles/), web and optional Fuse Router. Android builds need the Android toolchain, and iOS builds need macOS with Xcode. Run `flutter doctor` to check your setup.
 
-In a Flutter app, add [fuse_cli](https://pub.dev/packages/fuse_cli) as a development dependency and create the configuration.
+## Try prebuild without Router
+
+To see what Fuse generates without installing a global launcher or adding Router, start with a disposable Flutter app.
 
 ```sh
+flutter create --platforms=web fuse_demo
+cd fuse_demo
 flutter pub add 'dev:fuse_cli@^0.2.4'
 dart run fuse_cli init
 ```
 
-Review the application IDs in `fuse.yaml`, then generate the native projects.
+Review the application IDs in `fuse.yaml`, then generate Android from that configuration. **Prebuild replaces native projects; for an existing app with native changes, first follow [Use Fuse in an existing app](https://thejoaov.github.io/flutter-fuse/en/docs/existing-app/) on a clean branch.**
 
 ```sh
-dart run fuse_cli prebuild --clean
+dart run fuse_cli prebuild --clean --platform android
 ```
 
-Prebuild replaces the native projects you already have. If yours has native changes, follow [Use Fuse in an existing app](https://thejoaov.github.io/flutter-fuse/en/docs/existing-app/) before running it.
+Open `android/app/src/main/AndroidManifest.xml` and check the application's label. Change `name` in `fuse.yaml` to `Fuse Demo`, run the same prebuild command again and check that the label changed without editing the generated manifest. On macOS, use `--platform ios` for iOS and check `ios/Runner/Info.plist`. Generating the native files is not a device build.
 
 ## What you can do
 

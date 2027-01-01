@@ -76,6 +76,66 @@ void main() {
     includeParentEnvironment: false,
   );
 
+  test('create reports progress while scaffolding without Router', () async {
+    await script('flutter', r'''
+case "$1" in
+  --version)
+    printf '%s\n' '{"frameworkVersion":"3.50.3","dartSdkVersion":"3.14.3"}'
+    ;;
+  create)
+    for destination do :; done
+    mkdir -p "$destination"
+    printf 'name: starter\ndependencies:\n  flutter:\n    sdk: flutter\n' > "$destination/pubspec.yaml"
+    touch "$destination/.gitignore"
+    ;;
+  pub)
+    [ "$2" = add ] || exit 9
+    ;;
+  *) exit 9 ;;
+esac
+''');
+    final result = await Process.run(
+      Platform.resolvedExecutable,
+      [cli, 'create', 'starter', '--no-router'],
+      workingDirectory: app.path,
+      environment: {'CI': 'true', 'FUSE_FLUTTER': '${bin.path}/flutter'},
+    );
+    expect(result.exitCode, 0, reason: '${result.stdout}${result.stderr}');
+    expect(
+      result.stdout.toString(),
+      matches(
+        r'Checking Flutter SDK…[\s\S]*Creating Flutter project…[\s\S]*'
+        r'Installing starter dependencies…[\s\S]*Writing starter files…'
+        r'[\s\S]*Created starter\.',
+      ),
+    );
+    expect(result.stdout, isNot(contains('Generating routes…')));
+    expect(File('${app.path}/starter/fuse.yaml').existsSync(), isTrue);
+    expect(File('${app.path}/starter/lib/app/index.dart').existsSync(), isTrue);
+  }, skip: Platform.isWindows);
+
+  test(
+    'create reports the SDK check before an incompatible Router error',
+    () async {
+      await script(
+        'flutter',
+        '''printf '%s\\n' '{"frameworkVersion":"3.29.3","dartSdkVersion":"3.7.2"}' ''',
+      );
+      final result = await Process.run(
+        Platform.resolvedExecutable,
+        [cli, 'create', 'starter'],
+        workingDirectory: app.path,
+        environment: {'CI': 'true', 'FUSE_FLUTTER': '${bin.path}/flutter'},
+      );
+      expect(result.exitCode, 1);
+      expect(result.stdout, contains('Checking Flutter SDK…'));
+      expect(result.stdout, isNot(contains('Creating Flutter project…')));
+      expect(result.stderr, contains('Upgrade or pass --no-router'));
+      expect(Directory('${app.path}/starter').existsSync(), isFalse);
+    },
+    skip: Platform.isWindows,
+  );
+
   test('a parent asdf file does not override Flutter on PATH', () async {
     File(
       '${fixture.path}/.tool-versions',
