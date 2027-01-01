@@ -15,6 +15,8 @@ Future<int> _create(List<String> args, bool router) async {
   if (!RegExp(r'^[a-z][a-z0-9_]*$').hasMatch(name)) {
     throw const FormatException('Choose a lowercase Dart package name.');
   }
+  stdout.writeln('Checking Flutter SDK…');
+  await stdout.flush();
   final report = <String, Object?>{};
   final tools = await _checkFlutter(Directory.current, report: report);
   if (router &&
@@ -25,6 +27,8 @@ Future<int> _create(List<String> args, bool router) async {
     );
   }
   final flutter = tools.flutter;
+  stdout.writeln('Creating Flutter project…');
+  await stdout.flush();
   await runTool(flutter, [
     'create',
     '--no-pub',
@@ -75,7 +79,10 @@ profiles:
       );
     }
   }
+  stdout.writeln('Installing starter dependencies…');
+  await stdout.flush();
   await runTool(flutter, ['pub', 'add', ...packages], destination);
+  stdout.writeln('Writing starter files…');
   final files = starterFiles(
     name,
     router: router,
@@ -87,6 +94,8 @@ profiles:
       ..writeAsStringSync(entry.value);
   }
   if (router) {
+    stdout.writeln('Generating routes…');
+    await stdout.flush();
     await runTool(tools.dart, ['run', 'fuse_router_generator'], destination);
   }
   stdout.writeln('Created $name. Run cd ${args.single} && fuse');

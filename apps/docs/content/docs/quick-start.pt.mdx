@@ -3,27 +3,18 @@ title: Início rápido
 description: Crie um app Flutter, gere os projetos nativos com o Fuse e rode o app.
 ---
 
-No Dart 3.10 ou superior, comece com o launcher global. Para Dart 3.7 a 3.9, use `dart pub global activate fuse_cli`. Para `dart install`, adicione ao PATH a pasta indicada pelo Dart (`$DART_DATA_HOME/install/bin` se a variável estiver definida). O Pub usa `$HOME/.pub-cache/bin` no macOS e Linux e `%LOCALAPPDATA%\Pub\Cache\bin` no Windows.
+Comece com um Flutter SDK. Confira a versão com `flutter --version`. O Fuse é testado com Flutter 3.47 e 3.50. O projeto inicial opcional do Fuse Router exige Flutter 3.47 ou superior com Dart 3.13 ou superior; veja [Versões](./versions.mdx).
 
-```sh
-dart install fuse_cli
-fuse create my_app
-cd my_app
-fuse
-```
+Para compilar para Android, você precisa das ferramentas do Android, e para iOS, de um macOS com Xcode. O `flutter doctor` mostra o que falta.
 
-Abra **Home** para ver os primeiros passos, controle o voo no **Playground** ou copie comandos da CLI em **Commands**. Comece a editar em `lib/app/index.dart`. As abas ficam em `lib/app/_layout.dart`.
+Comece com um app Flutter descartável para ver o que o Fuse faz, sem instalar um launcher global nem adicionar o Router. Você vai gerar o projeto nativo a partir do `fuse.yaml`, alterar uma configuração e conferir o arquivo gerado. Para gerar os arquivos nativos, não é preciso compilar para um dispositivo.
 
-O app inclui [três perfis](./profiles.mdx), web e Fuse Router. O Router requer Flutter 3.47 e Dart 3.13. Use `fuse create my_app --no-router` para manter as mesmas abas com navegação local do Flutter. Para configurar manualmente um app, siga os passos abaixo.
-
-Você vai criar um app cujas pastas `android/` e `ios/` vêm de um arquivo de configuração.
-
-Você precisa de um Flutter SDK. Para Android, precisa das ferramentas do Android, e para iOS, de um macOS com Xcode. O `flutter doctor` mostra o que falta.
+Em um app existente com mudanças nativas, siga [Use o Fuse em um app existente](./existing-app.mdx) em uma branch limpa antes de usar o prebuild.
 
 ## Instale o Fuse [#install-fuse]
 
 ```sh
-flutter create --platforms=android,ios fuse_demo
+flutter create --platforms=web fuse_demo
 cd fuse_demo
 flutter pub add 'dev:fuse_cli@^0.2.4'
 ```
@@ -50,7 +41,9 @@ ios:
 dart run fuse_cli prebuild --clean --platform android
 ```
 
-Isso substitui `android/` por um projeto gerado a partir do seu Flutter SDK e da sua configuração. No macOS, use `--platform ios` para iOS, ou tire a opção para gerar os dois.
+Isso cria `android/` a partir do seu Flutter SDK e da sua configuração. Se a pasta já existir, o prebuild limpo a substitui. Abra `android/app/src/main/AndroidManifest.xml` e confira o nome do aplicativo. No macOS, use `--platform ios` para iOS e confira `ios/Runner/Info.plist`, ou tire a opção para gerar os dois.
+
+Troque o `name` no `fuse.yaml` para `Fuse Demo Updated`, rode o mesmo comando de prebuild novamente e confira que o nome gerado mudou sem editar o arquivo nativo.
 
 ## Rode o app [#run-the-app]
 
@@ -65,7 +58,7 @@ Use `run:ios` para iOS. Você pode tirar o `-d` quando só há um aparelho daque
 
 ## Mude alguma coisa [#change-something]
 
-Troque o `name` no `fuse.yaml` e rode o prebuild de novo. O novo nome aparece no aparelho na próxima execução.
+O nome alterado acima aparece no launcher na próxima execução. Tente restaurá-lo no `fuse.yaml` e gerar de novo para conferir o caminho de volta.
 
 Depois do primeiro prebuild limpo, run e build verificam as [entradas nativas](./profiles.mdx#fingerprint) antes de gerar cada plataforma.
 
@@ -79,6 +72,23 @@ Agora você pode tratar as pastas nativas como resultado. Faça commit do `fuse.
 ```
 
 Faça isso quando um checkout limpo já conseguir compilar o app.
+
+## Explore o projeto inicial [#explore-the-starter]
+
+Se preferir um projeto inicial interativo, instale o launcher global. Escolha primeiro o caminho conforme o SDK: no Flutter 3.47+ com Dart 3.13+, use o projeto inicial padrão com Router; caso contrário, tente `fuse create my_app --no-router` para usar a navegação local do Flutter (veja [Versões](./versions.mdx)).
+
+No Dart 3.10 ou superior, use `dart install fuse_cli`. Para Dart 3.7 a 3.9, use `dart pub global activate fuse_cli`. Adicione ao PATH a pasta dos executáveis indicada pelo Dart (`$DART_DATA_HOME/install/bin` para o novo instalador, se a variável estiver definida, ou a pasta `bin` do cache do Pub para ativação global). O Pub usa `$HOME/.pub-cache/bin` no macOS e Linux e `%LOCALAPPDATA%\Pub\Cache\bin` no Windows.
+
+```sh
+dart install fuse_cli
+# Add the printed executable directory to PATH before continuing.
+fuse --version
+fuse create my_app
+cd my_app
+fuse
+```
+
+O app inclui [três perfis](./profiles.mdx), web e Fuse Router opcional. Abra **Home** para ver os primeiros passos, controle o voo no **Playground** ou copie comandos da CLI em **Commands**. Comece a editar em `lib/app/index.dart`. As abas ficam em `lib/app/_layout.dart`.
 
 ## Próximos passos [#next]
 
